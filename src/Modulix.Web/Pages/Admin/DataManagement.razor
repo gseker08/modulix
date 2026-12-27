@@ -11,6 +11,8 @@
 @* Veri yönetimi (ADR-0013 eki): CRM mükerrer algılama kuralları. Okuma crm.duplicate-rules.read, yazma crm.duplicate-rules.manage ister (sunucuda denetlenir).
    Kural düzenleme durumu sayfada tutulur; sekmeler arasında geçmek girilenleri silmez. Mükerrer taraması sekmesi crm.duplicate-scans.run/.read ister (sunucuda denetlenir); toplu silme sekmesi (BulkDeletePanel) crm.bulk-deletes.run/.read ister (sunucuda denetlenir). *@
 <AuthGate Module="@CrmAccess.ModuleKey" AnyPermission="@AllowedPermissions">
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("dedup.title")" Icon="layers" Subtitle="@Texts.Get("dedup.subtitle")" />
 
     <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("dedup.views")" />

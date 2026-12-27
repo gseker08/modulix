@@ -9,6 +9,8 @@
    kuralının dışındadır. Kurları her üye okur, yazmak core.exchange-rates.manage ister. Kur, geçerli olduğu günden itibaren uygulanır; belgeye
    uygulanan kur belgede saklanır, sonradan eklenen kur eski belgeyi değiştirmez. *@
 <AuthGate>
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("admin.exchangeRates.pageTitle")" Icon="landmark" Subtitle="@Texts.Get("admin.exchangeRates.intro")" />
 
     @if (message is not null)

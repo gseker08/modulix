@@ -1,0 +1,8 @@
+@inject AppNavigation Apps
+
+@* Yönetim menüsünde de açılabilen ekranların "← Yönetim" bağlantısı: yalnızca Yönetim uygulaması kullanıcıya görünüyorsa çizilir.
+   Yalnızca gezinmedir; sayfa erişimini AuthGate ve sunucu denetler. *@
+@if (Apps.Find(AppCatalog.Admin) is { } admin && Apps.IsVisible(admin))
+{
+    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
+}

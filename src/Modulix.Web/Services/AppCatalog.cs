@@ -23,12 +23,12 @@ public enum AppTone
 /// Bir ekranın başka bir uygulamanın (ev sahibi) menüsünde görünüşü: hangi bölümde, hangi adla ve hangi sırada.
 /// Yalnızca menü yerleşimidir; ekranın modülü, izni ve route'u değişmez.
 /// </summary>
-/// <param name="Group">Ev sahibi uygulamanın bölümü (<see cref="AppCatalog.Groups"/>).</param>
+/// <param name="Group">Ev sahibi uygulamanın bölümü (<see cref="AppCatalog.Groups"/>); menüsü gruplanmayan ev sahibinde (ör. Yönetim) <c>null</c>.</param>
 /// <param name="Name">Ev sahibinin menüsündeki ad; <c>null</c> ise ekranın kendi adı.</param>
 /// <param name="Order">Bölüm içindeki sıra.</param>
 /// <param name="Route">Ev sahibinin menüsündeki bağlantı (ör. hazır bir görünümle açan sorgu); <c>null</c> ise ekranın kendi route'u. Aktif ekran yine route yolundan bulunur.</param>
 /// <param name="ParentEntryId">Verilirse ekran ev sahibinin menüsünde ayrı satır olmaz; bu menü satırının (kimlik) altında sayılır, o ekran aktifken o satır işaretlenir.</param>
-public sealed record HostPlacement(string Group, string? Name, int Order, string? Route = null, string? ParentEntryId = null);
+public sealed record HostPlacement(string? Group, string? Name, int Order, string? Route = null, string? ParentEntryId = null);
 
 /// <summary>
 /// Henüz ekranı olmayan, gelecekte eklenecek uygulama: panelde pasif ("Yakında") kart olarak görünür, tıklanınca bir şey yapmaz,
@@ -76,8 +76,8 @@ public sealed record AppShortcut(
 /// <param name="ExactMatch">Aktif sayfa yalnızca route tam eşleşince bu uygulamadır (genel bakış ekranları).</param>
 /// <param name="Tone">Panel ikonunun rengi.</param>
 /// <param name="Group">Uygulamanın panelde altında listelendiği başlık (<see cref="AppCatalog.Groups"/>): ana uygulamada alan başlığı, alt uygulamada kendi uygulamasının içindeki bölüm; <c>null</c> ise gruplanmaz.</param>
-/// <param name="HostId">Ana uygulamada: bu uygulamanın ekranlarını kendi menüsünde gösteren uygulama (ör. CRM). Ev sahibi görünürse bu uygulama panelde ayrı kart olmaz; görünmüyorsa (ör. tenant'ta CRM yok) eskisi gibi ayrı uygulama olarak kalır.</param>
-/// <param name="Hosted">Alt uygulamada: ev sahibinin menüsündeki yeri; <c>null</c> ise ev sahibinin menüsünde görünmez.</param>
+/// <param name="HostId">Ana uygulamada: bu uygulamanın ekranlarını kendi menüsünde gösteren uygulama (ör. CRM). Ev sahibi görünürse bu uygulama panelde ayrı kart olmaz; görünmüyorsa (ör. tenant'ta CRM yok) eskisi gibi ayrı uygulama olarak kalır. Kendi route'u olan (tek ekranlı) uygulama ev sahibi görünse de paneldeki kartını korur.</param>
+/// <param name="Hosted">Ev sahibinin menüsündeki yeri: alt uygulamada o ekranın satırı, kendi route'u olan ana uygulamada ise uygulamanın kendisi tek satır olur; <c>null</c> ise ev sahibinin menüsünde görünmez.</param>
 /// <param name="Description">Ana uygulamada: paneldeki kartta adın altında görünen kısa açıklama (Türkçe kaynak metin; çevirisi <c>nav.app.{id}.desc</c>).</param>
 /// <param name="MenuParentId">Alt uygulamada: bu ekran menüde ayrı satır olmaz, belirtilen ekranın (aynı uygulamada) altında sayılır; route'u çalışmaya devam eder.</param>
 /// <param name="AllPermissions">Bunların hepsi gerekir (birden çok alanı birleştiren ekranlar).</param>
@@ -374,16 +374,16 @@ public static class AppCatalog
         new(Approvals, null, "Onay merkezi", "badge-check", "onaylar", 84, AnyPermission: [CoreAccess.RequestApprovals, CoreAccess.DecideApprovals, CoreAccess.ManageApprovals], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Bekleyen onayları görüntüleyin ve hızlıca sonuçlandırın."),
 
         // E-posta şablonları ve imzaları çekirdeğe aittir (ADR-0066): tek kök öge; salt okuma izni olan Yönetim bölümünü görmeden bu ögeyi görür.
-        new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, Description: "E-posta şablonlarını ve imzalarını yönetin."),
+        new(Templates, null, "Şablonlar", "mail", "yonetim/sablonlar", 83, AnyPermission: [CoreAccess.ReadTemplates, CoreAccess.ManageTemplates, CoreAccess.ManageSignatures], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 76), Description: "E-posta şablonlarını ve imzalarını yönetin."),
 
         // E-posta gönderim ayarları ve kayıtları çekirdeğe aittir (ADR-0067): tek kök öge, yalnız izne bağlıdır.
-        new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
+        new(Email, null, "E-posta", "arrow-left-right", "yonetim/eposta", 82, AnyPermission: [CoreAccess.ReadEmail, CoreAccess.ManageEmail], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 77), Description: "Gönderen kimliğini ve e-posta gönderim kayıtlarını yönetin."),
 
         // Veri yönetimi: CRM mükerrer algılama kuralları (ADR-0013 eki); modül anahtarı ve izne bağlı tek kök öge.
-        new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead, CrmAccess.BulkDeletesRun, CrmAccess.BulkDeletesRead], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Mükerrer algılama kurallarını yönetin."),
+        new(DataManagement, null, "Veri yönetimi", "layers", "yonetim/veri", 81, ModuleKey: CrmAccess.ModuleKey, AnyPermission: [CrmAccess.DuplicateRulesRead, CrmAccess.DuplicateRulesManage, CrmAccess.DuplicateScansRun, CrmAccess.DuplicateScansRead, CrmAccess.BulkDeletesRun, CrmAccess.BulkDeletesRead], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 78), Description: "Mükerrer algılama kurallarını yönetin."),
 
         // Sistem işleri: zamanlanmış işleri izleme, duraklatma ve geçmiş; çekirdeğe aittir, tek kök öge, yalnız izne bağlıdır.
-        new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
+        new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 79), Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),

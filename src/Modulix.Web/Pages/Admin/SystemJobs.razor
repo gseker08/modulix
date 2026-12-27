@@ -13,6 +13,8 @@
 @* Sistem işleri (Yönetim): firmanın zamanlanmış işlerini izler; duraklatma, sürdürme ve "şimdi çalıştır" yalnız core.jobs.manage ile yapılır.
    Okuma core.jobs.read ya da core.jobs.manage ister (sunucuda denetlenir; düğmeleri gizlemek yetki değildir). Bekleyen işler sekmesi salt okunurdur: durdurma ve iptal sahibi ekranda kendi izniyle yapılır. *@
 <AuthGate AnyPermission="@AllowedPermissions">
+    <AdminBackLink />
+
     <PageHeader Title="@Texts.Get("sysjobs.ui.title")" Icon="clock" Subtitle="@Texts.Get("sysjobs.ui.subtitle")" />
 
     <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("sysjobs.ui.views")" />
