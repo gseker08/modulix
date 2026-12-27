@@ -55,41 +55,43 @@
     else if (list is not null)
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("admin.importLog.listed", list.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.importLog.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var run in list.Items)
-                {
-                    var open = openId == run.Id;
-                    <tr class="@(open ? "is-open" : null)">
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.importLog.caption")</caption>
+                <thead>
+                    <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, run, open)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Toggle(run.Id)" Label="@Texts.Get("common.rowActionsOf", run.FileName)">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Toggle(run.Id)"><AppIcon Name="eye" Size="16" /> <span>@(open ? Texts.Get("admin.importLog.closeDetail") : Texts.Get("admin.importLog.openDetail"))</span></button>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                    @if (open)
+                </thead>
+                <tbody>
+                    @foreach (var run in list.Items)
                     {
-                        <tr class="audit-detail">
-                            <td colspan="@(grid.VisibleColumns.Count() + 1)"><ImportRunDetailPanel RunId="run.Id" /></td>
+                        var open = openId == run.Id;
+                        <tr class="@(open ? "is-open" : null)">
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, run, open)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Toggle(run.Id)" Label="@Texts.Get("common.rowActionsOf", run.FileName)">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Toggle(run.Id)"><AppIcon Name="eye" Size="16" /> <span>@(open ? Texts.Get("admin.importLog.closeDetail") : Texts.Get("admin.importLog.openDetail"))</span></button>
+                                </RowMenu>
+                            </td>
                         </tr>
+                        @if (open)
+                        {
+                            <tr class="audit-detail">
+                                <td colspan="@(grid.VisibleColumns.Count() + 1)"><ImportRunDetailPanel RunId="run.Id" /></td>
+                            </tr>
+                        }
                     }
-                }
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="list.Page" PageSize="list.PageSize" TotalCount="list.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

@@ -324,28 +324,30 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.detail.partiesCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.party")</th><th scope="col">@Texts.Get("contracts.detail.person")</th><th scope="col">@Texts.Get("contracts.field.notes")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
-                            <tbody>
-                                @foreach (var p in parties)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("contracts.field.role")">@ContractLabels.Label(ContractLabels.PartyRoles, p.Role)</td>
-                                        <td data-label="@Texts.Get("contracts.detail.party")">@Name(partyNames, p.PartyId)</td>
-                                        <td data-label="@Texts.Get("contracts.detail.person")">@Name(personNames, p.PersonId)</td>
-                                        <td data-label="@Texts.Get("contracts.field.notes")">@p.Notes</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
-                                            @if (Editable && CanWrite)
-                                            {
-                                                <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditParty(p)">@Texts.Get("common.edit")</button>
-                                                <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeletePartyAsync(p)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.detail.partiesCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.party")</th><th scope="col">@Texts.Get("contracts.detail.person")</th><th scope="col">@Texts.Get("contracts.field.notes")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in parties)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("contracts.field.role")">@ContractLabels.Label(ContractLabels.PartyRoles, p.Role)</td>
+                                            <td data-label="@Texts.Get("contracts.detail.party")">@Name(partyNames, p.PartyId)</td>
+                                            <td data-label="@Texts.Get("contracts.detail.person")">@Name(personNames, p.PersonId)</td>
+                                            <td data-label="@Texts.Get("contracts.field.notes")">@p.Notes</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                                @if (Editable && CanWrite)
+                                                {
+                                                    <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditParty(p)">@Texts.Get("common.edit")</button>
+                                                    <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeletePartyAsync(p)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                 </section>
             </div>
@@ -434,54 +436,56 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.detail.linesCaption")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col">@Texts.Get("contracts.field.billingperiod")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.gross")</th>
-                                    <th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var l in lines)
-                                {
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.detail.linesCaption")</caption>
+                                <thead>
                                     <tr>
-                                        <td data-label="#">@l.Position</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">@l.Name @if (l.ProductCode is not null) { <small class="text-muted">@l.ProductCode</small> }
-                                            <LinePropertyList Items="LinePropertySnapshot.Parse(l.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" /></td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@(l.Kind == "Text" ? "—" : $"{l.Quantity.ToString("G29", Regional.Numbers)} {l.UnitName}")</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.UnitPrice, contract.Currency))</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@l.TaxRatePercent.ToString("G29", Regional.Numbers)</td>
-                                        <td data-label="@Texts.Get("contracts.field.billingperiod")">@ContractLabels.Label(ContractLabels.Periods, l.BillingPeriod ?? "")</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Net, contract.Currency))</td>
-                                        <td data-label="@Texts.Get("contracts.field.gross")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Gross, contract.Currency))</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
-                                            @if (Editable && CanWrite)
-                                            {
-                                                <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditLine(l)">@Texts.Get("common.edit")</button>
-                                                <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeleteLineAsync(l)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
-                                            }
-                                        </td>
+                                        <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col">@Texts.Get("contracts.field.billingperiod")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.gross")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th>
                                     </tr>
-                                }
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <th scope="row" colspan="6">@Texts.Get("contracts.detail.oneTimeTotals")</th>
-                                    <td class="text-end" colspan="2">@ContractLabels.Money(contract.NetTotal, contract.Currency) / @ContractLabels.Money(contract.TaxTotal, contract.Currency) / @ContractLabels.Money(contract.GrossTotal, contract.Currency)</td>
-                                    <td></td>
-                                </tr>
-                                @foreach (var r in Recurring())
-                                {
+                                </thead>
+                                <tbody>
+                                    @foreach (var l in lines)
+                                    {
+                                        <tr>
+                                            <td data-label="#">@l.Position</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">@l.Name @if (l.ProductCode is not null) { <small class="text-muted">@l.ProductCode</small> }
+                                                <LinePropertyList Items="LinePropertySnapshot.Parse(l.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" /></td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@(l.Kind == "Text" ? "—" : $"{l.Quantity.ToString("G29", Regional.Numbers)} {l.UnitName}")</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.UnitPrice, contract.Currency))</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@l.TaxRatePercent.ToString("G29", Regional.Numbers)</td>
+                                            <td data-label="@Texts.Get("contracts.field.billingperiod")">@ContractLabels.Label(ContractLabels.Periods, l.BillingPeriod ?? "")</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Net, contract.Currency))</td>
+                                            <td data-label="@Texts.Get("contracts.field.gross")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Gross, contract.Currency))</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                                @if (Editable && CanWrite)
+                                                {
+                                                    <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditLine(l)">@Texts.Get("common.edit")</button>
+                                                    <ConfirmAction Class="btn btn-sm btn-outline-danger" OnConfirm="() => DeleteLineAsync(l)">@Texts.Get("contracts.signaturePanel.remove")</ConfirmAction>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
                                     <tr>
-                                        <th scope="row" colspan="6">@Texts.Get("contracts.detail.recurringTotal", ContractLabels.Label(ContractLabels.Periods, r.Period))</th>
-                                        <td class="text-end" colspan="2">@ContractLabels.Money(r.Net, contract.Currency) / @ContractLabels.Money(r.Tax, contract.Currency) / @ContractLabels.Money(r.Gross, contract.Currency)</td>
+                                        <th scope="row" colspan="6">@Texts.Get("contracts.detail.oneTimeTotals")</th>
+                                        <td class="text-end" colspan="2">@ContractLabels.Money(contract.NetTotal, contract.Currency) / @ContractLabels.Money(contract.TaxTotal, contract.Currency) / @ContractLabels.Money(contract.GrossTotal, contract.Currency)</td>
                                         <td></td>
                                     </tr>
-                                }
-                            </tfoot>
-                        </table>
+                                    @foreach (var r in Recurring())
+                                    {
+                                        <tr>
+                                            <th scope="row" colspan="6">@Texts.Get("contracts.detail.recurringTotal", ContractLabels.Label(ContractLabels.Periods, r.Period))</th>
+                                            <td class="text-end" colspan="2">@ContractLabels.Money(r.Net, contract.Currency) / @ContractLabels.Money(r.Tax, contract.Currency) / @ContractLabels.Money(r.Gross, contract.Currency)</td>
+                                            <td></td>
+                                        </tr>
+                                    }
+                                </tfoot>
+                            </table>
+                        </div>
                         <p class="text-muted">@Texts.Get("contracts.detail.recurringNote")</p>
                     }
                 </section>
@@ -528,29 +532,31 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.detail.versionsCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("contracts.approvalPanel.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.frozenAt")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
-                            <tbody>
-                                @foreach (var v in versions)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("contracts.approvalPanel.version")">@Texts.Get("contracts.versionNo", v.VersionNo) <small class="text-muted">@Texts.Get(v.Kind == "Approval" ? "contracts.detail.versionKind.approval" : "contracts.detail.versionKind.signature")</small></td>
-                                        <td data-label="@Texts.Get("common.field.status")">@ContractLabels.Label(ContractActionLabels.VersionStatuses, v.Status)</td>
-                                        <td data-label="@Texts.Get("contracts.detail.col.frozenAt")">@CrmLabels.Time(v.FrozenAt) · @Lookups.MemberName(v.CreatedBy)</td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
-                                        <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@v.Reason</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CompareAsync(v.VersionNo, 0)">@Texts.Get("contracts.detail.compareWithDraft")</button>
-                                            @if (versions.FirstOrDefault(o => o.VersionNo < v.VersionNo) is { } previous)
-                                            {
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CompareAsync(previous.VersionNo, v.VersionNo)">@Texts.Get("contracts.detail.compareWith", previous.VersionNo)</button>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.detail.versionsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.approvalPanel.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.frozenAt")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in versions)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("contracts.approvalPanel.version")">@Texts.Get("contracts.versionNo", v.VersionNo) <small class="text-muted">@Texts.Get(v.Kind == "Approval" ? "contracts.detail.versionKind.approval" : "contracts.detail.versionKind.signature")</small></td>
+                                            <td data-label="@Texts.Get("common.field.status")">@ContractLabels.Label(ContractActionLabels.VersionStatuses, v.Status)</td>
+                                            <td data-label="@Texts.Get("contracts.detail.col.frozenAt")">@CrmLabels.Time(v.FrozenAt) · @Lookups.MemberName(v.CreatedBy)</td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
+                                            <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@v.Reason</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CompareAsync(v.VersionNo, 0)">@Texts.Get("contracts.detail.compareWithDraft")</button>
+                                                @if (versions.FirstOrDefault(o => o.VersionNo < v.VersionNo) is { } previous)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CompareAsync(previous.VersionNo, v.VersionNo)">@Texts.Get("contracts.detail.compareWith", previous.VersionNo)</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                     @if (compare is not null)
                     {
@@ -562,50 +568,56 @@
                             }
                             @if (compare.Header.Count > 0)
                             {
-                                <table class="table record-table">
-                                    <caption>@Texts.Get("contracts.detail.fieldDiffs")</caption>
-                                    <thead><tr><th scope="col">@Texts.Get("contracts.detail.col.field")</th><th scope="col">@Texts.Get("contracts.detail.col.before")</th><th scope="col">@Texts.Get("contracts.detail.col.after")</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var f in compare.Header)
-                                        {
-                                            <tr><td data-label="@Texts.Get("contracts.detail.col.field")">@ContractActionLabels.Field(f.Field)</td><td data-label="@Texts.Get("contracts.detail.col.before")">@(f.Before ?? "—")</td><td data-label="@Texts.Get("contracts.detail.col.after")">@(f.After ?? "—")</td></tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption>@Texts.Get("contracts.detail.fieldDiffs")</caption>
+                                        <thead><tr><th scope="col">@Texts.Get("contracts.detail.col.field")</th><th scope="col">@Texts.Get("contracts.detail.col.before")</th><th scope="col">@Texts.Get("contracts.detail.col.after")</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var f in compare.Header)
+                                            {
+                                                <tr><td data-label="@Texts.Get("contracts.detail.col.field")">@ContractActionLabels.Field(f.Field)</td><td data-label="@Texts.Get("contracts.detail.col.before")">@(f.Before ?? "—")</td><td data-label="@Texts.Get("contracts.detail.col.after")">@(f.After ?? "—")</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
                             @if (compare.Lines.Count > 0)
                             {
-                                <table class="table record-table">
-                                    <caption>@Texts.Get("contracts.detail.lineDiffs")</caption>
-                                    <thead><tr><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col">@Texts.Get("contracts.detail.col.change")</th><th scope="col">@Texts.Get("contracts.detail.col.detail")</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var l in compare.Lines)
-                                        {
-                                            <tr>
-                                                <td data-label="@Texts.Get("crm.quoteDetail.col.line")">@l.Name</td>
-                                                <td data-label="@Texts.Get("contracts.detail.col.change")">@ContractActionLabels.Change(l.Change)</td>
-                                                <td data-label="@Texts.Get("contracts.detail.col.detail")">@string.Join("; ", l.Fields.Where(f => l.Change != "Changed" ? f.After is not null || f.Before is not null : true).Select(f => $"{ContractActionLabels.Field(f.Field)}: {f.Before ?? "—"} → {f.After ?? "—"}"))</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption>@Texts.Get("contracts.detail.lineDiffs")</caption>
+                                        <thead><tr><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col">@Texts.Get("contracts.detail.col.change")</th><th scope="col">@Texts.Get("contracts.detail.col.detail")</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var l in compare.Lines)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.quoteDetail.col.line")">@l.Name</td>
+                                                    <td data-label="@Texts.Get("contracts.detail.col.change")">@ContractActionLabels.Change(l.Change)</td>
+                                                    <td data-label="@Texts.Get("contracts.detail.col.detail")">@string.Join("; ", l.Fields.Where(f => l.Change != "Changed" ? f.After is not null || f.Before is not null : true).Select(f => $"{ContractActionLabels.Field(f.Field)}: {f.Before ?? "—"} → {f.After ?? "—"}"))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
                             @if (compare.Parties.Count > 0)
                             {
-                                <table class="table record-table">
-                                    <caption>@Texts.Get("contracts.detail.partyDiffs")</caption>
-                                    <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.col.change")</th><th scope="col">@Texts.Get("contracts.detail.col.detail")</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var p in compare.Parties)
-                                        {
-                                            <tr>
-                                                <td data-label="@Texts.Get("contracts.field.role")">@ContractLabels.Label(ContractLabels.PartyRoles, p.Role)</td>
-                                                <td data-label="@Texts.Get("contracts.detail.col.change")">@ContractActionLabels.Change(p.Change)</td>
-                                                <td data-label="@Texts.Get("contracts.detail.col.detail")">@string.Join("; ", p.Fields.Select(f => $"{ContractActionLabels.Field(f.Field)}: {f.Before ?? "—"} → {f.After ?? "—"}"))</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption>@Texts.Get("contracts.detail.partyDiffs")</caption>
+                                        <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.col.change")</th><th scope="col">@Texts.Get("contracts.detail.col.detail")</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var p in compare.Parties)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("contracts.field.role")">@ContractLabels.Label(ContractLabels.PartyRoles, p.Role)</td>
+                                                    <td data-label="@Texts.Get("contracts.detail.col.change")">@ContractActionLabels.Change(p.Change)</td>
+                                                    <td data-label="@Texts.Get("contracts.detail.col.detail")">@string.Join("; ", p.Fields.Select(f => $"{ContractActionLabels.Field(f.Field)}: {f.Before ?? "—"} → {f.After ?? "—"}"))</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
                         </section>
                     }
@@ -646,30 +658,32 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.detail.documentsCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("contracts.detail.col.document")</th><th scope="col">@Texts.Get("contracts.detail.col.template")</th><th scope="col">@Texts.Get("contracts.detail.col.contractVersion")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("contracts.detail.col.generated")</th></tr></thead>
-                            <tbody>
-                                @foreach (var d in documents)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("contracts.detail.col.document")" class="primary">
-                                            @if (Session.Can(ContractsAccess.DocumentsDownload))
-                                            {
-                                                <a href="api/contracts/contracts/@contract.Id/documents/@d.Id/file" download="@d.FileName">@d.FileName</a>
-                                            }
-                                            else { <span>@d.FileName</span> }
-                                            <small class="text-muted">@(d.SizeBytes / 1024 + 1) KB</small>
-                                        </td>
-                                        <td data-label="@Texts.Get("contracts.detail.col.template")">@d.TemplateName @Texts.Get("contracts.versionNo", d.TemplateVersionNo) @if (d.IsExample) { <span class="badge stage-lost">@Texts.Get("contracts.detail.example")</span> }</td>
-                                        <td data-label="@Texts.Get("contracts.detail.col.contractVersion")">@Texts.Get("contracts.versionNo", d.ContractVersionNo)</td>
-                                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(d.IsFinal ? "won" : "onhold")">@Texts.Get(d.IsFinal ? "contracts.detail.finalDocument" : "contracts.detail.draftCopy")</span></td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@d.Sha256">@d.Sha256[..12]…</code></td>
-                                        <td data-label="@Texts.Get("contracts.detail.col.generated")">@CrmLabels.Time(d.CreatedAt) · @Lookups.MemberName(d.CreatedBy)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.detail.documentsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.detail.col.document")</th><th scope="col">@Texts.Get("contracts.detail.col.template")</th><th scope="col">@Texts.Get("contracts.detail.col.contractVersion")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("contracts.detail.col.generated")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var d in documents)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("contracts.detail.col.document")" class="primary">
+                                                @if (Session.Can(ContractsAccess.DocumentsDownload))
+                                                {
+                                                    <a href="api/contracts/contracts/@contract.Id/documents/@d.Id/file" download="@d.FileName">@d.FileName</a>
+                                                }
+                                                else { <span>@d.FileName</span> }
+                                                <small class="text-muted">@(d.SizeBytes / 1024 + 1) KB</small>
+                                            </td>
+                                            <td data-label="@Texts.Get("contracts.detail.col.template")">@d.TemplateName @Texts.Get("contracts.versionNo", d.TemplateVersionNo) @if (d.IsExample) { <span class="badge stage-lost">@Texts.Get("contracts.detail.example")</span> }</td>
+                                            <td data-label="@Texts.Get("contracts.detail.col.contractVersion")">@Texts.Get("contracts.versionNo", d.ContractVersionNo)</td>
+                                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(d.IsFinal ? "won" : "onhold")">@Texts.Get(d.IsFinal ? "contracts.detail.finalDocument" : "contracts.detail.draftCopy")</span></td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@d.Sha256">@d.Sha256[..12]…</code></td>
+                                            <td data-label="@Texts.Get("contracts.detail.col.generated")">@CrmLabels.Time(d.CreatedAt) · @Lookups.MemberName(d.CreatedBy)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                 </section>
             </div>

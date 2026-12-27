@@ -62,35 +62,37 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.gallery-admin.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("hr.gallery.albums")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var album in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("hr.gallery.albums")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, album)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Open(album)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(album, "title"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(album)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                                <RowMenuDelete OnConfirm="() => DeleteAsync(album)" />
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var album in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, album)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Open(album)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(album, "title"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(album)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    <RowMenuDelete OnConfirm="() => DeleteAsync(album)" />
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

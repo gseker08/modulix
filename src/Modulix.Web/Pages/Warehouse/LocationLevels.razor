@@ -127,37 +127,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("warehouse.locationLevels.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var level in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.locationLevels.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, level)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(WarehouseAccess.LocationLevelsWrite))
-                            {
-                                <RowMenu RowOpen="() => Edit(level)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(level, "name"))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(level)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var level in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, level)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.LocationLevelsWrite))
+                                {
+                                    <RowMenu RowOpen="() => Edit(level)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(level, "name"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(level)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

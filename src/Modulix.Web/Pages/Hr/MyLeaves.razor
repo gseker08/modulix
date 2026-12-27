@@ -63,34 +63,36 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("hr.my-leaves.caption")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("hr.leave.col.date")" ColumnIcon="calendar" Asc="startDate" Desc="-startDate" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.kind")" ColumnIcon="tag" Asc="leaveTypeKey" Desc="-leaveTypeKey" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("hr.leave.col.days")" ColumnIcon="clock" Asc="days" Desc="-days" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="check-circle" Asc="status" Desc="-status" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var request in requests.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("hr.my-leaves.caption")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("hr.leave.col.date")" class="primary">@HrLabels.Range(request)</td>
-                            <td data-label="@Texts.Get("common.field.kind")">@Lookups.Label(HrAccess.LeaveTypeList, WarehouseLabels.Text(request, "leaveTypeKey"))</td>
-                            <td data-label="@Texts.Get("hr.leave.col.days")">@HrLabels.Days(HrLabels.Decimal(request, "days"))</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.LeaveStatusBadge(WarehouseLabels.Text(request, "status"))">@HrLabels.LeaveStatus(WarehouseLabels.Text(request, "status"))</span></td>
-                            <td class="row-menu-cell">
-                                <RowMenu RowOpen="() => Open(request)" Label="@($"{HrLabels.Range(request)} eylemleri")">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(request)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                                </RowMenu>
-                            </td>
+                            <th scope="col"><SortHeader Label="@Texts.Get("hr.leave.col.date")" ColumnIcon="calendar" Asc="startDate" Desc="-startDate" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.kind")" ColumnIcon="tag" Asc="leaveTypeKey" Desc="-leaveTypeKey" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("hr.leave.col.days")" ColumnIcon="clock" Asc="days" Desc="-days" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="check-circle" Asc="status" Desc="-status" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var request in requests.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("hr.leave.col.date")" class="primary">@HrLabels.Range(request)</td>
+                                <td data-label="@Texts.Get("common.field.kind")">@Lookups.Label(HrAccess.LeaveTypeList, WarehouseLabels.Text(request, "leaveTypeKey"))</td>
+                                <td data-label="@Texts.Get("hr.leave.col.days")">@HrLabels.Days(HrLabels.Decimal(request, "days"))</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.LeaveStatusBadge(WarehouseLabels.Text(request, "status"))">@HrLabels.LeaveStatus(WarehouseLabels.Text(request, "status"))</span></td>
+                                <td class="row-menu-cell">
+                                    <RowMenu RowOpen="() => Open(request)" Label="@($"{HrLabels.Range(request)} eylemleri")">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(request)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    </RowMenu>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="requests.Page" PageSize="requests.PageSize" TotalCount="requests.TotalCount" PageChanged="LoadRequestsAsync" />
         }
     }

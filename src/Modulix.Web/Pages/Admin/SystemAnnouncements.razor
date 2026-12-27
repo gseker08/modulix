@@ -67,48 +67,50 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("nav.app.admin.system-announcements")</caption>
-                <thead>
-                    <tr>
-                        @foreach (GridColumnDef column in grid.VisibleColumns)
-                        {
-                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                        }
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (SystemAnnouncementListItemDto row in page.Items)
-                    {
-                        <tr @key="row.Id">
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("nav.app.admin.system-announcements")</caption>
+                    <thead>
+                        <tr>
                             @foreach (GridColumnDef column in grid.VisibleColumns)
                             {
-                                <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">
-                                    @switch (column.Key)
-                                    {
-                                        case "title":
-                                            <a href="yonetim/sistem-duyurulari/@row.Id">@row.Title</a>
-                                            @if (!row.IsRead)
-                                            {
-                                                <span class="badge stage-open ms-2">@Texts.Get("system-announcement.unread")</span>
-                                            }
-                                            break;
-                                        case "kind":
-                                            <span class="badge @SystemAnnouncementText.KindBadge(row.Kind)">@SystemAnnouncementText.Kind(row.Kind)</span>
-                                            break;
-                                        case "startsAt":
-                                            @CrmLabels.Time(row.StartsAt)
-                                            break;
-                                        case "endsAt":
-                                            @(row.EndsAt is { } end ? CrmLabels.Time(end) : "—")
-                                            break;
-                                    }
-                                </td>
+                                <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                             }
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (SystemAnnouncementListItemDto row in page.Items)
+                        {
+                            <tr @key="row.Id">
+                                @foreach (GridColumnDef column in grid.VisibleColumns)
+                                {
+                                    <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">
+                                        @switch (column.Key)
+                                        {
+                                            case "title":
+                                                <a href="yonetim/sistem-duyurulari/@row.Id">@row.Title</a>
+                                                @if (!row.IsRead)
+                                                {
+                                                    <span class="badge stage-open ms-2">@Texts.Get("system-announcement.unread")</span>
+                                                }
+                                                break;
+                                            case "kind":
+                                                <span class="badge @SystemAnnouncementText.KindBadge(row.Kind)">@SystemAnnouncementText.Kind(row.Kind)</span>
+                                                break;
+                                            case "startsAt":
+                                                @CrmLabels.Time(row.StartsAt)
+                                                break;
+                                            case "endsAt":
+                                                @(row.EndsAt is { } end ? CrmLabels.Time(end) : "—")
+                                                break;
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.Total" PageChanged="LoadAsync" />
         }
     }

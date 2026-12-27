@@ -69,37 +69,39 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("logistics.trips.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.logistics.trips")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var record in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.logistics.trips")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, record)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => OpenAsync(record)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(record, "number"))">
-                                @{
-                                    var editable = Session.Can(LogisticsAccess.TripsWrite) && RecordAllowed.CanUpdate(flags, record.Id);
-                                }
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="@(editable ? "pencil" : "eye")" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var record in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, record)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => OpenAsync(record)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(record, "number"))">
+                                    @{
+                                        var editable = Session.Can(LogisticsAccess.TripsWrite) && RecordAllowed.CanUpdate(flags, record.Id);
+                                    }
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(record)"><AppIcon Name="@(editable ? "pencil" : "eye")" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

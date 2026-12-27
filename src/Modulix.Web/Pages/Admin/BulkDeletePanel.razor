@@ -98,82 +98,84 @@ else if (wizardOpen)
                         <FieldError Field="criteria" Errors="errors" />
                         @if (filterRows.Count > 0)
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("dedup.bulk.criteria.title")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">@Texts.Get("dedup.bulk.criteria.filter")</th>
-                                        <th scope="col">@Texts.Get("dedup.bulk.criteria.value")</th>
-                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @for (int i = 0; i < filterRows.Count; i++)
-                                    {
-                                        int index = i;
-                                        FilterRow row = filterRows[index];
-                                        BulkFilterDef? def = BulkDeleteText.FindFilter(formType, row.Key);
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("dedup.bulk.criteria.title")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("dedup.bulk.criteria.filter")" class="primary">
-                                                <select class="form-select" aria-label="@Texts.Get("dedup.bulk.criteria.filter")" value="@row.Key" @onchange="e => ChangeFilterKey(row, e.Value?.ToString())">
-                                                    @foreach (BulkFilterDef option in AvailableFilters(row.Key))
-                                                    {
-                                                        <option value="@option.Key" selected="@(option.Key == row.Key)">@BulkDeleteText.FilterLabel(option.Key)</option>
-                                                    }
-                                                </select>
-                                            </td>
-                                            <td data-label="@Texts.Get("dedup.bulk.criteria.value")">
-                                                @if (def is not null)
-                                                {
-                                                    @switch (def.Kind)
-                                                    {
-                                                        case BulkFilterKind.Choice:
-                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
-                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
-                                                                @foreach (string value in BulkDeleteText.ChoiceValues(formType, row.Key))
-                                                                {
-                                                                    <option value="@value">@BulkDeleteText.ChoiceLabel(formType, row.Key, value)</option>
-                                                                }
-                                                            </select>
-                                                            break;
-                                                        case BulkFilterKind.Bool:
-                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
-                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
-                                                                <option value="true">@Texts.Get("common.yes")</option>
-                                                                <option value="false">@Texts.Get("common.no")</option>
-                                                            </select>
-                                                            break;
-                                                        case BulkFilterKind.Date:
-                                                            <input type="date" class="form-control" aria-label="@BulkDeleteText.FilterLabel(row.Key)" value="@row.Value" @onchange="e => row.Value = e.Value?.ToString() ?? string.Empty" />
-                                                            break;
-                                                        case BulkFilterKind.Member:
-                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
-                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
-                                                                @foreach (var member in Lookups.Members)
-                                                                {
-                                                                    <option value="@member.UserId">@member.DisplayName</option>
-                                                                }
-                                                            </select>
-                                                            break;
-                                                        default:
-                                                            <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
-                                                                <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
-                                                                @foreach (var value in Lookups.Choices(def.ListKey ?? string.Empty, row.Value))
-                                                                {
-                                                                    <option value="@value.Key">@value.Label</option>
-                                                                }
-                                                            </select>
-                                                            break;
-                                                    }
-                                                }
-                                            </td>
-                                            <td class="actions">
-                                                <IconAction Icon="x" Label="@Texts.Get("dedup.bulk.criteria.remove")" OnClick="() => RemoveFilter(index)" />
-                                            </td>
+                                            <th scope="col">@Texts.Get("dedup.bulk.criteria.filter")</th>
+                                            <th scope="col">@Texts.Get("dedup.bulk.criteria.value")</th>
+                                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @for (int i = 0; i < filterRows.Count; i++)
+                                        {
+                                            int index = i;
+                                            FilterRow row = filterRows[index];
+                                            BulkFilterDef? def = BulkDeleteText.FindFilter(formType, row.Key);
+                                            <tr>
+                                                <td data-label="@Texts.Get("dedup.bulk.criteria.filter")" class="primary">
+                                                    <select class="form-select" aria-label="@Texts.Get("dedup.bulk.criteria.filter")" value="@row.Key" @onchange="e => ChangeFilterKey(row, e.Value?.ToString())">
+                                                        @foreach (BulkFilterDef option in AvailableFilters(row.Key))
+                                                        {
+                                                            <option value="@option.Key" selected="@(option.Key == row.Key)">@BulkDeleteText.FilterLabel(option.Key)</option>
+                                                        }
+                                                    </select>
+                                                </td>
+                                                <td data-label="@Texts.Get("dedup.bulk.criteria.value")">
+                                                    @if (def is not null)
+                                                    {
+                                                        @switch (def.Kind)
+                                                        {
+                                                            case BulkFilterKind.Choice:
+                                                                <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                    <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                    @foreach (string value in BulkDeleteText.ChoiceValues(formType, row.Key))
+                                                                    {
+                                                                        <option value="@value">@BulkDeleteText.ChoiceLabel(formType, row.Key, value)</option>
+                                                                    }
+                                                                </select>
+                                                                break;
+                                                            case BulkFilterKind.Bool:
+                                                                <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                    <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                    <option value="true">@Texts.Get("common.yes")</option>
+                                                                    <option value="false">@Texts.Get("common.no")</option>
+                                                                </select>
+                                                                break;
+                                                            case BulkFilterKind.Date:
+                                                                <input type="date" class="form-control" aria-label="@BulkDeleteText.FilterLabel(row.Key)" value="@row.Value" @onchange="e => row.Value = e.Value?.ToString() ?? string.Empty" />
+                                                                break;
+                                                            case BulkFilterKind.Member:
+                                                                <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                    <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                    @foreach (var member in Lookups.Members)
+                                                                    {
+                                                                        <option value="@member.UserId">@member.DisplayName</option>
+                                                                    }
+                                                                </select>
+                                                                break;
+                                                            default:
+                                                                <select class="form-select" aria-label="@BulkDeleteText.FilterLabel(row.Key)" @bind="row.Value">
+                                                                    <option value="">@Texts.Get("dedup.bulk.criteria.choose")</option>
+                                                                    @foreach (var value in Lookups.Choices(def.ListKey ?? string.Empty, row.Value))
+                                                                    {
+                                                                        <option value="@value.Key">@value.Label</option>
+                                                                    }
+                                                                </select>
+                                                                break;
+                                                        }
+                                                    }
+                                                </td>
+                                                <td class="actions">
+                                                    <IconAction Icon="x" Label="@Texts.Get("dedup.bulk.criteria.remove")" OnClick="() => RemoveFilter(index)" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                         <div class="form-actions">
                             <button type="button" class="btn btn-tonal" disabled="@(!CanAddFilter)" @onclick="AddFilter"><AppIcon Name="plus" Size="16" /> @Texts.Get("dedup.bulk.criteria.add")</button>
@@ -237,16 +239,18 @@ else if (wizardOpen)
                             }
                             else
                             {
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("dedup.bulk.preview.samples", BulkDeleteText.SamplesShown)</caption>
-                                    <thead><tr><th scope="col">@BulkDeleteText.TypeLabel(shown.EntityType)</th></tr></thead>
-                                    <tbody>
-                                        @foreach (BulkDeleteSampleDto sample in shown.Samples.Take(shownCount))
-                                        {
-                                            <tr><td data-label="@BulkDeleteText.TypeLabel(shown.EntityType)" class="primary">@sample.Name</td></tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("dedup.bulk.preview.samples", BulkDeleteText.SamplesShown)</caption>
+                                        <thead><tr><th scope="col">@BulkDeleteText.TypeLabel(shown.EntityType)</th></tr></thead>
+                                        <tbody>
+                                            @foreach (BulkDeleteSampleDto sample in shown.Samples.Take(shownCount))
+                                            {
+                                                <tr><td data-label="@BulkDeleteText.TypeLabel(shown.EntityType)" class="primary">@sample.Name</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                                 @if (more > 0)
                                 {
                                     <p class="text-muted">@Texts.Get("dedup.bulk.preview.more", more)</p>
@@ -362,60 +366,62 @@ else
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("dedup.bulk.list")</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.job")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.type")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.criteria")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
-                    <th scope="col">@Texts.Get("dedup.bulk.col.next")</th>
-                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (BulkDeleteJobDto job in jobs)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("dedup.bulk.list")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("dedup.bulk.col.job")" class="primary"><strong>@job.Name</strong></td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.type")">@BulkDeleteText.TypeLabel(job.EntityType)</td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.criteria")">@BulkDeleteText.CriteriaSummary(job.EntityType, job.Criteria, job.AgeMonths, ResolveValue)</td>
-                        <td data-label="@Texts.Get("common.field.status")">
-                            <span class="badge @BulkDeleteText.StatusBadge(job.Status)">@BulkDeleteText.StatusLabel(job.Status)</span>
-                            @if (job.StopReason is { Length: > 0 } reason)
-                            {
-                                <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(reason)</small>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@job.TotalDeleted.ToString("N0", CultureInfo.CurrentCulture)</td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@job.TotalSkipped.ToString("N0", CultureInfo.CurrentCulture)</td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.failed")">@job.TotalFailed.ToString("N0", CultureInfo.CurrentCulture)</td>
-                        <td data-label="@Texts.Get("dedup.bulk.col.next")">@BulkDeleteText.NextRunText(job.NextRunAt, job.Recurrence)</td>
-                        <td class="actions">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", job.Name)">
-                                @if (BulkDeleteText.CanRunJob(CanRun, job))
-                                {
-                                    <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.run")" Question="@Texts.Get("dedup.bulk.action.run.ask", job.Name)" Disabled="@busy" OnConfirm="() => RunJobAsync(job)" />
-                                }
-                                @if (BulkDeleteText.CanStopJob(CanRun, job))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => StopJobAsync(job)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("dedup.bulk.action.stop")</span></button>
-                                }
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ShowRunsAsync(job)"><AppIcon Name="history" Size="16" /> <span>@Texts.Get("dedup.bulk.action.runs")</span></button>
-                                @if (BulkDeleteText.CanDeleteJob(CanRun, job))
-                                {
-                                    <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.delete")" Question="@Texts.Get("dedup.bulk.action.delete.ask", job.Name)" Disabled="@busy" OnConfirm="() => DeleteJobAsync(job)" />
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.job")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.type")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.criteria")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
+                        <th scope="col">@Texts.Get("dedup.bulk.col.next")</th>
+                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (BulkDeleteJobDto job in jobs)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("dedup.bulk.col.job")" class="primary"><strong>@job.Name</strong></td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.type")">@BulkDeleteText.TypeLabel(job.EntityType)</td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.criteria")">@BulkDeleteText.CriteriaSummary(job.EntityType, job.Criteria, job.AgeMonths, ResolveValue)</td>
+                            <td data-label="@Texts.Get("common.field.status")">
+                                <span class="badge @BulkDeleteText.StatusBadge(job.Status)">@BulkDeleteText.StatusLabel(job.Status)</span>
+                                @if (job.StopReason is { Length: > 0 } reason)
+                                {
+                                    <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(reason)</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@job.TotalDeleted.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@job.TotalSkipped.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.failed")">@job.TotalFailed.ToString("N0", CultureInfo.CurrentCulture)</td>
+                            <td data-label="@Texts.Get("dedup.bulk.col.next")">@BulkDeleteText.NextRunText(job.NextRunAt, job.Recurrence)</td>
+                            <td class="actions">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", job.Name)">
+                                    @if (BulkDeleteText.CanRunJob(CanRun, job))
+                                    {
+                                        <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.run")" Question="@Texts.Get("dedup.bulk.action.run.ask", job.Name)" Disabled="@busy" OnConfirm="() => RunJobAsync(job)" />
+                                    }
+                                    @if (BulkDeleteText.CanStopJob(CanRun, job))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => StopJobAsync(job)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("dedup.bulk.action.stop")</span></button>
+                                    }
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ShowRunsAsync(job)"><AppIcon Name="history" Size="16" /> <span>@Texts.Get("dedup.bulk.action.runs")</span></button>
+                                    @if (BulkDeleteText.CanDeleteJob(CanRun, job))
+                                    {
+                                        <RowMenuDelete Label="@Texts.Get("dedup.bulk.action.delete")" Question="@Texts.Get("dedup.bulk.action.delete.ask", job.Name)" Disabled="@busy" OnConfirm="() => DeleteJobAsync(job)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="page" PageSize="pageSize" TotalCount="total" PageChanged="LoadAsync" />
     }
 
@@ -440,42 +446,44 @@ else
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("dedup.bulk.runs.title", openJob.Name)</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">@Texts.Get("dedup.bulk.run.started")</th>
-                                <th scope="col">@Texts.Get("common.field.status")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.run.matched")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.run.remaining")</th>
-                                <th scope="col">@Texts.Get("dedup.bulk.run.mode")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (BulkDeleteRunDto run in runs)
-                            {
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("dedup.bulk.runs.title", openJob.Name)</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="@Texts.Get("dedup.bulk.run.started")" class="primary"><strong>@run.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
-                                    <td data-label="@Texts.Get("common.field.status")">
-                                        <span class="badge @BulkDeleteText.StatusBadge(run.Status)">@BulkDeleteText.StatusLabel(run.Status)</span>
-                                        @if (run.StopReason is { Length: > 0 } runReason)
-                                        {
-                                            <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(runReason)</small>
-                                        }
-                                    </td>
-                                    <td data-label="@Texts.Get("dedup.bulk.run.matched")">@run.Matched.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@run.Deleted.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@run.Skipped.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td data-label="@Texts.Get("dedup.bulk.col.failed")">@run.Failed.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td data-label="@Texts.Get("dedup.bulk.run.remaining")">@run.Remaining.ToString("N0", CultureInfo.CurrentCulture)</td>
-                                    <td data-label="@Texts.Get("dedup.bulk.run.mode")">@Texts.GetOr("dedup.bulk.runmode." + run.Mode, run.Mode)</td>
+                                    <th scope="col">@Texts.Get("dedup.bulk.run.started")</th>
+                                    <th scope="col">@Texts.Get("common.field.status")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.run.matched")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.col.deleted")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.col.skipped")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.col.failed")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.run.remaining")</th>
+                                    <th scope="col">@Texts.Get("dedup.bulk.run.mode")</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach (BulkDeleteRunDto run in runs)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("dedup.bulk.run.started")" class="primary"><strong>@run.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
+                                        <td data-label="@Texts.Get("common.field.status")">
+                                            <span class="badge @BulkDeleteText.StatusBadge(run.Status)">@BulkDeleteText.StatusLabel(run.Status)</span>
+                                            @if (run.StopReason is { Length: > 0 } runReason)
+                                            {
+                                                <small class="text-muted d-block">@BulkDeleteText.ReasonLabel(runReason)</small>
+                                            }
+                                        </td>
+                                        <td data-label="@Texts.Get("dedup.bulk.run.matched")">@run.Matched.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td data-label="@Texts.Get("dedup.bulk.col.deleted")">@run.Deleted.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td data-label="@Texts.Get("dedup.bulk.col.skipped")">@run.Skipped.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td data-label="@Texts.Get("dedup.bulk.col.failed")">@run.Failed.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td data-label="@Texts.Get("dedup.bulk.run.remaining")">@run.Remaining.ToString("N0", CultureInfo.CurrentCulture)</td>
+                                        <td data-label="@Texts.Get("dedup.bulk.run.mode")">@Texts.GetOr("dedup.bulk.runmode." + run.Mode, run.Mode)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </div>
         </section>

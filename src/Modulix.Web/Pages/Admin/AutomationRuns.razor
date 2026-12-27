@@ -41,35 +41,37 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("admin.automationRuns.listed", runPage.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.automationRuns.title")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.rule")" ColumnIcon="zap" Asc="rule" Desc="-rule" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.entity")" ColumnIcon="layers" Asc="entityKey" Desc="-entityKey" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col">@Texts.Get("admin.automation.source")</th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.started")" ColumnIcon="calendar" Asc="createdAt" Desc="-createdAt" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col">@Texts.Get("admin.automation.finished")</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var run in runPage.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.automationRuns.title")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("admin.automation.rule")" class="primary">
-                            <a href="yonetim/otomasyon/calismalar/@run.Id">@run.RuleName</a>
-                            <small class="text-muted d-block">v@(run.VersionNo)@(string.IsNullOrWhiteSpace(run.Note) ? "" : " · " + run.Note)</small>
-                        </td>
-                        <td data-label="@Texts.Get("admin.automation.entity")">@AutomationLabels.EntityName(entities, run.EntityKey)</td>
-                        <td data-label="@Texts.Get("admin.automation.source")">@AutomationLabels.Origin(run.Origin)</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@AutomationLabels.RunStatusBadge(run.Status)">@AutomationLabels.RunStatus(run.Status)</span></td>
-                        <td data-label="@Texts.Get("admin.automation.started")">@CrmLabels.Time(run.CreatedAt)</td>
-                        <td data-label="@Texts.Get("admin.automation.finished")">@(run.CompletedAt is { } done ? CrmLabels.Time(done) : "—")</td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.rule")" ColumnIcon="zap" Asc="rule" Desc="-rule" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.entity")" ColumnIcon="layers" Asc="entityKey" Desc="-entityKey" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("admin.automation.source")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.started")" ColumnIcon="calendar" Asc="createdAt" Desc="-createdAt" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("admin.automation.finished")</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var run in runPage.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("admin.automation.rule")" class="primary">
+                                <a href="yonetim/otomasyon/calismalar/@run.Id">@run.RuleName</a>
+                                <small class="text-muted d-block">v@(run.VersionNo)@(string.IsNullOrWhiteSpace(run.Note) ? "" : " · " + run.Note)</small>
+                            </td>
+                            <td data-label="@Texts.Get("admin.automation.entity")">@AutomationLabels.EntityName(entities, run.EntityKey)</td>
+                            <td data-label="@Texts.Get("admin.automation.source")">@AutomationLabels.Origin(run.Origin)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@AutomationLabels.RunStatusBadge(run.Status)">@AutomationLabels.RunStatus(run.Status)</span></td>
+                            <td data-label="@Texts.Get("admin.automation.started")">@CrmLabels.Time(run.CreatedAt)</td>
+                            <td data-label="@Texts.Get("admin.automation.finished")">@(run.CompletedAt is { } done ? CrmLabels.Time(done) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="runPage.Page" PageSize="runPage.PageSize" TotalCount="runPage.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

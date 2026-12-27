@@ -132,51 +132,53 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("emailadmin.tab.messages")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("emailadmin.col.recipient")</th>
-                        <th scope="col">@Texts.Get("emailadmin.col.subject")</th>
-                        <th scope="col">@Texts.Get("emailadmin.col.source")</th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.attempts")" ColumnIcon="hash" Asc="attempts" Desc="-attempts" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.time")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in messages.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("emailadmin.tab.messages")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("emailadmin.col.recipient")" class="primary">
-                                <strong>@EmailAdminText.RecipientName(item.ToName, item.ToAddress)</strong>
-                                @if (!string.IsNullOrWhiteSpace(item.ToName))
-                                {
-                                    <small class="text-muted d-block">@item.ToAddress</small>
-                                }
-                            </td>
-                            <td data-label="@Texts.Get("emailadmin.col.subject")">
-                                @item.Subject
-                                @if (item.Status == EmailAdminText.Failed && !string.IsNullOrWhiteSpace(item.LastError))
-                                {
-                                    <small class="text-muted d-block">@item.LastError</small>
-                                }
-                            </td>
-                            <td data-label="@Texts.Get("emailadmin.col.source")">@EmailAdminText.SourceLabel(item.Reference)</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @EmailAdminText.StatusBadge(item.Status)">@EmailAdminText.StatusLabel(item.Status)</span></td>
-                            <td data-label="@Texts.Get("emailadmin.col.attempts")">@item.AttemptCount</td>
-                            <td class="text-nowrap" data-label="@Texts.Get("emailadmin.col.time")">@CrmLabels.Time(item.CreatedAt)</td>
-                            <td class="actions">
-                                @if (EmailAdminText.ShowRetry(item.CanRetry, CanManage))
-                                {
-                                    <IconAction Icon="repeat" Label="@Texts.Get("emailadmin.retry", item.Subject)" Disabled="@busy" OnClick="() => RetryAsync(item)" />
-                                }
-                            </td>
+                            <th scope="col">@Texts.Get("emailadmin.col.recipient")</th>
+                            <th scope="col">@Texts.Get("emailadmin.col.subject")</th>
+                            <th scope="col">@Texts.Get("emailadmin.col.source")</th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.attempts")" ColumnIcon="hash" Asc="attempts" Desc="-attempts" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("emailadmin.col.time")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in messages.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("emailadmin.col.recipient")" class="primary">
+                                    <strong>@EmailAdminText.RecipientName(item.ToName, item.ToAddress)</strong>
+                                    @if (!string.IsNullOrWhiteSpace(item.ToName))
+                                    {
+                                        <small class="text-muted d-block">@item.ToAddress</small>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("emailadmin.col.subject")">
+                                    @item.Subject
+                                    @if (item.Status == EmailAdminText.Failed && !string.IsNullOrWhiteSpace(item.LastError))
+                                    {
+                                        <small class="text-muted d-block">@item.LastError</small>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("emailadmin.col.source")">@EmailAdminText.SourceLabel(item.Reference)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @EmailAdminText.StatusBadge(item.Status)">@EmailAdminText.StatusLabel(item.Status)</span></td>
+                                <td data-label="@Texts.Get("emailadmin.col.attempts")">@item.AttemptCount</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("emailadmin.col.time")">@CrmLabels.Time(item.CreatedAt)</td>
+                                <td class="actions">
+                                    @if (EmailAdminText.ShowRetry(item.CanRetry, CanManage))
+                                    {
+                                        <IconAction Icon="repeat" Label="@Texts.Get("emailadmin.retry", item.Subject)" Disabled="@busy" OnClick="() => RetryAsync(item)" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager PageSizeChoice="true" Page="messages.Page" PageSize="messages.PageSize" TotalCount="messages.TotalCount" PageChanged="LoadAsync" />
         }
         <p class="text-muted">@Texts.Get("emailadmin.note")</p>

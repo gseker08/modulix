@@ -54,34 +54,36 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.invoices.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Kind.Text("title")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var invoice in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Kind.Text("title")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, invoice)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", Title(invoice))">
-                                <a class="view-menu-item" role="menuitem" href="@($"{Kind.Route}/{invoice.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var invoice in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, invoice)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", Title(invoice))">
+                                    <a class="view-menu-item" role="menuitem" href="@($"{Kind.Route}/{invoice.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

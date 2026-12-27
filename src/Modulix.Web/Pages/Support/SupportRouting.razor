@@ -20,28 +20,30 @@
             <form class="record-form" novalidate @onsubmit="SaveMatrixAsync" @onsubmit:preventDefault>
                 <fieldset disabled="@busy">
                     <legend class="visually-hidden">@Texts.Get("support.routing.matrixLegend")</legend>
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("support.routing.matrixCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("support.routing.matrixCorner")</th>@foreach (var (u, label) in SupportLabels.Levels) { <th scope="col">@label</th> }</tr></thead>
-                        <tbody>
-                            @foreach (var (i, iLabel) in SupportLabels.Levels)
-                            {
-                                <tr>
-                                    <th scope="row">@iLabel</th>
-                                    @foreach (var (u, uLabel) in SupportLabels.Levels)
-                                    {
-                                        var cell = cells.First(c => c.Impact == i && c.Urgency == u);
-                                        <td data-label="@(iLabel + " / " + uLabel)">
-                                            <label class="visually-hidden" for="cell-@i-@u">@Texts.Get("support.routing.cellLabel", iLabel, uLabel)</label>
-                                            <select id="cell-@i-@u" class="form-select form-select-sm" @bind="cell.Priority">
-                                                @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
-                                            </select>
-                                        </td>
-                                    }
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("support.routing.matrixCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("support.routing.matrixCorner")</th>@foreach (var (u, label) in SupportLabels.Levels) { <th scope="col">@label</th> }</tr></thead>
+                            <tbody>
+                                @foreach (var (i, iLabel) in SupportLabels.Levels)
+                                {
+                                    <tr>
+                                        <th scope="row">@iLabel</th>
+                                        @foreach (var (u, uLabel) in SupportLabels.Levels)
+                                        {
+                                            var cell = cells.First(c => c.Impact == i && c.Urgency == u);
+                                            <td data-label="@(iLabel + " / " + uLabel)">
+                                                <label class="visually-hidden" for="cell-@i-@u">@Texts.Get("support.routing.cellLabel", iLabel, uLabel)</label>
+                                                <select id="cell-@i-@u" class="form-select form-select-sm" @bind="cell.Priority">
+                                                    @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
+                                                </select>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 </fieldset>
                 <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.routing.saveMatrix")</button></div>
             </form>
@@ -55,23 +57,25 @@
         else if (rules.Count == 0) { <EmptyState Compact="true" Title="@Texts.Get("support.routing.noRules")" /> }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("support.routing.rules")</caption>
-                <thead><tr><th scope="col">@Texts.Get("contracts.signaturePanel.order")</th><th scope="col">@Texts.Get("support.routing.col.rule")</th><th scope="col">@Texts.Get("support.routing.col.constraints")</th><th scope="col">@Texts.Get("support.routing.col.action")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                <tbody>
-                    @foreach (var r in rules)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("contracts.signaturePanel.order")">@r.Order</td>
-                            <td data-label="@Texts.Get("support.routing.col.rule")" class="primary">@r.Name</td>
-                            <td data-label="@Texts.Get("support.routing.col.constraints")">@Constraints(r)</td>
-                            <td data-label="@Texts.Get("support.routing.col.action")">@Actions(r)</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(r.IsActive ? "won" : "cancelled")">@(r.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditRule(r)" disabled="@busy">@Texts.Get("common.edit")</button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("support.routing.rules")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("contracts.signaturePanel.order")</th><th scope="col">@Texts.Get("support.routing.col.rule")</th><th scope="col">@Texts.Get("support.routing.col.constraints")</th><th scope="col">@Texts.Get("support.routing.col.action")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in rules)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("contracts.signaturePanel.order")">@r.Order</td>
+                                <td data-label="@Texts.Get("support.routing.col.rule")" class="primary">@r.Name</td>
+                                <td data-label="@Texts.Get("support.routing.col.constraints")">@Constraints(r)</td>
+                                <td data-label="@Texts.Get("support.routing.col.action")">@Actions(r)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(r.IsActive ? "won" : "cancelled")">@(r.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
+                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditRule(r)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
         <form class="record-form" novalidate @onsubmit="SaveRuleAsync" @onsubmit:preventDefault>

@@ -20,32 +20,34 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("hr.positions.title")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><span class="th-label"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.positions.col.period")</span></th>
-                    <th scope="col"><span class="th-label"><AppIcon Name="briefcase" Size="14" /> @Texts.Get("hr.employee.col.title")</span></th>
-                    <th scope="col"><span class="th-label"><AppIcon Name="building" Size="14" /> @Texts.Get("hr.audience.unit")</span></th>
-                    <th scope="col"><span class="th-label"><AppIcon Name="user" Size="14" /> @Texts.Get("hr.employee.col.manager")</span></th>
-                    <th scope="col"><span class="th-label"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.employee.col.employment-type")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var position in positions)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("hr.positions.title")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("hr.positions.col.period")" class="primary">
-                            @HrLabels.Date(WarehouseLabels.Text(position, "startDate")) – @(WarehouseLabels.Text(position, "endDate") is { Length: > 0 } end ? HrLabels.Date(end) : Texts.Get("hr.positions.ongoing"))
-                        </td>
-                        <td data-label="@Texts.Get("hr.employee.col.title")">@(WarehouseLabels.Text(position, "jobTitle") is { Length: > 0 } title ? title : "—")</td>
-                        <td data-label="@Texts.Get("hr.audience.unit")">@(WarehouseLabels.Text(position, "businessUnitName") is { Length: > 0 } unit ? unit : WarehouseLabels.Text(position, "departmentKey") is { Length: > 0 } dep ? Lookups.Label(HrAccess.DepartmentList, dep) : "—")</td>
-                        <td data-label="@Texts.Get("hr.employee.col.manager")">@(WarehouseLabels.Id(position, "managerEmployeeId") is { } manager && managers.TryGetValue(manager, out var name) ? name : "—")</td>
-                        <td data-label="@Texts.Get("hr.employee.col.employment-type")">@HrLabels.EmploymentType(WarehouseLabels.Text(position, "employmentType"))</td>
+                        <th scope="col"><span class="th-label"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.positions.col.period")</span></th>
+                        <th scope="col"><span class="th-label"><AppIcon Name="briefcase" Size="14" /> @Texts.Get("hr.employee.col.title")</span></th>
+                        <th scope="col"><span class="th-label"><AppIcon Name="building" Size="14" /> @Texts.Get("hr.audience.unit")</span></th>
+                        <th scope="col"><span class="th-label"><AppIcon Name="user" Size="14" /> @Texts.Get("hr.employee.col.manager")</span></th>
+                        <th scope="col"><span class="th-label"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.employee.col.employment-type")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var position in positions)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("hr.positions.col.period")" class="primary">
+                                @HrLabels.Date(WarehouseLabels.Text(position, "startDate")) – @(WarehouseLabels.Text(position, "endDate") is { Length: > 0 } end ? HrLabels.Date(end) : Texts.Get("hr.positions.ongoing"))
+                            </td>
+                            <td data-label="@Texts.Get("hr.employee.col.title")">@(WarehouseLabels.Text(position, "jobTitle") is { Length: > 0 } title ? title : "—")</td>
+                            <td data-label="@Texts.Get("hr.audience.unit")">@(WarehouseLabels.Text(position, "businessUnitName") is { Length: > 0 } unit ? unit : WarehouseLabels.Text(position, "departmentKey") is { Length: > 0 } dep ? Lookups.Label(HrAccess.DepartmentList, dep) : "—")</td>
+                            <td data-label="@Texts.Get("hr.employee.col.manager")">@(WarehouseLabels.Id(position, "managerEmployeeId") is { } manager && managers.TryGetValue(manager, out var name) ? name : "—")</td>
+                            <td data-label="@Texts.Get("hr.employee.col.employment-type")">@HrLabels.EmploymentType(WarehouseLabels.Text(position, "employmentType"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </section>
 

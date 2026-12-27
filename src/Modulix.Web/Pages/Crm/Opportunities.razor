@@ -155,37 +155,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" Class="@(column.Key == "amount" ? "text-end" : null)" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var opportunity in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, opportunity)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" Class="@(column.Key == "amount" ? "text-end" : null)" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="@(Session.Can(CrmAccess.OpportunitiesWrite) ? EventCallback.Factory.Create(this, () => Open(opportunity)) : default)" Label="@Texts.Get("common.rowActionsOf", opportunity.Title)">
-                                <a class="view-menu-item" role="menuitem" href="crm/firsatlar/@opportunity.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                                @if (Session.Can(CrmAccess.OpportunitiesWrite))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(opportunity)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var opportunity in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, opportunity)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="@(Session.Can(CrmAccess.OpportunitiesWrite) ? EventCallback.Factory.Create(this, () => Open(opportunity)) : default)" Label="@Texts.Get("common.rowActionsOf", opportunity.Title)">
+                                    <a class="view-menu-item" role="menuitem" href="crm/firsatlar/@opportunity.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                    @if (Session.Can(CrmAccess.OpportunitiesWrite))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(opportunity)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

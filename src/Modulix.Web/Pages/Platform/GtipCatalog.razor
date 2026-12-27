@@ -53,16 +53,18 @@
                     @if (preview.ErrorCount > 0)
                     {
                         <div class="alert alert-danger" role="alert">@Texts.Get("platform.gtip.hasErrors")</div>
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("platform.gtip.errorsCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("warehouse.line")</th><th scope="col">@Texts.Get("admin.importRun.error")</th></tr></thead>
-                            <tbody>
-                                @foreach (var error in preview.Errors)
-                                {
-                                    <tr><td data-label="@Texts.Get("warehouse.line")" class="primary">@error.Row</td><td data-label="@Texts.Get("admin.importRun.error")">@error.Message</td></tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("platform.gtip.errorsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("warehouse.line")</th><th scope="col">@Texts.Get("admin.importRun.error")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var error in preview.Errors)
+                                    {
+                                        <tr><td data-label="@Texts.Get("warehouse.line")" class="primary">@error.Row</td><td data-label="@Texts.Get("admin.importRun.error")">@error.Message</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                         @if (preview.ErrorCount > preview.Errors.Count)
                         {
                             <p class="text-muted">@Texts.Get("platform.gtip.firstErrors", preview.Errors.Count)</p>
@@ -70,20 +72,22 @@
                     }
                     else if (preview.Sample.Count > 0)
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("platform.gtip.sampleCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("warehouse.gtip")</th><th scope="col">@Texts.Get("platform.gtip.description")</th><th scope="col">@Texts.Get("warehouse.unit")</th></tr></thead>
-                            <tbody>
-                                @foreach (var entry in preview.Sample)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
-                                        <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
-                                        <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("platform.gtip.sampleCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("warehouse.gtip")</th><th scope="col">@Texts.Get("platform.gtip.description")</th><th scope="col">@Texts.Get("warehouse.unit")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var entry in preview.Sample)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
+                                            <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
+                                            <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                         <p class="text-muted">@Texts.Get("platform.gtip.firstRows", preview.Sample.Count)</p>
                     }
                 }
@@ -113,50 +117,52 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("platform.gtip.versionsCaption")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.health.version")" ColumnIcon="type" Asc="name" Desc="-name" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.col.effectiveFrom")" ColumnIcon="calendar" Asc="effectiveFrom" Desc="-effectiveFrom" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("warehouse.line")" ColumnIcon="hash" Asc="entryCount" Desc="-entryCount" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.importRun.file")" ColumnIcon="file-text" Asc="file" Desc="-file" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.col.uploaded")" ColumnIcon="clock" Asc="createdAt" Desc="-createdAt" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
-                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var version in ClientSort.Apply(versions, versionSort, VersionColumns))
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("platform.gtip.versionsCaption")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("platform.health.version")" class="primary">
-                            @version.Name
-                            @if (version.Id == InForceId)
-                            {
-                                <span class="badge status-customer">@Texts.Get("platform.gtip.inForce")</span>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("platform.gtip.col.effectiveFrom")">@version.EffectiveFrom.ToString("dd.MM.yyyy")</td>
-                        <td data-label="@Texts.Get("warehouse.line")">@version.EntryCount</td>
-                        <td data-label="@Texts.Get("admin.importRun.file")">@(version.SourceFileName ?? "—")</td>
-                        <td data-label="@Texts.Get("platform.gtip.col.uploaded")">@CrmLabels.Time(version.CreatedAt)</td>
-                        <td class="actions">
-                            @if (confirmDelete == version.Id)
-                            {
-                                <span class="me-2">@Texts.Get("platform.gtip.confirmDelete")</span>
-                                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => DeleteAsync(version)">@Texts.Get("common.view.deleteYes")</button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => confirmDelete = null">@Texts.Get("common.dismiss")</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenEntriesAsync(version)">@Texts.Get("warehouse.linesPanel.title")</button>
-                                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => confirmDelete = version.Id">@Texts.Get("common.delete")</button>
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.health.version")" ColumnIcon="type" Asc="name" Desc="-name" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.col.effectiveFrom")" ColumnIcon="calendar" Asc="effectiveFrom" Desc="-effectiveFrom" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("warehouse.line")" ColumnIcon="hash" Asc="entryCount" Desc="-entryCount" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.importRun.file")" ColumnIcon="file-text" Asc="file" Desc="-file" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.col.uploaded")" ColumnIcon="clock" Asc="createdAt" Desc="-createdAt" Value="@versionSort" Default="" ValueChanged="SortVersions" /></th>
+                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var version in ClientSort.Apply(versions, versionSort, VersionColumns))
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("platform.health.version")" class="primary">
+                                @version.Name
+                                @if (version.Id == InForceId)
+                                {
+                                    <span class="badge status-customer">@Texts.Get("platform.gtip.inForce")</span>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("platform.gtip.col.effectiveFrom")">@version.EffectiveFrom.ToString("dd.MM.yyyy")</td>
+                            <td data-label="@Texts.Get("warehouse.line")">@version.EntryCount</td>
+                            <td data-label="@Texts.Get("admin.importRun.file")">@(version.SourceFileName ?? "—")</td>
+                            <td data-label="@Texts.Get("platform.gtip.col.uploaded")">@CrmLabels.Time(version.CreatedAt)</td>
+                            <td class="actions">
+                                @if (confirmDelete == version.Id)
+                                {
+                                    <span class="me-2">@Texts.Get("platform.gtip.confirmDelete")</span>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => DeleteAsync(version)">@Texts.Get("common.view.deleteYes")</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => confirmDelete = null">@Texts.Get("common.dismiss")</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenEntriesAsync(version)">@Texts.Get("warehouse.linesPanel.title")</button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => confirmDelete = version.Id">@Texts.Get("common.delete")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <p class="text-muted">@Texts.Get("platform.gtip.deleteNote")</p>
     }
 
@@ -182,26 +188,28 @@
             }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("platform.gtip.entriesCaption")</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col"><SortHeader Label="@Texts.Get("warehouse.gtip")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                            <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.description")" ColumnIcon="type" Asc="description" Desc="-description" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                            <th scope="col"><SortHeader Label="@Texts.Get("warehouse.unit")" ColumnIcon="tag" Asc="unit" Desc="-unit" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var entry in entries.Items)
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("platform.gtip.entriesCaption")</caption>
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
-                                <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
-                                <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
+                                <th scope="col"><SortHeader Label="@Texts.Get("warehouse.gtip")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
+                                <th scope="col"><SortHeader Label="@Texts.Get("platform.gtip.description")" ColumnIcon="type" Asc="description" Desc="-description" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
+                                <th scope="col"><SortHeader Label="@Texts.Get("warehouse.unit")" ColumnIcon="tag" Asc="unit" Desc="-unit" Value="@entrySort" Default="code" ValueChanged="SortEntriesAsync" /></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in entries.Items)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("warehouse.gtip")" class="primary">@entry.Code</td>
+                                    <td data-label="@Texts.Get("platform.gtip.description")">@entry.Description</td>
+                                    <td data-label="@Texts.Get("warehouse.unit")">@(entry.Unit ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <Pager PageSizeChoice="true" Page="entries.Page" PageSize="entries.PageSize" TotalCount="entries.TotalCount" PageChanged="LoadEntriesAsync" />
             }
         </section>

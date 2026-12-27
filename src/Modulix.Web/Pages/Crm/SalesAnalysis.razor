@@ -96,42 +96,46 @@
                         <TabPanel State="quoteTabs" Key="sonuc">
                             <section class="detail-section" aria-labelledby="sa-q-outcome">
                                 <div class="section-header"><h2 id="sa-q-outcome">@Texts.Get("crm.salesAnalysis.q.outcomes")</h2></div>
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.outcomesCaption")</caption>
-                                    <thead>
-                                        <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.outcome")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.familyCount")</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var (outcomeLabel, outcomeCount) in SalesAnalysisLabels.QuoteOutcomes(q))
-                                        {
-                                            <tr>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.outcome")" class="primary">@outcomeLabel</td>
-                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.familyCount")">@SalesLabels.Count(outcomeCount)</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.outcomesCaption")</caption>
+                                        <thead>
+                                            <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.outcome")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.familyCount")</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var (outcomeLabel, outcomeCount) in SalesAnalysisLabels.QuoteOutcomes(q))
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.outcome")" class="primary">@outcomeLabel</td>
+                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.familyCount")">@SalesLabels.Count(outcomeCount)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             </section>
                         </TabPanel>
 
                         <TabPanel State="quoteTabs" Key="revizyon">
                             <section class="detail-section" aria-labelledby="sa-q-revision">
                                 <div class="section-header"><h2 id="sa-q-revision">@Texts.Get("crm.salesAnalysis.q.revisions")</h2></div>
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.revisionsCaption")</caption>
-                                    <thead>
-                                        <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.measure")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.value")</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.presentedRevisions")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesLabels.Count(q.PresentedRevisions)</td></tr>
-                                        <tr>
-                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionsPerFamily")</td>
-                                            <td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@(q.AverageRevisionsPerFamily is { } perFamily ? perFamily.ToString("0.##", Regional.Numbers) : SalesAnalysisLabels.NoData)</td>
-                                        </tr>
-                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.familyRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)</td></tr>
-                                        <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.RevisionAcceptanceRatePercent)</td></tr>
-                                    </tbody>
-                                </table>
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.revisionsCaption")</caption>
+                                        <thead>
+                                            <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.measure")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.value")</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.presentedRevisions")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesLabels.Count(q.PresentedRevisions)</td></tr>
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionsPerFamily")</td>
+                                                <td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@(q.AverageRevisionsPerFamily is { } perFamily ? perFamily.ToString("0.##", Regional.Numbers) : SalesAnalysisLabels.NoData)</td>
+                                            </tr>
+                                            <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.familyRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.AcceptanceRatePercent)</td></tr>
+                                            <tr><td data-label="@Texts.Get("crm.salesAnalysis.col.measure")" class="primary">@Texts.Get("crm.salesAnalysis.q.revisionRate")</td><td data-label="@Texts.Get("crm.salesAnalysis.col.value")">@SalesAnalysisLabels.Rate(q.RevisionAcceptanceRatePercent)</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
                                 <p class="small text-muted mt-2">
                                     @Texts.Get("crm.salesAnalysis.q.rateNote1")
                                     @Texts.Get("crm.salesAnalysis.q.rateNote2")
@@ -148,23 +152,25 @@
                                 }
                                 else
                                 {
-                                    <table class="table record-table">
-                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.ownerCaption")</caption>
-                                        <thead>
-                                            <tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.families")</th><th scope="col">@Texts.Get("crm.salesAnalysis.outcome.accepted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</th></tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach (var row in q.ByOwner)
-                                            {
-                                                <tr>
-                                                    <td data-label="@Texts.Get("common.field.owner")" class="primary">@SalesAnalysisLabels.Owner(Lookups, row.OwnerId)</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.q.families")">@SalesLabels.Count(row.Families)</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.outcome.accepted")">@SalesLabels.Count(row.Accepted)</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")">@SalesAnalysisLabels.Rate(row.AcceptanceRatePercent)</td>
-                                                </tr>
-                                            }
-                                        </tbody>
-                                    </table>
+                                    <div class="table-frame">
+                                        <table class="table record-table">
+                                            <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.q.ownerCaption")</caption>
+                                            <thead>
+                                                <tr><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.families")</th><th scope="col">@Texts.Get("crm.salesAnalysis.outcome.accepted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.q.acceptanceRate")</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var row in q.ByOwner)
+                                                {
+                                                    <tr>
+                                                        <td data-label="@Texts.Get("common.field.owner")" class="primary">@SalesAnalysisLabels.Owner(Lookups, row.OwnerId)</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.q.families")">@SalesLabels.Count(row.Families)</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.outcome.accepted")">@SalesLabels.Count(row.Accepted)</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.q.acceptanceRate")">@SalesAnalysisLabels.Rate(row.AcceptanceRatePercent)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 }
                             </section>
                         </TabPanel>
@@ -231,23 +237,25 @@
                                 }
                                 else
                                 {
-                                    <table class="table record-table">
-                                        <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.l.sourceCaption")</caption>
-                                        <thead>
-                                            <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.source")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.lead")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.converted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.rate")</th></tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach (var row in l.BySource)
-                                            {
-                                                <tr>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.source")" class="primary">@(string.IsNullOrWhiteSpace(row.Source) ? Texts.Get("crm.salesAnalysis.noSource") : Lookups.Label(CrmLeadLists.Source, row.Source))</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.col.lead")">@SalesLabels.Count(row.Leads)</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.l.converted")">@SalesLabels.Count(row.Converted)</td>
-                                                    <td data-label="@Texts.Get("crm.salesAnalysis.l.rate")">@SalesAnalysisLabels.Rate(row.RatePercent)</td>
-                                                </tr>
-                                            }
-                                        </tbody>
-                                    </table>
+                                    <div class="table-frame">
+                                        <table class="table record-table">
+                                            <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.l.sourceCaption")</caption>
+                                            <thead>
+                                                <tr><th scope="col">@Texts.Get("crm.salesAnalysis.col.source")</th><th scope="col">@Texts.Get("crm.salesAnalysis.col.lead")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.converted")</th><th scope="col">@Texts.Get("crm.salesAnalysis.l.rate")</th></tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var row in l.BySource)
+                                                {
+                                                    <tr>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.col.source")" class="primary">@(string.IsNullOrWhiteSpace(row.Source) ? Texts.Get("crm.salesAnalysis.noSource") : Lookups.Label(CrmLeadLists.Source, row.Source))</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.col.lead")">@SalesLabels.Count(row.Leads)</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.l.converted")">@SalesLabels.Count(row.Converted)</td>
+                                                        <td data-label="@Texts.Get("crm.salesAnalysis.l.rate")">@SalesAnalysisLabels.Rate(row.RatePercent)</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 }
                             </section>
                         </TabPanel>
@@ -300,7 +308,7 @@
                         <TabPanel State="stageTabs" Key="tablo">
                             <section class="detail-section" aria-labelledby="sa-s-table">
                                 <div class="section-header"><h2 id="sa-s-table">@Texts.Get("crm.salesAnalysis.s.table")</h2></div>
-                                <div class="table-responsive">
+                                <div class="table-frame">
                                     <table class="table record-table">
                                         <caption class="visually-hidden">@Texts.Get("crm.salesAnalysis.s.tableCaption")</caption>
                                         <thead>

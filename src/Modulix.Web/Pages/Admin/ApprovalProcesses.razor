@@ -32,35 +32,37 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.admin.approvals")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var definition in Shown)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.admin.approvals")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, definition)</td>
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Edit(definition)" Label="@Texts.Get("common.rowActionsOf", definition.Name)">
-                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(definition)">@Texts.Get("common.edit")</button>
-                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ToggleAsync(definition)">@(definition.IsActive ? Texts.Get("admin.automationRule.turnOff") : Texts.Get("admin.automationRule.turnOn"))</button>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var definition in Shown)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, definition)</td>
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Edit(definition)" Label="@Texts.Get("common.rowActionsOf", definition.Name)">
+                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(definition)">@Texts.Get("common.edit")</button>
+                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => ToggleAsync(definition)">@(definition.IsActive ? Texts.Get("admin.automationRule.turnOff") : Texts.Get("admin.automationRule.turnOn"))</button>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 
     <Drawer Open="editing" Label="@Texts.Get("approvals.record.process")" OnClose="() => editing = false">

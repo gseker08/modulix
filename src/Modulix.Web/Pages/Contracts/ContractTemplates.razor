@@ -38,27 +38,29 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.contracts.templates.menu")</caption>
-            <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.template")</th><th scope="col">@Texts.Get("contracts.templates.col.language")</th><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.templates.col.published")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.lead.actions")</span></th></tr></thead>
-            <tbody>
-                @foreach (var t in templates)
-                {
-                    <tr class="@(selected?.Id == t.Id ? "selected" : null)">
-                        <td data-label="@Texts.Get("contracts.templates.col.template")" class="primary">
-                            @t.Name
-                            @if (t.IsExample) { <span class="badge stage-lost" title="@Texts.Get("contracts.templates.exampleHint")">@Texts.Get("contracts.templates.example")</span> }
-                            @if (!string.IsNullOrWhiteSpace(t.UsageScope)) { <small class="text-muted">@t.UsageScope</small> }
-                        </td>
-                        <td data-label="@Texts.Get("contracts.templates.col.language")">@t.Language.ToUpperInvariant()</td>
-                        <td data-label="@Texts.Get("common.field.kind")">@(t.ContractType is null ? Texts.Get("contracts.templates.anyType") : Lookups.Label(ContractsAccess.ContractTypeList, t.ContractType))</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@TemplateLabels.StatusBadge(t.Status)">@TemplateLabels.Label(TemplateLabels.Statuses, t.Status)</span></td>
-                        <td data-label="@Texts.Get("contracts.templates.col.published")">@(t.PublishedVersionNo is { } n ? Texts.Get("contracts.versionNo", n) : "—")</td>
-                        <td data-label="@Texts.Get("crm.lead.actions")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => SelectAsync(t)">@(CanEdit ? Texts.Get("contracts.templates.openEdit") : Texts.Get("contracts.templates.view"))</button></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.contracts.templates.menu")</caption>
+                <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.template")</th><th scope="col">@Texts.Get("contracts.templates.col.language")</th><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.templates.col.published")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.lead.actions")</span></th></tr></thead>
+                <tbody>
+                    @foreach (var t in templates)
+                    {
+                        <tr class="@(selected?.Id == t.Id ? "selected" : null)">
+                            <td data-label="@Texts.Get("contracts.templates.col.template")" class="primary">
+                                @t.Name
+                                @if (t.IsExample) { <span class="badge stage-lost" title="@Texts.Get("contracts.templates.exampleHint")">@Texts.Get("contracts.templates.example")</span> }
+                                @if (!string.IsNullOrWhiteSpace(t.UsageScope)) { <small class="text-muted">@t.UsageScope</small> }
+                            </td>
+                            <td data-label="@Texts.Get("contracts.templates.col.language")">@t.Language.ToUpperInvariant()</td>
+                            <td data-label="@Texts.Get("common.field.kind")">@(t.ContractType is null ? Texts.Get("contracts.templates.anyType") : Lookups.Label(ContractsAccess.ContractTypeList, t.ContractType))</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@TemplateLabels.StatusBadge(t.Status)">@TemplateLabels.Label(TemplateLabels.Statuses, t.Status)</span></td>
+                            <td data-label="@Texts.Get("contracts.templates.col.published")">@(t.PublishedVersionNo is { } n ? Texts.Get("contracts.versionNo", n) : "—")</td>
+                            <td data-label="@Texts.Get("crm.lead.actions")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => SelectAsync(t)">@(CanEdit ? Texts.Get("contracts.templates.openEdit") : Texts.Get("contracts.templates.view"))</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 
     @if (form is not null)
@@ -139,26 +141,28 @@
                         </div>
                     <details class="variable-catalog">
                         <summary>@Texts.Get("contracts.templates.variables", variables.Count)</summary>
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.templates.variablesCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.variable")</th><th scope="col">@Texts.Get("contracts.templates.col.meaning")</th><th scope="col">@Texts.Get("contracts.templates.col.group")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.add")</span></th></tr></thead>
-                            <tbody>
-                                @foreach (var v in variables)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("contracts.templates.col.variable")"><code>@("{{" + v.Key + "}}")</code></td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.meaning")">@v.Label @if (v.Financial) { <span class="badge stage-onhold" title="@Texts.Get("contracts.templates.financialHint")">@Texts.Get("contracts.templates.financial")</span> }</td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.group")">@v.Group</td>
-                                        <td data-label="@Texts.Get("common.add")">
-                                            @if (CanEditSelected)
-                                            {
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Insert(v)">@Texts.Get("contracts.templates.insert")</button>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.templates.variablesCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.variable")</th><th scope="col">@Texts.Get("contracts.templates.col.meaning")</th><th scope="col">@Texts.Get("contracts.templates.col.group")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.add")</span></th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in variables)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("contracts.templates.col.variable")"><code>@("{{" + v.Key + "}}")</code></td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.meaning")">@v.Label @if (v.Financial) { <span class="badge stage-onhold" title="@Texts.Get("contracts.templates.financialHint")">@Texts.Get("contracts.templates.financial")</span> }</td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.group")">@v.Group</td>
+                                            <td data-label="@Texts.Get("common.add")">
+                                                @if (CanEditSelected)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Insert(v)">@Texts.Get("contracts.templates.insert")</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     </details>
                         </TabPanel>
                     </fieldset>
@@ -223,21 +227,23 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("contracts.templates.versionsCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.version")</th><th scope="col">@Texts.Get("contracts.templates.col.publishedAt")</th><th scope="col">@Texts.Get("contracts.templates.col.hash")</th><th scope="col">@Texts.Get("contracts.field.notes")</th></tr></thead>
-                                <tbody>
-                                    @foreach (var v in versions)
-                                    {
-                                        <tr>
-                                            <td data-label="@Texts.Get("contracts.templates.col.version")">@(v.IsExample ? Texts.Get("contracts.templates.versionExample", v.VersionNo) : Texts.Get("contracts.versionNo", v.VersionNo))</td>
-                                            <td data-label="@Texts.Get("contracts.templates.col.publishedAt")">@CrmLabels.Time(v.PublishedAt) · @Lookups.MemberName(v.PublishedBy)</td>
-                                            <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
-                                            <td data-label="@Texts.Get("contracts.field.notes")">@v.Notes</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("contracts.templates.versionsCaption")</caption>
+                                    <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.version")</th><th scope="col">@Texts.Get("contracts.templates.col.publishedAt")</th><th scope="col">@Texts.Get("contracts.templates.col.hash")</th><th scope="col">@Texts.Get("contracts.field.notes")</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var v in versions)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("contracts.templates.col.version")">@(v.IsExample ? Texts.Get("contracts.templates.versionExample", v.VersionNo) : Texts.Get("contracts.versionNo", v.VersionNo))</td>
+                                                <td data-label="@Texts.Get("contracts.templates.col.publishedAt")">@CrmLabels.Time(v.PublishedAt) · @Lookups.MemberName(v.PublishedBy)</td>
+                                                <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
+                                                <td data-label="@Texts.Get("contracts.field.notes")">@v.Notes</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                     </section>
                 }

@@ -237,28 +237,30 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th>@Texts.Get("crm.products.components.col.unit")</th><th>@Texts.Get("crm.products.components.col.requirement")</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var component in components)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
-                                    <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
-                                    <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
-                                    <td data-label="@Texts.Get("crm.products.components.col.requirement")">
-                                        <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
-                                    </td>
-                                    <td class="actions">
-                                        @if (Session.Can(CrmAccess.ProductsWrite))
-                                        {
-                                            <ConfirmAction OnConfirm="() => DeleteComponentAsync(component)">@Texts.Get("common.delete")</ConfirmAction>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <thead><tr><th>@Texts.Get("crm.products.components.col.component")</th><th>@Texts.Get("crm.products.components.col.quantity")</th><th>@Texts.Get("crm.products.components.col.unit")</th><th>@Texts.Get("crm.products.components.col.requirement")</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var component in components)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.products.components.col.component")" class="primary">@component.ComponentCode — @component.ComponentName</td>
+                                        <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")">@component.Quantity.ToString("0.####")</td>
+                                        <td data-label="@Texts.Get("crm.products.components.col.unit")">@(allProducts.FirstOrDefault(p => p.Id == component.ComponentId)?.BaseUnitCode ?? "—")</td>
+                                        <td data-label="@Texts.Get("crm.products.components.col.requirement")">
+                                            <span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span>
+                                        </td>
+                                        <td class="actions">
+                                            @if (Session.Can(CrmAccess.ProductsWrite))
+                                            {
+                                                <ConfirmAction OnConfirm="() => DeleteComponentAsync(component)">@Texts.Get("common.delete")</ConfirmAction>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
 
                 @if (componentMessage is not null)
@@ -307,27 +309,29 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <thead><tr><th>@Texts.Get("crm.products.related.col.product")</th><th>@Texts.Get("crm.products.related.col.type")</th><th>@Texts.Get("crm.products.related.col.direction")</th><th>@Texts.Get("crm.products.related.col.validity")</th><th></th></tr></thead>
-                                <tbody>
-                                    @foreach (ProductRelationshipDto rel in relationships)
-                                    {
-                                        <tr>
-                                            <td data-label="@Texts.Get("crm.products.related.col.product")" class="primary">@rel.RelatedProductCode — @rel.RelatedProductName</td>
-                                            <td data-label="@Texts.Get("crm.products.related.col.type")"><span class="badge status-info">@RelationTypeLabel(rel.Type)</span></td>
-                                            <td data-label="@Texts.Get("crm.products.related.col.direction")">@(rel.Direction == "TwoWay" ? Texts.Get("crm.products.related.direction.twoWay") : Texts.Get("crm.products.related.direction.oneWay"))</td>
-                                            <td data-label="@Texts.Get("crm.products.related.col.validity")">@(rel.ValidTo is { } validTo ? Texts.Get("crm.products.related.validUntil", validTo.ToString("dd.MM.yyyy")) : Texts.Get("crm.products.related.indefinite"))</td>
-                                            <td class="actions">
-                                                @if (Session.Can(CrmAccess.ProductsWrite))
-                                                {
-                                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRelationship(rel)" />
-                                                    <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRelationshipAsync(rel)">@Texts.Get("common.delete")</ConfirmAction>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <thead><tr><th>@Texts.Get("crm.products.related.col.product")</th><th>@Texts.Get("crm.products.related.col.type")</th><th>@Texts.Get("crm.products.related.col.direction")</th><th>@Texts.Get("crm.products.related.col.validity")</th><th></th></tr></thead>
+                                    <tbody>
+                                        @foreach (ProductRelationshipDto rel in relationships)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.products.related.col.product")" class="primary">@rel.RelatedProductCode — @rel.RelatedProductName</td>
+                                                <td data-label="@Texts.Get("crm.products.related.col.type")"><span class="badge status-info">@RelationTypeLabel(rel.Type)</span></td>
+                                                <td data-label="@Texts.Get("crm.products.related.col.direction")">@(rel.Direction == "TwoWay" ? Texts.Get("crm.products.related.direction.twoWay") : Texts.Get("crm.products.related.direction.oneWay"))</td>
+                                                <td data-label="@Texts.Get("crm.products.related.col.validity")">@(rel.ValidTo is { } validTo ? Texts.Get("crm.products.related.validUntil", validTo.ToString("dd.MM.yyyy")) : Texts.Get("crm.products.related.indefinite"))</td>
+                                                <td class="actions">
+                                                    @if (Session.Can(CrmAccess.ProductsWrite))
+                                                    {
+                                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => EditRelationship(rel)" />
+                                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" OnConfirm="() => DeleteRelationshipAsync(rel)">@Texts.Get("common.delete")</ConfirmAction>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                         @if (relationshipMessage is not null)
                         {
@@ -464,48 +468,50 @@
                 <button type="button" class="btn btn-ghost btn-sm" disabled="@busy" @onclick="picked.Clear">@Texts.Get("crm.products.bulk.clear")</button>
             </div>
         }
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    @if (Session.Can(CrmAccess.ProductsWrite))
-                    {
-                        <th scope="col" class="check-cell">
-                            <input type="checkbox" aria-label="@Texts.Get("crm.products.bulk.selectAll")" checked="@AllPicked" @onchange="PickAll" />
-                        </th>
-                    }
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var product in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
                         @if (Session.Can(CrmAccess.ProductsWrite))
                         {
-                            <td class="check-cell">
-                                <input type="checkbox" aria-label="@Texts.Get("crm.products.bulk.selectRow", product.Name)" checked="@picked.Contains(product.Id)" @onchange="e => Pick(product, e)" />
-                            </td>
+                            <th scope="col" class="check-cell">
+                                <input type="checkbox" aria-label="@Texts.Get("crm.products.bulk.selectAll")" checked="@AllPicked" @onchange="PickAll" />
+                            </th>
                         }
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, product)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in page.Items)
+                    {
+                        <tr>
                             @if (Session.Can(CrmAccess.ProductsWrite))
                             {
-                                <RowMenu RowOpen="() => Edit(product)" Label="@Texts.Get("common.rowActionsOf", product.Name)">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(product)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
+                                <td class="check-cell">
+                                    <input type="checkbox" aria-label="@Texts.Get("crm.products.bulk.selectRow", product.Name)" checked="@picked.Contains(product.Id)" @onchange="e => Pick(product, e)" />
+                                </td>
                             }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, product)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(CrmAccess.ProductsWrite))
+                                {
+                                    <RowMenu RowOpen="() => Edit(product)" Label="@Texts.Get("common.rowActionsOf", product.Name)">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(product)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

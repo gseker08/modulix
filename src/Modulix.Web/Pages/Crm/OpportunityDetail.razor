@@ -309,30 +309,32 @@
                     }
                     else
                     {
-                        <table class="table record-table line-table">
-                            <caption class="visually-hidden">@Texts.Get("crm.opp.linesCaption")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">@Texts.Get("crm.opp.line.product")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.quantity")</th><th scope="col">@Texts.Get("crm.opp.line.unit")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.opp.line.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.total")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var line in primaryLines.Where(l => l.Included && l.Role != "PackageChild").OrderBy(l => l.Position))
-                                {
+                        <div class="table-frame">
+                            <table class="table record-table line-table">
+                                <caption class="visually-hidden">@Texts.Get("crm.opp.linesCaption")</caption>
+                                <thead>
                                     <tr>
-                                        <td data-label="@Texts.Get("crm.opp.line.product")" class="primary">@line.Name @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <div class="small text-muted">@line.ProductCode</div> }</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.quantity")" class="text-end">@line.Quantity.ToString("0.######", Regional.Numbers)</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.unit")">@(line.UnitName ?? "—")</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.unitPrice")" class="text-end">@QuoteLabels.Money(line.UnitPrice, lineQuote.Currency)</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare, lineQuote.Currency)</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.tax")" class="text-end">%@(line.TaxRatePercent.ToString("0.##", Regional.Numbers))</td>
-                                        <td data-label="@Texts.Get("crm.opp.line.total")" class="text-end">@QuoteLabels.Money(line.Gross, lineQuote.Currency)</td>
+                                        <th scope="col">@Texts.Get("crm.opp.line.product")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.quantity")</th><th scope="col">@Texts.Get("crm.opp.line.unit")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.total")</th>
                                     </tr>
-                                }
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    @foreach (var line in primaryLines.Where(l => l.Included && l.Role != "PackageChild").OrderBy(l => l.Position))
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("crm.opp.line.product")" class="primary">@line.Name @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <div class="small text-muted">@line.ProductCode</div> }</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.quantity")" class="text-end">@line.Quantity.ToString("0.######", Regional.Numbers)</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.unit")">@(line.UnitName ?? "—")</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.unitPrice")" class="text-end">@QuoteLabels.Money(line.UnitPrice, lineQuote.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare, lineQuote.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.tax")" class="text-end">%@(line.TaxRatePercent.ToString("0.##", Regional.Numbers))</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.total")" class="text-end">@QuoteLabels.Money(line.Gross, lineQuote.Currency)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                     </ChildContent>
                 </FormSection>
@@ -480,60 +482,62 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("crm.opp.lines.caption")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">@Texts.Get("crm.opp.lines.product")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.quantity")</th>
-                                    <th scope="col">@Texts.Get("crm.opp.lines.unit")</th>
-                                    @if (ShowAmounts)
-                                    {
-                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.unitPrice")</th>
-                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.discount")</th>
-                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.lineTotal")</th>
-                                    }
-                                    <th scope="col"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var line in oppLines)
-                                {
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("crm.opp.lines.caption")</caption>
+                                <thead>
                                     <tr>
-                                        <td data-label="@Texts.Get("crm.opp.lines.product")" class="primary">
-                                            @line.Name
-                                            @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <div class="small text-muted">@line.ProductCode</div> }
-                                            @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
-                                        </td>
-                                        <td data-label="@Texts.Get("crm.opp.lines.quantity")" class="text-end">@line.Quantity.ToString("0.######")</td>
-                                        <td data-label="@Texts.Get("crm.opp.lines.unit")">@(string.IsNullOrWhiteSpace(line.UnitName) ? "—" : line.UnitName)</td>
+                                        <th scope="col">@Texts.Get("crm.opp.lines.product")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.quantity")</th>
+                                        <th scope="col">@Texts.Get("crm.opp.lines.unit")</th>
                                         @if (ShowAmounts)
                                         {
-                                            <td data-label="@Texts.Get("crm.opp.lines.unitPrice")" class="text-end text-nowrap">@(line.UnitPrice is { } unitPrice ? CrmLabels.Amount(unitPrice, opportunity.Currency) : "—")</td>
-                                            <td data-label="@Texts.Get("crm.opp.lines.discount")" class="text-end">@DiscountText(line)</td>
-                                            <td data-label="@Texts.Get("crm.opp.lines.lineTotal")" class="text-end text-nowrap">@(line.LineTotal is { } lineTotal ? CrmLabels.Amount(lineTotal, opportunity.Currency) : "—")</td>
+                                            <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.unitPrice")</th>
+                                            <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.discount")</th>
+                                            <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.lineTotal")</th>
                                         }
-                                        <td class="actions">
-                                            @if (CanChangeLines)
+                                        <th scope="col"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var line in oppLines)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("crm.opp.lines.product")" class="primary">
+                                                @line.Name
+                                                @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <div class="small text-muted">@line.ProductCode</div> }
+                                                @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                            </td>
+                                            <td data-label="@Texts.Get("crm.opp.lines.quantity")" class="text-end">@line.Quantity.ToString("0.######")</td>
+                                            <td data-label="@Texts.Get("crm.opp.lines.unit")">@(string.IsNullOrWhiteSpace(line.UnitName) ? "—" : line.UnitName)</td>
+                                            @if (ShowAmounts)
                                             {
-                                                <IconAction Icon="pencil" Label="@Texts.Get("crm.opp.lines.editOf", line.Name)" Disabled="@busy" OnClick="() => EditLine(line)" />
-                                                <ConfirmAction Icon="trash" Disabled="@busy" AriaLabel="@Texts.Get("crm.opp.lines.deleteOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
+                                                <td data-label="@Texts.Get("crm.opp.lines.unitPrice")" class="text-end text-nowrap">@(line.UnitPrice is { } unitPrice ? CrmLabels.Amount(unitPrice, opportunity.Currency) : "—")</td>
+                                                <td data-label="@Texts.Get("crm.opp.lines.discount")" class="text-end">@DiscountText(line)</td>
+                                                <td data-label="@Texts.Get("crm.opp.lines.lineTotal")" class="text-end text-nowrap">@(line.LineTotal is { } lineTotal ? CrmLabels.Amount(lineTotal, opportunity.Currency) : "—")</td>
                                             }
-                                        </td>
-                                    </tr>
+                                            <td class="actions">
+                                                @if (CanChangeLines)
+                                                {
+                                                    <IconAction Icon="pencil" Label="@Texts.Get("crm.opp.lines.editOf", line.Name)" Disabled="@busy" OnClick="() => EditLine(line)" />
+                                                    <ConfirmAction Icon="trash" Disabled="@busy" AriaLabel="@Texts.Get("crm.opp.lines.deleteOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                @if (ShowAmounts)
+                                {
+                                    <tfoot>
+                                        <tr>
+                                            <th scope="row" colspan="5">@Texts.Get("crm.opp.lines.totalOf", oppLines.Count)</th>
+                                            <td data-label="@Texts.Get("crm.opp.lines.total")" class="text-end text-nowrap"><strong>@(LinesTotal is { } sum ? CrmLabels.Amount(sum, opportunity.Currency) : "—")</strong></td>
+                                            <td></td>
+                                        </tr>
+                                    </tfoot>
                                 }
-                            </tbody>
-                            @if (ShowAmounts)
-                            {
-                                <tfoot>
-                                    <tr>
-                                        <th scope="row" colspan="5">@Texts.Get("crm.opp.lines.totalOf", oppLines.Count)</th>
-                                        <td data-label="@Texts.Get("crm.opp.lines.total")" class="text-end text-nowrap"><strong>@(LinesTotal is { } sum ? CrmLabels.Amount(sum, opportunity.Currency) : "—")</strong></td>
-                                        <td></td>
-                                    </tr>
-                                </tfoot>
-                            }
-                        </table>
+                            </table>
+                        </div>
                     }
 
                     @if (ShowAmounts)
@@ -592,33 +596,35 @@
                         @(opportunity.PrimaryQuoteId is null ? Texts.Get("crm.opp.noPrimary") : null)
                     </p>
                     <Notice Text="@quoteNotice" Failed="@quoteNoticeFailed" />
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("crm.opp.quotesCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("crm.opp.quote.quote")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.quote.net")</th><th scope="col">@Texts.Get("crm.opp.quote.validity")</th><th scope="col">@Texts.Get("crm.opp.quote.primary")</th><th scope="col"></th></tr></thead>
-                        <tbody>
-                            @foreach (var quote in quotes)
-                            {
-                                var isPrimary = quote.Id == opportunity.PrimaryQuoteId;
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.opp.quote.quote")" class="primary"><a href="crm/teklifler/@quote.Id">@quote.Title</a> <small class="text-muted">@quote.QuoteNumber · V@(quote.RevisionNo)</small></td>
-                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@QuoteLabels.StatusBadge(quote.Status)">@QuoteLabels.Label(QuoteLabels.Statuses, quote.Status)</span></td>
-                                    <td data-label="@Texts.Get("crm.opp.quote.net")" class="text-end">@QuoteLabels.Money(quote.NetTotal, quote.Currency)</td>
-                                    <td data-label="@Texts.Get("crm.opp.quote.validity")">@(quote.ValidUntil is { } until ? CrmLabels.Time(until) : "—")</td>
-                                    <td data-label="@Texts.Get("crm.opp.quote.primary")">@(isPrimary ? Texts.Get("crm.opp.primaryQuote") : "—")</td>
-                                    <td class="actions">
-                                        @if (Session.Can(CrmAccess.OpportunitiesWrite) && !isPrimary && quote.Status is "Presented" or "Accepted")
-                                        {
-                                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@busy" @onclick="() => SetPrimaryAsync(quote.Id)">@Texts.Get("crm.opp.makePrimary")</button>
-                                        }
-                                        else if (Session.Can(CrmAccess.OpportunitiesWrite) && isPrimary)
-                                        {
-                                            <IconAction Icon="x" Label="@Texts.Get("crm.opp.removePrimary")" Disabled="@busy" OnClick="() => SetPrimaryAsync(null)" />
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("crm.opp.quotesCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("crm.opp.quote.quote")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.quote.net")</th><th scope="col">@Texts.Get("crm.opp.quote.validity")</th><th scope="col">@Texts.Get("crm.opp.quote.primary")</th><th scope="col"></th></tr></thead>
+                            <tbody>
+                                @foreach (var quote in quotes)
+                                {
+                                    var isPrimary = quote.Id == opportunity.PrimaryQuoteId;
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.opp.quote.quote")" class="primary"><a href="crm/teklifler/@quote.Id">@quote.Title</a> <small class="text-muted">@quote.QuoteNumber · V@(quote.RevisionNo)</small></td>
+                                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@QuoteLabels.StatusBadge(quote.Status)">@QuoteLabels.Label(QuoteLabels.Statuses, quote.Status)</span></td>
+                                        <td data-label="@Texts.Get("crm.opp.quote.net")" class="text-end">@QuoteLabels.Money(quote.NetTotal, quote.Currency)</td>
+                                        <td data-label="@Texts.Get("crm.opp.quote.validity")">@(quote.ValidUntil is { } until ? CrmLabels.Time(until) : "—")</td>
+                                        <td data-label="@Texts.Get("crm.opp.quote.primary")">@(isPrimary ? Texts.Get("crm.opp.primaryQuote") : "—")</td>
+                                        <td class="actions">
+                                            @if (Session.Can(CrmAccess.OpportunitiesWrite) && !isPrimary && quote.Status is "Presented" or "Accepted")
+                                            {
+                                                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@busy" @onclick="() => SetPrimaryAsync(quote.Id)">@Texts.Get("crm.opp.makePrimary")</button>
+                                            }
+                                            else if (Session.Can(CrmAccess.OpportunitiesWrite) && isPrimary)
+                                            {
+                                                <IconAction Icon="x" Label="@Texts.Get("crm.opp.removePrimary")" Disabled="@busy" OnClick="() => SetPrimaryAsync(null)" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
                 </ChildContent>
             </FormSection>
@@ -639,22 +645,24 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <thead><tr><th>@Texts.Get("crm.opp.history.time")</th><th>@Texts.Get("crm.company.editor.kind")</th><th>@Texts.Get("crm.opp.history.change")</th><th>@Texts.Get("crm.opp.history.cycle")</th><th>@Texts.Get("crm.opp.history.user")</th><th>@Texts.Get("crm.opp.history.reason")</th></tr></thead>
-                        <tbody>
-                            @foreach (var h in history.OrderByDescending(x => x.At))
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.opp.history.time")">@CrmLabels.Time(h.At)</td>
-                                    <td data-label="@Texts.Get("crm.company.editor.kind")">@HistoryKind(h.Kind)</td>
-                                    <td data-label="@Texts.Get("crm.opp.history.change")">@HistoryChange(h)</td>
-                                    <td data-label="@Texts.Get("crm.opp.history.cycle")">@h.Cycle</td>
-                                    <td data-label="@Texts.Get("crm.opp.history.user")">@Lookups.MemberName(h.ChangedBy)</td>
-                                    <td data-label="@Texts.Get("crm.opp.history.reason")">@h.Reason</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <thead><tr><th>@Texts.Get("crm.opp.history.time")</th><th>@Texts.Get("crm.company.editor.kind")</th><th>@Texts.Get("crm.opp.history.change")</th><th>@Texts.Get("crm.opp.history.cycle")</th><th>@Texts.Get("crm.opp.history.user")</th><th>@Texts.Get("crm.opp.history.reason")</th></tr></thead>
+                            <tbody>
+                                @foreach (var h in history.OrderByDescending(x => x.At))
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.opp.history.time")">@CrmLabels.Time(h.At)</td>
+                                        <td data-label="@Texts.Get("crm.company.editor.kind")">@HistoryKind(h.Kind)</td>
+                                        <td data-label="@Texts.Get("crm.opp.history.change")">@HistoryChange(h)</td>
+                                        <td data-label="@Texts.Get("crm.opp.history.cycle")">@h.Cycle</td>
+                                        <td data-label="@Texts.Get("crm.opp.history.user")">@Lookups.MemberName(h.ChangedBy)</td>
+                                        <td data-label="@Texts.Get("crm.opp.history.reason")">@h.Reason</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </FormSection>
 

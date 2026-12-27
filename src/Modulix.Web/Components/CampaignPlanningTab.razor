@@ -70,43 +70,45 @@ else
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@T("marketing.campaignDetail.tab.planning", "Planlama")</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@T("marketing.planning.subject", "Konu")</th>
-                    <th scope="col">@Texts.Get("common.field.owner")</th>
-                    <th scope="col">@T("marketing.planning.dueOn", "Bitiş tarihi")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var t in items.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@T("marketing.campaignDetail.tab.planning", "Planlama")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@T("marketing.planning.subject", "Konu")" class="primary">@t.Subject</td>
-                        <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(t.AssigneeId)" /></td>
-                        <td data-label="@T("marketing.planning.dueOn", "Bitiş tarihi")">
-                            @(t.DueOn is { } due ? CrmLabels.Date(due) : "—")
-                            @if (IsOverdue(t)) { <span class="badge stage-onhold">@T("marketing.planning.overdue", "Gecikti")</span> }
-                        </td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(t.Status)">@StatusLabel(t.Status)</span></td>
-                        @if (CanEdit)
-                        {
-                            <td data-label="@Texts.Get("common.actions")" class="actions">
-                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(t)" />
-                                @if (t.Status is "Open" or "InProgress")
-                                {
-                                    <IconAction Icon="check" Label="@T("marketing.planning.complete", "Tamamla")" Disabled="@saving" OnClick="() => CompleteAsync(t)" />
-                                }
-                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(t)">@Texts.Get("common.delete")</ConfirmAction>
-                            </td>
-                        }
+                        <th scope="col">@T("marketing.planning.subject", "Konu")</th>
+                        <th scope="col">@Texts.Get("common.field.owner")</th>
+                        <th scope="col">@T("marketing.planning.dueOn", "Bitiş tarihi")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var t in items.Items)
+                    {
+                        <tr>
+                            <td data-label="@T("marketing.planning.subject", "Konu")" class="primary">@t.Subject</td>
+                            <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(t.AssigneeId)" /></td>
+                            <td data-label="@T("marketing.planning.dueOn", "Bitiş tarihi")">
+                                @(t.DueOn is { } due ? CrmLabels.Date(due) : "—")
+                                @if (IsOverdue(t)) { <span class="badge stage-onhold">@T("marketing.planning.overdue", "Gecikti")</span> }
+                            </td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(t.Status)">@StatusLabel(t.Status)</span></td>
+                            @if (CanEdit)
+                            {
+                                <td data-label="@Texts.Get("common.actions")" class="actions">
+                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(t)" />
+                                    @if (t.Status is "Open" or "InProgress")
+                                    {
+                                        <IconAction Icon="check" Label="@T("marketing.planning.complete", "Tamamla")" Disabled="@saving" OnClick="() => CompleteAsync(t)" />
+                                    }
+                                    <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(t)">@Texts.Get("common.delete")</ConfirmAction>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="items.Page" PageSize="items.PageSize" TotalCount="items.TotalCount" PageChanged="LoadAsync" />
     }
 }

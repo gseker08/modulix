@@ -49,37 +49,39 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("logistics.terms.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.logistics.carrier-terms")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var terms in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.logistics.carrier-terms")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, terms)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(LogisticsAccess.CarriersWrite))
-                            {
-                                <RowMenu RowOpen="() => Open(terms)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(terms, "title"))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(terms)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var terms in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, terms)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(LogisticsAccess.CarriersWrite))
+                                {
+                                    <RowMenu RowOpen="() => Open(terms)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(terms, "title"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(terms)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

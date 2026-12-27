@@ -296,63 +296,65 @@
             @{ var modules = ScopeModules; var active = SectionSummary.ActiveKey(modules, scopeModule); }
             <p class="text-muted small">@Texts.Get("admin.roleDetail.opScope.help")</p>
             <ModalSections Items="modules" Active="@active" Label="@Texts.Get("admin.roleDetail.module")" OnSelect="key => scopeModule = key">
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th>@foreach (var op in Operations){<th>@OpLabel(op)</th>}<th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
-                    <tbody>
-                        @foreach (var type in ScopeTypesOf(active))
-                        {
-                            <tr @key="type.EntityKey">
-                                <td data-label="@Texts.Get("admin.roleDetail.col.type")" class="primary">@type.Label</td>
-                                <td data-label="@Texts.Get("admin.roleDetail.col.inRole")">
-                                    <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.scopeFor", type.Label)"
-                                            value="@(overrides.TryGetValue(type.EntityKey, out var chosen) ? ((int)chosen).ToString() : string.Empty)"
-                                            @onchange="e => ChooseOverride(type.EntityKey, e.Value as string)">
-                                        <option value="">@Texts.Get("admin.roleDetail.defaultScope", AdminLabels.Scope(scope))</option>
-                                        @foreach (var option in ScopeOptions)
-                                        {
-                                            <option value="@((int)option)" disabled="@(!WithinLimit(type, option) || !CanGrantOverride(option))">
-                                                @AdminLabels.Scope(option)@(WithinLimit(type, option) ? null : " " + Texts.Get("admin.roleDetail.exceedsLimit"))
-                                            </option>
-                                        }
-                                    </select>
-                                    @if (DefaultExceeds(type))
-                                    {
-                                        <small class="text-danger d-block">@Texts.Get("admin.roleDetail.defaultExceeds")</small>
-                                    }
-                                    @if (resetNotes.TryGetValue(type.EntityKey, out var resetNote))
-                                    {
-                                        <small class="text-muted d-block" role="status">@resetNote</small>
-                                    }
-                                </td>
-                                @foreach (var op in Operations)
-                                {
-                                    var opLabel = OpLabel(op);
-                                    <td data-label="@opLabel">
-                                        <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.opScope.for", type.Label, opLabel)"
-                                                value="@(opScopes.TryGetValue((type.EntityKey, op), out var cell) ? ((int)cell).ToString() : string.Empty)"
-                                                @onchange="e => ChooseOperation(type.EntityKey, op, e.Value as string)">
-                                            <option value="">@Texts.Get("admin.roleDetail.opScope.sameAsRead")</option>
-                                            @foreach (var option in ScopeOptions.Where(o => RecordScopeRules.Covers(ReadScope(type.EntityKey), o)))
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th>@foreach (var op in Operations){<th>@OpLabel(op)</th>}<th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
+                        <tbody>
+                            @foreach (var type in ScopeTypesOf(active))
+                            {
+                                <tr @key="type.EntityKey">
+                                    <td data-label="@Texts.Get("admin.roleDetail.col.type")" class="primary">@type.Label</td>
+                                    <td data-label="@Texts.Get("admin.roleDetail.col.inRole")">
+                                        <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.scopeFor", type.Label)"
+                                                value="@(overrides.TryGetValue(type.EntityKey, out var chosen) ? ((int)chosen).ToString() : string.Empty)"
+                                                @onchange="e => ChooseOverride(type.EntityKey, e.Value as string)">
+                                            <option value="">@Texts.Get("admin.roleDetail.defaultScope", AdminLabels.Scope(scope))</option>
+                                            @foreach (var option in ScopeOptions)
                                             {
-                                                <option value="@((int)option)" disabled="@(!CanGrantOverride(option))">@AdminLabels.Scope(option)</option>
+                                                <option value="@((int)option)" disabled="@(!WithinLimit(type, option) || !CanGrantOverride(option))">
+                                                    @AdminLabels.Scope(option)@(WithinLimit(type, option) ? null : " " + Texts.Get("admin.roleDetail.exceedsLimit"))
+                                                </option>
                                             }
                                         </select>
+                                        @if (DefaultExceeds(type))
+                                        {
+                                            <small class="text-danger d-block">@Texts.Get("admin.roleDetail.defaultExceeds")</small>
+                                        }
+                                        @if (resetNotes.TryGetValue(type.EntityKey, out var resetNote))
+                                        {
+                                            <small class="text-muted d-block" role="status">@resetNote</small>
+                                        }
                                     </td>
-                                }
-                                <td data-label="@Texts.Get("admin.roleDetail.col.limit")">
-                                    @if (type.MaxScope is { } max)
+                                    @foreach (var op in Operations)
                                     {
-                                        <span class="badge">@Texts.Get("admin.roleDetail.maxScope", AdminLabels.Scope(max))</span>
+                                        var opLabel = OpLabel(op);
+                                        <td data-label="@opLabel">
+                                            <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.opScope.for", type.Label, opLabel)"
+                                                    value="@(opScopes.TryGetValue((type.EntityKey, op), out var cell) ? ((int)cell).ToString() : string.Empty)"
+                                                    @onchange="e => ChooseOperation(type.EntityKey, op, e.Value as string)">
+                                                <option value="">@Texts.Get("admin.roleDetail.opScope.sameAsRead")</option>
+                                                @foreach (var option in ScopeOptions.Where(o => RecordScopeRules.Covers(ReadScope(type.EntityKey), o)))
+                                                {
+                                                    <option value="@((int)option)" disabled="@(!CanGrantOverride(option))">@AdminLabels.Scope(option)</option>
+                                                }
+                                            </select>
+                                        </td>
                                     }
-                                    else
-                                    {
-                                        <span class="text-muted">@Texts.Get("admin.roleDetail.noLimit")</span>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                                    <td data-label="@Texts.Get("admin.roleDetail.col.limit")">
+                                        @if (type.MaxScope is { } max)
+                                        {
+                                            <span class="badge">@Texts.Get("admin.roleDetail.maxScope", AdminLabels.Scope(max))</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">@Texts.Get("admin.roleDetail.noLimit")</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </ModalSections>
         </ChildContent>
         <Footer>

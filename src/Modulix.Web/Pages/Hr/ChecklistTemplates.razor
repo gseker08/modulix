@@ -47,37 +47,39 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("hr.checklist-templates.steps-caption")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("hr.checklist-templates.col.sequence")</th>
-                                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("hr.checklist-templates.col.step")</th>
-                                        <th scope="col"><AppIcon Name="user-check" Size="14" /> @Texts.Get("hr.checklist-templates.col.responsible")</th>
-                                        <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.checklist-templates.col.offset")</th>
-                                        <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.kind")</th>
-                                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var item in items)
-                                    {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("hr.checklist-templates.steps-caption")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("hr.checklist-templates.col.sequence")">@WarehouseLabels.Number(item, "sequence")</td>
-                                            <td data-label="@Texts.Get("hr.checklist-templates.col.step")" class="primary">@WarehouseLabels.Text(item, "title")</td>
-                                            <td data-label="@Texts.Get("hr.checklist-templates.col.responsible")">@HrLabels.Responsible(WarehouseLabels.Text(item, "responsibleRole"))</td>
-                                            <td data-label="@Texts.Get("hr.checklist-templates.col.offset")">@WarehouseLabels.Number(item, "dueOffsetDays")</td>
-                                            <td data-label="@Texts.Get("common.field.kind")">@HrLabels.TaskType(WarehouseLabels.Text(item, "taskType"))</td>
-                                            <td class="row-menu-cell">
-                                                <RowMenu RowOpen="() => OpenItem(item)" Label="@($"{WarehouseLabels.Text(item, "title")} eylemleri")">
-                                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItem(item)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                                    <RowMenuDelete OnConfirm="() => DeleteItemAsync(item)" />
-                                                </RowMenu>
-                                            </td>
+                                            <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("hr.checklist-templates.col.sequence")</th>
+                                            <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("hr.checklist-templates.col.step")</th>
+                                            <th scope="col"><AppIcon Name="user-check" Size="14" /> @Texts.Get("hr.checklist-templates.col.responsible")</th>
+                                            <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.checklist-templates.col.offset")</th>
+                                            <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("common.field.kind")</th>
+                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in items)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("hr.checklist-templates.col.sequence")">@WarehouseLabels.Number(item, "sequence")</td>
+                                                <td data-label="@Texts.Get("hr.checklist-templates.col.step")" class="primary">@WarehouseLabels.Text(item, "title")</td>
+                                                <td data-label="@Texts.Get("hr.checklist-templates.col.responsible")">@HrLabels.Responsible(WarehouseLabels.Text(item, "responsibleRole"))</td>
+                                                <td data-label="@Texts.Get("hr.checklist-templates.col.offset")">@WarehouseLabels.Number(item, "dueOffsetDays")</td>
+                                                <td data-label="@Texts.Get("common.field.kind")">@HrLabels.TaskType(WarehouseLabels.Text(item, "taskType"))</td>
+                                                <td class="row-menu-cell">
+                                                    <RowMenu RowOpen="() => OpenItem(item)" Label="@($"{WarehouseLabels.Text(item, "title")} eylemleri")">
+                                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItem(item)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                                        <RowMenuDelete OnConfirm="() => DeleteItemAsync(item)" />
+                                                    </RowMenu>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                     </TabPanel>
                 }
@@ -112,35 +114,37 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.checklist-templates.listed", templates.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.hr.checklist-templates")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var template in templates.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.hr.checklist-templates")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, template)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Open(template)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(template, "name"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(template)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("hr.checklist-templates.edit-steps")</span></button>
-                                <RowMenuDelete OnConfirm="() => DeleteAsync(template)" />
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var template in templates.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, template)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Open(template)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(template, "name"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(template)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("hr.checklist-templates.edit-steps")</span></button>
+                                    <RowMenuDelete OnConfirm="() => DeleteAsync(template)" />
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="templates.Page" PageSize="templates.PageSize" TotalCount="templates.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

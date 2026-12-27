@@ -18,30 +18,32 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("common.field.email")</th><th>@Texts.Get("common.field.status")</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var user in page.Items)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("common.field.name")" class="primary">
-                            @if (Session.Can(CoreAccess.ManageUsers))
-                            {
-                                <a href="yonetim/kullanicilar/@user.MembershipId">@user.DisplayName</a>
-                            }
-                            else
-                            {
-                                @user.DisplayName
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("common.field.email")">@user.Email</td>
-                        <td data-label="@Texts.Get("common.field.status")"><UserStatusBadge User="user" /></td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
+                    <tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("common.field.email")</th><th>@Texts.Get("common.field.status")</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("common.field.name")" class="primary">
+                                @if (Session.Can(CoreAccess.ManageUsers))
+                                {
+                                    <a href="yonetim/kullanicilar/@user.MembershipId">@user.DisplayName</a>
+                                }
+                                else
+                                {
+                                    @user.DisplayName
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("common.field.email")">@user.Email</td>
+                            <td data-label="@Texts.Get("common.field.status")"><UserStatusBadge User="user" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </section>

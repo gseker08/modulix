@@ -48,35 +48,37 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.holidays.caption", year)</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.holidays.col.date")" ColumnIcon="calendar" Asc="date" Desc="-date" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("admin.holidays.col.duration")</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var holiday in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.holidays.caption", year)</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("admin.holidays.col.date")" class="primary">@HrLabels.Date(WarehouseLabels.Text(holiday, "date"))</td>
-                        <td data-label="@Texts.Get("common.field.name")">@WarehouseLabels.Text(holiday, "name")</td>
-                        <td data-label="@Texts.Get("admin.holidays.col.duration")">@(WarehouseLabels.Flag(holiday, "halfDay") ? Texts.Get("admin.holidays.half-day") : Texts.Get("admin.holidays.full-day"))</td>
-                        <td class="row-menu-cell">
-                            @if (Session.Can(CoreAccess.ManageHolidays))
-                            {
-                                <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(holiday, "name"))">
-                                    <RowMenuDelete OnConfirm="() => DeleteAsync(holiday)" />
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.holidays.col.date")" ColumnIcon="calendar" Asc="date" Desc="-date" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("admin.holidays.col.duration")</th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var holiday in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("admin.holidays.col.date")" class="primary">@HrLabels.Date(WarehouseLabels.Text(holiday, "date"))</td>
+                            <td data-label="@Texts.Get("common.field.name")">@WarehouseLabels.Text(holiday, "name")</td>
+                            <td data-label="@Texts.Get("admin.holidays.col.duration")">@(WarehouseLabels.Flag(holiday, "halfDay") ? Texts.Get("admin.holidays.half-day") : Texts.Get("admin.holidays.full-day"))</td>
+                            <td class="row-menu-cell">
+                                @if (Session.Can(CoreAccess.ManageHolidays))
+                                {
+                                    <RowMenu Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(holiday, "name"))">
+                                        <RowMenuDelete OnConfirm="() => DeleteAsync(holiday)" />
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

@@ -57,56 +57,62 @@
 
             <section class="detail-section">
                 <div class="section-header"><h2>@Texts.Get("crm.opportunityReport.byStage")</h2></div>
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.opportunities.col.stage")</th><th>@Texts.Get("crm.sales.col.count")</th><th>@Texts.Get("crm.sales.col.amount")</th><th>@Texts.Get("crm.opportunityReport.col.avgDays")</th></tr></thead>
-                    <tbody>
-                        @foreach (var s in report.ByStage)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("crm.opportunities.col.stage")">@Lookups.Label(CrmLists.OpportunityStage, s.Stage)</td>
-                                <td data-label="@Texts.Get("crm.sales.col.count")">@s.Count</td>
-                                <td data-label="@Texts.Get("crm.sales.col.amount")">@Amounts(s.Totals)</td>
-                                <td data-label="@Texts.Get("crm.opportunityReport.col.avgDaysShort")">@(s.AverageDaysInStage?.ToString("0.#") ?? "—")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("crm.opportunities.col.stage")</th><th>@Texts.Get("crm.sales.col.count")</th><th>@Texts.Get("crm.sales.col.amount")</th><th>@Texts.Get("crm.opportunityReport.col.avgDays")</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in report.ByStage)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.opportunities.col.stage")">@Lookups.Label(CrmLists.OpportunityStage, s.Stage)</td>
+                                    <td data-label="@Texts.Get("crm.sales.col.count")">@s.Count</td>
+                                    <td data-label="@Texts.Get("crm.sales.col.amount")">@Amounts(s.Totals)</td>
+                                    <td data-label="@Texts.Get("crm.opportunityReport.col.avgDaysShort")">@(s.AverageDaysInStage?.ToString("0.#") ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </section>
         </TabPanel>
 
         <TabPanel State="tabs" Key="sorumlu">
             <section class="detail-section">
                 <div class="section-header"><h2>@Texts.Get("crm.sales.byOwner")</h2></div>
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("common.field.owner")</th><th>@Texts.Get("crm.opportunityReport.col.open")</th><th>@Texts.Get("crm.opportunityReport.col.openAmount")</th><th>@Texts.Get("crm.opportunityReport.won")</th><th>@Texts.Get("crm.opportunityReport.lost")</th></tr></thead>
-                    <tbody>
-                        @foreach (var o in report.ByOwner)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("common.field.owner")">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
-                                <td data-label="@Texts.Get("crm.opportunityReport.col.open")">@o.OpenCount</td>
-                                <td data-label="@Texts.Get("crm.opportunityReport.col.openAmount")">@Amounts(o.OpenTotals)</td>
-                                <td data-label="@Texts.Get("crm.opportunityReport.won")">@o.WonCount</td>
-                                <td data-label="@Texts.Get("crm.opportunityReport.lost")">@o.LostCount</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("common.field.owner")</th><th>@Texts.Get("crm.opportunityReport.col.open")</th><th>@Texts.Get("crm.opportunityReport.col.openAmount")</th><th>@Texts.Get("crm.opportunityReport.won")</th><th>@Texts.Get("crm.opportunityReport.lost")</th></tr></thead>
+                        <tbody>
+                            @foreach (var o in report.ByOwner)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("common.field.owner")">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
+                                    <td data-label="@Texts.Get("crm.opportunityReport.col.open")">@o.OpenCount</td>
+                                    <td data-label="@Texts.Get("crm.opportunityReport.col.openAmount")">@Amounts(o.OpenTotals)</td>
+                                    <td data-label="@Texts.Get("crm.opportunityReport.won")">@o.WonCount</td>
+                                    <td data-label="@Texts.Get("crm.opportunityReport.lost")">@o.LostCount</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </section>
         </TabPanel>
 
         <TabPanel State="tabs" Key="tahmin">
             <section class="detail-section">
                 <div class="section-header"><h2>@Texts.Get("crm.opportunityReport.forecast")</h2></div>
-                <table class="table record-table">
-                    <thead><tr><th>@Texts.Get("crm.opportunityReport.col.month")</th><th>@Texts.Get("crm.opportunityReport.col.amountWeighted")</th></tr></thead>
-                    <tbody>
-                        @foreach (var m in report.Forecast)
-                        {
-                            <tr><td data-label="@Texts.Get("crm.opportunityReport.col.month")">@m.Month</td><td data-label="@Texts.Get("crm.sales.col.amount")">@Amounts(m.Totals, weighted: true)</td></tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("crm.opportunityReport.col.month")</th><th>@Texts.Get("crm.opportunityReport.col.amountWeighted")</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in report.Forecast)
+                            {
+                                <tr><td data-label="@Texts.Get("crm.opportunityReport.col.month")">@m.Month</td><td data-label="@Texts.Get("crm.sales.col.amount")">@Amounts(m.Totals, weighted: true)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <p class="text-muted small">@Texts.Get("crm.opportunityReport.forecastNote")</p>
             </section>
         </TabPanel>

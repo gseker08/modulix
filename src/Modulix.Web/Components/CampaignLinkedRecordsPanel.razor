@@ -20,30 +20,32 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("marketing.linked.leadsCaption")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("crm.leads.col.number")</th>
-                        <th scope="col">@Texts.Get("crm.leads.col.subject")</th>
-                        <th scope="col">@Texts.Get("crm.leads.col.requester")</th>
-                        <th scope="col">@Texts.Get("common.field.status")</th>
-                        <th scope="col">@Texts.Get("crm.leads.col.received")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var lead in leads.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("marketing.linked.leadsCaption")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("crm.leads.col.number")" class="primary"><a href="crm/leadler/@lead.Id">@lead.LeadNumber</a></td>
-                            <td data-label="@Texts.Get("crm.leads.col.subject")">@lead.Subject</td>
-                            <td data-label="@Texts.Get("crm.leads.col.requester")">@Requester(lead)</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@lead.Status.ToLowerInvariant()">@CrmText.LeadStatusName(lead.Status)</span></td>
-                            <td data-label="@Texts.Get("crm.leads.col.received")">@CrmLabels.Time(lead.FirstReceivedAt)</td>
+                            <th scope="col">@Texts.Get("crm.leads.col.number")</th>
+                            <th scope="col">@Texts.Get("crm.leads.col.subject")</th>
+                            <th scope="col">@Texts.Get("crm.leads.col.requester")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("crm.leads.col.received")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var lead in leads.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.leads.col.number")" class="primary"><a href="crm/leadler/@lead.Id">@lead.LeadNumber</a></td>
+                                <td data-label="@Texts.Get("crm.leads.col.subject")">@lead.Subject</td>
+                                <td data-label="@Texts.Get("crm.leads.col.requester")">@Requester(lead)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@lead.Status.ToLowerInvariant()">@CrmText.LeadStatusName(lead.Status)</span></td>
+                                <td data-label="@Texts.Get("crm.leads.col.received")">@CrmLabels.Time(lead.FirstReceivedAt)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="leads.Page" PageSize="leads.PageSize" TotalCount="leads.TotalCount" PageChanged="LoadLeadsAsync" />
         }
     </section>
@@ -63,31 +65,33 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("marketing.linked.opportunitiesCaption")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("crm.opportunities.col.title")</th>
-                        <th scope="col">@Texts.Get("crm.opportunities.col.recordStatus")</th>
-                        @if (ShowAmounts) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th> }
-                        <th scope="col">@Texts.Get("crm.opportunities.col.closeDate")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var opportunity in opportunities.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("marketing.linked.opportunitiesCaption")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("crm.opportunities.col.title")" class="primary"><a href="crm/firsatlar/@opportunity.Id">@opportunity.Title</a></td>
-                            <td data-label="@Texts.Get("crm.opportunities.col.recordStatus")"><span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span></td>
-                            @if (ShowAmounts)
-                            {
-                                <td data-label="@Texts.Get("crm.sales.col.amount")">@(opportunity.Amount is { } amount ? CrmLabels.Amount(amount, opportunity.Currency) : "—")</td>
-                            }
-                            <td data-label="@Texts.Get("crm.opportunities.col.closeDate")">@(opportunity.ExpectedCloseDate is { } day ? CrmLabels.Date(day) : "—")</td>
+                            <th scope="col">@Texts.Get("crm.opportunities.col.title")</th>
+                            <th scope="col">@Texts.Get("crm.opportunities.col.recordStatus")</th>
+                            @if (ShowAmounts) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th> }
+                            <th scope="col">@Texts.Get("crm.opportunities.col.closeDate")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var opportunity in opportunities.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.opportunities.col.title")" class="primary"><a href="crm/firsatlar/@opportunity.Id">@opportunity.Title</a></td>
+                                <td data-label="@Texts.Get("crm.opportunities.col.recordStatus")"><span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span></td>
+                                @if (ShowAmounts)
+                                {
+                                    <td data-label="@Texts.Get("crm.sales.col.amount")">@(opportunity.Amount is { } amount ? CrmLabels.Amount(amount, opportunity.Currency) : "—")</td>
+                                }
+                                <td data-label="@Texts.Get("crm.opportunities.col.closeDate")">@(opportunity.ExpectedCloseDate is { } day ? CrmLabels.Date(day) : "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="opportunities.Page" PageSize="opportunities.PageSize" TotalCount="opportunities.TotalCount" PageChanged="LoadOpportunitiesAsync" />
         }
     </section>

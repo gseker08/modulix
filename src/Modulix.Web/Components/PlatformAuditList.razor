@@ -35,41 +35,43 @@ else if (page.Items.Count == 0)
 }
 else
 {
-    <table class="table record-table">
-        <thead>
-            <tr><th>@Texts.Get("platform.auditList.time")</th><th>@Texts.Get("platform.auditList.action")</th>@if (TenantId is null) { <th>@Texts.Get("platform.tenant")</th> }<th>@Texts.Get("platform.auditList.actor")</th><th>@Texts.Get("admin.supportAccess.col.reason")</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var item in page.Items)
-            {
-                <tr>
-                    <td data-label="@Texts.Get("platform.auditList.time")">@CrmLabels.Time(item.OccurredAt)</td>
-                    <td data-label="@Texts.Get("platform.auditList.action")" class="primary">
-                        @PlatformLabels.AuditActionOf(item.Action)
-                        @if (Detail(item) is { } detail)
-                        {
-                            <small class="text-muted d-block">@detail</small>
-                        }
-                    </td>
-                    @if (TenantId is null)
-                    {
-                        <td data-label="@Texts.Get("platform.tenant")">
-                            @if (item.TargetTenantId is { } id)
+    <div class="table-frame">
+        <table class="table record-table">
+            <thead>
+                <tr><th>@Texts.Get("platform.auditList.time")</th><th>@Texts.Get("platform.auditList.action")</th>@if (TenantId is null) { <th>@Texts.Get("platform.tenant")</th> }<th>@Texts.Get("platform.auditList.actor")</th><th>@Texts.Get("admin.supportAccess.col.reason")</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in page.Items)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("platform.auditList.time")">@CrmLabels.Time(item.OccurredAt)</td>
+                        <td data-label="@Texts.Get("platform.auditList.action")" class="primary">
+                            @PlatformLabels.AuditActionOf(item.Action)
+                            @if (Detail(item) is { } detail)
                             {
-                                <a href="platform/firmalar/@id">@(item.TargetTenantName ?? Texts.Get("platform.auditList.deletedTenant"))</a>
-                            }
-                            else
-                            {
-                                <span>—</span>
+                                <small class="text-muted d-block">@detail</small>
                             }
                         </td>
-                    }
-                    <td data-label="@Texts.Get("platform.auditList.actor")">@(item.ActorName ?? Texts.Get("platform.auditList.deletedAccount"))</td>
-                    <td data-label="@Texts.Get("admin.supportAccess.col.reason")">@(item.Reason ?? "—")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+                        @if (TenantId is null)
+                        {
+                            <td data-label="@Texts.Get("platform.tenant")">
+                                @if (item.TargetTenantId is { } id)
+                                {
+                                    <a href="platform/firmalar/@id">@(item.TargetTenantName ?? Texts.Get("platform.auditList.deletedTenant"))</a>
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
+                        }
+                        <td data-label="@Texts.Get("platform.auditList.actor")">@(item.ActorName ?? Texts.Get("platform.auditList.deletedAccount"))</td>
+                        <td data-label="@Texts.Get("admin.supportAccess.col.reason")">@(item.Reason ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
     <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
 }
 

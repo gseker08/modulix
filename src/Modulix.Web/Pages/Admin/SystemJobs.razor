@@ -69,56 +69,58 @@
         else
         {
             <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("sysjobs.ui.listed", jobs.TotalCount)</p>
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.jobs")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.job")" ColumnIcon="type" Asc="name" Desc="-name" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.module")" ColumnIcon="layers" Asc="module" Desc="-module" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.interval")" ColumnIcon="repeat" Asc="interval" Desc="-interval" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.lastRun")" ColumnIcon="calendar" Asc="lastRunAt" Desc="-lastRunAt" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.lastResult")</th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.nextRun")" ColumnIcon="clock" Asc="nextRunApprox" Desc="-nextRunApprox" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
-                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (SystemJobDto job in jobs.Items)
-                    {
-                        SystemJobDto item = job;
-                        string name = SystemJobsText.JobName(item);
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.jobs")</caption>
+                    <thead>
                         <tr>
-                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@name</strong></td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.module")">@SystemJobsText.ModuleLabel(item.ModuleKey)</td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.interval")">@SystemJobsText.IntervalText(item.IntervalSeconds)</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @SystemJobsText.StatusBadge(item.Status)">@SystemJobsText.StatusLabel(item.Status)</span></td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.lastRun")">@SystemJobsText.TimeText(item.LastRunAt, now)</td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.lastResult")">@SystemJobsText.LastResultText(item)</td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.nextRun")">@SystemJobsText.NextRunText(item, now)</td>
-                            <td class="row-menu-cell">
-                                @if (SystemJobsText.HasActions(item, CanManage))
-                                {
-                                    <RowMenu Label="@Texts.Get("sysjobs.ui.rowActions", name)">
-                                        @if (SystemJobsText.CanRun(item, CanManage))
-                                        {
-                                            <RowMenuAsk Icon="zap" Label="@Texts.Get("sysjobs.ui.run")" Question="@Texts.Get("sysjobs.ui.run.question", name)" OnConfirm="() => RunAsync(item)" />
-                                        }
-                                        @if (SystemJobsText.CanPause(item, CanManage))
-                                        {
-                                            <RowMenuAsk Icon="hourglass" Label="@Texts.Get("sysjobs.ui.pause")" Question="@SystemJobsText.PauseQuestion(item.Key, name)" OnConfirm="() => PauseAsync(item)" />
-                                        }
-                                        @if (SystemJobsText.CanResume(item, CanManage))
-                                        {
-                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ResumeAsync(item)"><AppIcon Name="repeat" Size="16" /> <span>@Texts.Get("sysjobs.ui.resume")</span></button>
-                                        }
-                                    </RowMenu>
-                                }
-                            </td>
+                            <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.job")" ColumnIcon="type" Asc="name" Desc="-name" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.module")" ColumnIcon="layers" Asc="module" Desc="-module" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.interval")" ColumnIcon="repeat" Asc="interval" Desc="-interval" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="status" Desc="-status" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.lastRun")" ColumnIcon="calendar" Asc="lastRunAt" Desc="-lastRunAt" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.lastResult")</th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("sysjobs.ui.col.nextRun")" ColumnIcon="clock" Asc="nextRunApprox" Desc="-nextRunApprox" Value="@jobSort" Default="@SystemJobsText.DefaultJobSort" ValueChanged="SortJobsAsync" /></th>
+                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (SystemJobDto job in jobs.Items)
+                        {
+                            SystemJobDto item = job;
+                            string name = SystemJobsText.JobName(item);
+                            <tr>
+                                <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@name</strong></td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.module")">@SystemJobsText.ModuleLabel(item.ModuleKey)</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.interval")">@SystemJobsText.IntervalText(item.IntervalSeconds)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @SystemJobsText.StatusBadge(item.Status)">@SystemJobsText.StatusLabel(item.Status)</span></td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.lastRun")">@SystemJobsText.TimeText(item.LastRunAt, now)</td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.lastResult")">@SystemJobsText.LastResultText(item)</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.nextRun")">@SystemJobsText.NextRunText(item, now)</td>
+                                <td class="row-menu-cell">
+                                    @if (SystemJobsText.HasActions(item, CanManage))
+                                    {
+                                        <RowMenu Label="@Texts.Get("sysjobs.ui.rowActions", name)">
+                                            @if (SystemJobsText.CanRun(item, CanManage))
+                                            {
+                                                <RowMenuAsk Icon="zap" Label="@Texts.Get("sysjobs.ui.run")" Question="@Texts.Get("sysjobs.ui.run.question", name)" OnConfirm="() => RunAsync(item)" />
+                                            }
+                                            @if (SystemJobsText.CanPause(item, CanManage))
+                                            {
+                                                <RowMenuAsk Icon="hourglass" Label="@Texts.Get("sysjobs.ui.pause")" Question="@SystemJobsText.PauseQuestion(item.Key, name)" OnConfirm="() => PauseAsync(item)" />
+                                            }
+                                            @if (SystemJobsText.CanResume(item, CanManage))
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ResumeAsync(item)"><AppIcon Name="repeat" Size="16" /> <span>@Texts.Get("sysjobs.ui.resume")</span></button>
+                                            }
+                                        </RowMenu>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager PageSizeChoice="true" Page="jobs.Page" PageSize="jobs.PageSize" TotalCount="jobs.TotalCount" PageChanged="LoadJobsAsync" />
         }
         <p class="text-muted">@Texts.Get("sysjobs.ui.note")</p>
@@ -181,34 +183,36 @@
         else
         {
             <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("sysjobs.ui.listed", runs.TotalCount)</p>
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.runs")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.startedAt")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.duration")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.result")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.processed")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.detail")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.trigger")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (SystemJobRunDto run in runs.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.runs")</caption>
+                    <thead>
                         <tr>
-                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.JobName(run.JobKey, run.JobName)</strong></td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.startedAt")">@SystemJobsText.TimeText(run.StartedAt, now)</td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.duration")">@SystemJobsText.DurationText(run.DurationMs)</td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.result")"><span class="badge @SystemJobsText.ResultBadge(run.Status)">@SystemJobsText.ResultLabel(run.Status)</span></td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.processed")">@SystemJobsText.ProcessedText(run.ProcessedCount)</td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.detail")">@SystemJobsText.DetailText(run.Message)</td>
-                            <td data-label="@Texts.Get("sysjobs.ui.col.trigger")">@SystemJobsText.TriggerLabel(run.Trigger)</td>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.startedAt")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.duration")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.result")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.processed")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.detail")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.trigger")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (SystemJobRunDto run in runs.Items)
+                        {
+                            <tr>
+                                <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.JobName(run.JobKey, run.JobName)</strong></td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.startedAt")">@SystemJobsText.TimeText(run.StartedAt, now)</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.col.duration")">@SystemJobsText.DurationText(run.DurationMs)</td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.result")"><span class="badge @SystemJobsText.ResultBadge(run.Status)">@SystemJobsText.ResultLabel(run.Status)</span></td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.processed")">@SystemJobsText.ProcessedText(run.ProcessedCount)</td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.detail")">@SystemJobsText.DetailText(run.Message)</td>
+                                <td data-label="@Texts.Get("sysjobs.ui.col.trigger")">@SystemJobsText.TriggerLabel(run.Trigger)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager PageSizeChoice="true" Page="runs.Page" PageSize="runs.PageSize" TotalCount="runs.TotalCount" PageChanged="LoadRunsAsync" />
         }
         <p class="text-muted">@Texts.Get("sysjobs.ui.runs.note")</p>
@@ -237,35 +241,37 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.pending")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.state")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.count")</th>
-                        <th scope="col">@Texts.Get("sysjobs.ui.pending.col.oldest")</th>
-                        <th scope="col"><span class="visually-hidden">@Texts.Get("sysjobs.ui.pending.open")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (PendingWorkDto item in pending)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("sysjobs.ui.tab.pending")</caption>
+                    <thead>
                         <tr>
-                            <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.PendingLabel(item)</strong></td>
-                            <td data-label="@Texts.Get("sysjobs.ui.pending.col.state")"><span class="badge @SystemJobsText.PendingStateBadge(item.State)">@SystemJobsText.PendingStateLabel(item.State)</span></td>
-                            <td data-label="@Texts.Get("sysjobs.ui.pending.col.count")">@item.Count.ToString(System.Globalization.CultureInfo.CurrentCulture)</td>
-                            <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.pending.col.oldest")">@SystemJobsText.TimeText(item.OldestAt, now)</td>
-                            <td class="actions">
-                                @if (SystemJobsText.IsInternalLink(item.LinkPath))
-                                {
-                                    <IconAction Icon="arrow-right" Label="@Texts.Get("sysjobs.ui.pending.open")" OnClick="() => Open(item)" />
-                                }
-                            </td>
+                            <th scope="col">@Texts.Get("sysjobs.ui.col.job")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.pending.col.state")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.pending.col.count")</th>
+                            <th scope="col">@Texts.Get("sysjobs.ui.pending.col.oldest")</th>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("sysjobs.ui.pending.open")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (PendingWorkDto item in pending)
+                        {
+                            <tr>
+                                <td class="primary" data-label="@Texts.Get("sysjobs.ui.col.job")"><strong>@SystemJobsText.PendingLabel(item)</strong></td>
+                                <td data-label="@Texts.Get("sysjobs.ui.pending.col.state")"><span class="badge @SystemJobsText.PendingStateBadge(item.State)">@SystemJobsText.PendingStateLabel(item.State)</span></td>
+                                <td data-label="@Texts.Get("sysjobs.ui.pending.col.count")">@item.Count.ToString(System.Globalization.CultureInfo.CurrentCulture)</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sysjobs.ui.pending.col.oldest")">@SystemJobsText.TimeText(item.OldestAt, now)</td>
+                                <td class="actions">
+                                    @if (SystemJobsText.IsInternalLink(item.LinkPath))
+                                    {
+                                        <IconAction Icon="arrow-right" Label="@Texts.Get("sysjobs.ui.pending.open")" OnClick="() => Open(item)" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
         <p class="text-muted">@Texts.Get("sysjobs.ui.pending.note")</p>
     }

@@ -51,38 +51,40 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("accounting.ledger.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.accounting.ledger")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var account in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.accounting.ledger")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, account)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="@(Session.Can(AccountingAccess.LedgerWrite) ? EventCallback.Factory.Create(this, () => Open(account)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "code"))">
-                                <a class="view-menu-item" role="menuitem" href="@($"muhasebe/yevmiye?hesap={account.Id}")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.ledger.entries")</span></a>
-                                @if (Session.Can(AccountingAccess.LedgerWrite))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(account)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var account in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, account)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="@(Session.Can(AccountingAccess.LedgerWrite) ? EventCallback.Factory.Create(this, () => Open(account)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(account, "code"))">
+                                    <a class="view-menu-item" role="menuitem" href="@($"muhasebe/yevmiye?hesap={account.Id}")"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("accounting.ledger.entries")</span></a>
+                                    @if (Session.Can(AccountingAccess.LedgerWrite))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(account)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

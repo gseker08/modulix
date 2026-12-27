@@ -70,24 +70,26 @@ else
             }
         </div>
 
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.importRun.issues")</caption>
-            <thead>
-                <tr><th scope="col">@Texts.Get("admin.importRun.row")</th><th scope="col">@Texts.Get("admin.importDesign.column")</th><th scope="col">@Texts.Get("admin.importRun.error")</th><th scope="col">@Texts.Get("admin.importRun.severity")</th><th scope="col">@Texts.Get("common.field.description")</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var issue in detail.Issues.Items)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("admin.importRun.row")">@(issue.RowNo == 0 ? Texts.Get("admin.importRun.file") : issue.RowNo.ToString())</td>
-                        <td data-label="@Texts.Get("admin.importDesign.column")">@(issue.ColumnLabel ?? issue.ColumnKey ?? "—")</td>
-                        <td data-label="@Texts.Get("admin.importRun.error")">@SettingsLabels.ImportCode(issue.Code)</td>
-                        <td data-label="@Texts.Get("admin.importRun.severity")"><span class="badge stage-@ImportText.SeverityBadge(issue.Severity)">@SettingsLabels.ImportSeverity(issue.Severity)</span></td>
-                        <td data-label="@Texts.Get("common.field.description")">@issue.Message</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.importRun.issues")</caption>
+                <thead>
+                    <tr><th scope="col">@Texts.Get("admin.importRun.row")</th><th scope="col">@Texts.Get("admin.importDesign.column")</th><th scope="col">@Texts.Get("admin.importRun.error")</th><th scope="col">@Texts.Get("admin.importRun.severity")</th><th scope="col">@Texts.Get("common.field.description")</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var issue in detail.Issues.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("admin.importRun.row")">@(issue.RowNo == 0 ? Texts.Get("admin.importRun.file") : issue.RowNo.ToString())</td>
+                            <td data-label="@Texts.Get("admin.importDesign.column")">@(issue.ColumnLabel ?? issue.ColumnKey ?? "—")</td>
+                            <td data-label="@Texts.Get("admin.importRun.error")">@SettingsLabels.ImportCode(issue.Code)</td>
+                            <td data-label="@Texts.Get("admin.importRun.severity")"><span class="badge stage-@ImportText.SeverityBadge(issue.Severity)">@SettingsLabels.ImportSeverity(issue.Severity)</span></td>
+                            <td data-label="@Texts.Get("common.field.description")">@issue.Message</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="detail.Issues.Page" PageSize="detail.Issues.PageSize" TotalCount="detail.Issues.TotalCount" PageChanged="LoadAsync" />
         @if (run.FailedCount > detail.IssueCodes.Sum(c => c.Count))
         {

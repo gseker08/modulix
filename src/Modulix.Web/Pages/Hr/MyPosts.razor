@@ -77,40 +77,42 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.blog-admin.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.hr.my-posts")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var post in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.hr.my-posts")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">@CellContent(column.Key, post)</td>
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Open(post)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(post, "title"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(post)">
-                                    <AppIcon Name="@(Editable(post) ? "pencil" : "eye")" Size="16" /> <span>@(Editable(post) ? Texts.Get("common.edit") : Texts.Get("common.open"))</span>
-                                </button>
-                                @if (Editable(post))
-                                {
-                                    <RowMenuDelete OnConfirm="() => DeleteAsync(post)" />
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var post in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">@CellContent(column.Key, post)</td>
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Open(post)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(post, "title"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(post)">
+                                        <AppIcon Name="@(Editable(post) ? "pencil" : "eye")" Size="16" /> <span>@(Editable(post) ? Texts.Get("common.edit") : Texts.Get("common.open"))</span>
+                                    </button>
+                                    @if (Editable(post))
+                                    {
+                                        <RowMenuDelete OnConfirm="() => DeleteAsync(post)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

@@ -109,54 +109,56 @@ else
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@T("marketing.campaignDetail.tab.activities", "Etkinlikler")</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@T("marketing.planning.subject", "Konu")</th>
-                    <th scope="col">@Texts.Get("common.field.kind")</th>
-                    <th scope="col">@T("marketing.activities.planned", "Planlanan")</th>
-                    <th scope="col">@Texts.Get("common.field.owner")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    <th scope="col">@Texts.Get("marketing.activities.col.distribution")</th>
-                    @if (CanFinancials)
-                    {
-                        <th scope="col">@Texts.Get("marketing.budget")</th>
-                        <th scope="col">@Texts.Get("marketing.campaignDetail.actualCost")</th>
-                    }
-                    @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var a in items.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@T("marketing.campaignDetail.tab.activities", "Etkinlikler")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@T("marketing.planning.subject", "Konu")" class="primary">@a.Subject</td>
-                        <td data-label="@Texts.Get("common.field.kind")">@TypeLabel(a.Type)</td>
-                        <td data-label="@T("marketing.activities.planned", "Planlanan")">@Period(a)</td>
-                        <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(a.OwnerId)" /></td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(a.Status)">@StatusLabel(a.Status)</span></td>
-                        <td data-label="@Texts.Get("marketing.activities.col.distribution")">@DistributionText(a)</td>
+                        <th scope="col">@T("marketing.planning.subject", "Konu")</th>
+                        <th scope="col">@Texts.Get("common.field.kind")</th>
+                        <th scope="col">@T("marketing.activities.planned", "Planlanan")</th>
+                        <th scope="col">@Texts.Get("common.field.owner")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("marketing.activities.col.distribution")</th>
                         @if (CanFinancials)
                         {
-                            <td data-label="@Texts.Get("marketing.budget")">@Money(a.Budget)</td>
-                            <td data-label="@Texts.Get("marketing.campaignDetail.actualCost")">@Money(a.ActualCost)</td>
+                            <th scope="col">@Texts.Get("marketing.budget")</th>
+                            <th scope="col">@Texts.Get("marketing.campaignDetail.actualCost")</th>
                         }
-                        @if (CanEdit)
-                        {
-                            <td data-label="@Texts.Get("common.actions")" class="actions">
-                                @if (CampaignDistribution.CanDistribute(a.Status))
-                                {
-                                    <ConfirmAction Icon="mail" Class="btn btn-outline-secondary btn-sm" AriaLabel="@Texts.Get("marketing.activities.distribute")" Question="@Texts.Get("marketing.activities.distributeConfirm")" Disabled="@saving" OnConfirm="() => DistributeAsync(a)">@Texts.Get("marketing.activities.distributeConfirmYes")</ConfirmAction>
-                                }
-                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(a)" />
-                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(a)">@Texts.Get("common.delete")</ConfirmAction>
-                            </td>
-                        }
+                        @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var a in items.Items)
+                    {
+                        <tr>
+                            <td data-label="@T("marketing.planning.subject", "Konu")" class="primary">@a.Subject</td>
+                            <td data-label="@Texts.Get("common.field.kind")">@TypeLabel(a.Type)</td>
+                            <td data-label="@T("marketing.activities.planned", "Planlanan")">@Period(a)</td>
+                            <td data-label="@Texts.Get("common.field.owner")"><OwnerCell Name="@OwnerName(a.OwnerId)" /></td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(a.Status)">@StatusLabel(a.Status)</span></td>
+                            <td data-label="@Texts.Get("marketing.activities.col.distribution")">@DistributionText(a)</td>
+                            @if (CanFinancials)
+                            {
+                                <td data-label="@Texts.Get("marketing.budget")">@Money(a.Budget)</td>
+                                <td data-label="@Texts.Get("marketing.campaignDetail.actualCost")">@Money(a.ActualCost)</td>
+                            }
+                            @if (CanEdit)
+                            {
+                                <td data-label="@Texts.Get("common.actions")" class="actions">
+                                    @if (CampaignDistribution.CanDistribute(a.Status))
+                                    {
+                                        <ConfirmAction Icon="mail" Class="btn btn-outline-secondary btn-sm" AriaLabel="@Texts.Get("marketing.activities.distribute")" Question="@Texts.Get("marketing.activities.distributeConfirm")" Disabled="@saving" OnConfirm="() => DistributeAsync(a)">@Texts.Get("marketing.activities.distributeConfirmYes")</ConfirmAction>
+                                    }
+                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => StartEdit(a)" />
+                                    <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@saving" OnConfirm="() => DeleteAsync(a)">@Texts.Get("common.delete")</ConfirmAction>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="items.Page" PageSize="items.PageSize" TotalCount="items.TotalCount" PageChanged="LoadAsync" />
     }
 }

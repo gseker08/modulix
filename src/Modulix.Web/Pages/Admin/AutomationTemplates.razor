@@ -31,37 +31,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.automationTemplates.title")</caption>
-            <thead>
-                <tr><th scope="col">@Texts.Get("admin.automationTemplates.col.template")</th><th scope="col">@Texts.Get("admin.automation.entity")</th><th scope="col"><span class="visually-hidden">@Texts.Get("admin.automationTemplates.col.action")</span></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var template in templates)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("admin.automationTemplates.col.template")" class="primary">
-                            @template.DisplayName
-                            <small class="text-muted d-block">@template.Description</small>
-                            @if (!template.Available)
-                            {
-                                <small class="text-danger d-block">@Texts.Get("admin.automationTemplates.unavailable", template.Issues.FirstOrDefault()?.Message ?? Texts.Get("admin.automationTemplates.missingAccess"))</small>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("admin.automation.entity")">@AutomationLabels.EntityName(entities, template.EntityKey)</td>
-                        <td data-label="@Texts.Get("admin.automationTemplates.col.action")" class="actions">
-                            @if (Session.Can(CoreAccess.ManageAutomation))
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(!template.Available || busy is not null)"
-                                        @onclick="() => UseAsync(template)">
-                                    @(busy == template.Key ? Texts.Get("admin.automationTemplates.opening") : Texts.Get("admin.automationTemplates.use"))
-                                </button>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.automationTemplates.title")</caption>
+                <thead>
+                    <tr><th scope="col">@Texts.Get("admin.automationTemplates.col.template")</th><th scope="col">@Texts.Get("admin.automation.entity")</th><th scope="col"><span class="visually-hidden">@Texts.Get("admin.automationTemplates.col.action")</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var template in templates)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("admin.automationTemplates.col.template")" class="primary">
+                                @template.DisplayName
+                                <small class="text-muted d-block">@template.Description</small>
+                                @if (!template.Available)
+                                {
+                                    <small class="text-danger d-block">@Texts.Get("admin.automationTemplates.unavailable", template.Issues.FirstOrDefault()?.Message ?? Texts.Get("admin.automationTemplates.missingAccess"))</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("admin.automation.entity")">@AutomationLabels.EntityName(entities, template.EntityKey)</td>
+                            <td data-label="@Texts.Get("admin.automationTemplates.col.action")" class="actions">
+                                @if (Session.Can(CoreAccess.ManageAutomation))
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(!template.Available || busy is not null)"
+                                            @onclick="() => UseAsync(template)">
+                                        @(busy == template.Key ? Texts.Get("admin.automationTemplates.opening") : Texts.Get("admin.automationTemplates.use"))
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

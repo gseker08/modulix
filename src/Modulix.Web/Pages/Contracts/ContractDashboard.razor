@@ -63,21 +63,23 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("contracts.dashboard.moneyCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("contracts.field.currency")</th><th scope="col" class="text-end">@Texts.Get("contracts.list.col.contract")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.net")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.grosstotal")</th></tr></thead>
-                        <tbody>
-                            @foreach (var m in data.Money)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("contracts.field.currency")" class="primary">@m.Currency</td>
-                                    <td data-label="@Texts.Get("contracts.list.col.contract")" class="text-end">@m.Count</td>
-                                    <td data-label="@Texts.Get("contracts.field.net")" class="text-end">@ContractLabels.Money(m.NetTotal, m.Currency)</td>
-                                    <td data-label="@Texts.Get("contracts.field.grosstotal")" class="text-end">@ContractLabels.Money(m.GrossTotal, m.Currency)</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("contracts.dashboard.moneyCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("contracts.field.currency")</th><th scope="col" class="text-end">@Texts.Get("contracts.list.col.contract")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.net")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.grosstotal")</th></tr></thead>
+                            <tbody>
+                                @foreach (var m in data.Money)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("contracts.field.currency")" class="primary">@m.Currency</td>
+                                        <td data-label="@Texts.Get("contracts.list.col.contract")" class="text-end">@m.Count</td>
+                                        <td data-label="@Texts.Get("contracts.field.net")" class="text-end">@ContractLabels.Money(m.NetTotal, m.Currency)</td>
+                                        <td data-label="@Texts.Get("contracts.field.grosstotal")" class="text-end">@ContractLabels.Money(m.GrossTotal, m.Currency)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                     <p class="small text-muted">@Texts.Get("contracts.dashboard.oneTimeOnly")</p>
                 }
             </section>
@@ -91,20 +93,22 @@
             }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("contracts.dashboard.upcomingCaption")</caption>
-                    <thead><tr><th scope="col">@Texts.Get("contracts.list.col.contract")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th><th scope="col">@Texts.Get("contracts.dashboard.col.left")</th></tr></thead>
-                    <tbody>
-                        @foreach (var d in data.Upcoming)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("contracts.list.col.contract")" class="primary"><a href="sozlesmeler/@d.ContractId">@d.Title</a> <small class="text-muted">@d.Number</small></td>
-                                <td data-label="@Texts.Get("contracts.dashboard.col.date")">@(d.Kind == "notice" ? Texts.Get("contracts.dashboard.noticeOn", ContractLabels.Date(d.Date)) : Texts.Get("contracts.dashboard.endOn", ContractLabels.Date(d.Date)))</td>
-                                <td data-label="@Texts.Get("contracts.dashboard.col.left")">@RenewalLabels.Days(d.DaysLeft)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("contracts.dashboard.upcomingCaption")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("contracts.list.col.contract")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th><th scope="col">@Texts.Get("contracts.dashboard.col.left")</th></tr></thead>
+                        <tbody>
+                            @foreach (var d in data.Upcoming)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("contracts.list.col.contract")" class="primary"><a href="sozlesmeler/@d.ContractId">@d.Title</a> <small class="text-muted">@d.Number</small></td>
+                                    <td data-label="@Texts.Get("contracts.dashboard.col.date")">@(d.Kind == "notice" ? Texts.Get("contracts.dashboard.noticeOn", ContractLabels.Date(d.Date)) : Texts.Get("contracts.dashboard.endOn", ContractLabels.Date(d.Date)))</td>
+                                    <td data-label="@Texts.Get("contracts.dashboard.col.left")">@RenewalLabels.Days(d.DaysLeft)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <p class="small"><a href="sozlesmeler/yenileme">@Texts.Get("contracts.dashboard.openCalendar")</a></p>
             }
         </section>

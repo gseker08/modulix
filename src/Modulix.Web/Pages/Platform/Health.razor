@@ -51,27 +51,29 @@
 
         <section class="detail-section">
             <div class="section-header"><h2>@Texts.Get("platform.health.queues")</h2></div>
-            <table class="table record-table">
-                <thead><tr><th>@Texts.Get("platform.health.queue")</th><th>@Texts.Get("platform.health.pending")</th><th>@Texts.Get("platform.health.held")</th><th>@Texts.Get("platform.health.failed")</th><th>@Texts.Get("platform.health.oldestPending")</th><th>@Texts.Get("platform.health.failureRate")</th></tr></thead>
-                <tbody>
-                    <tr>
-                        <td data-label="@Texts.Get("platform.health.queue")" class="primary">@Texts.Get("platform.health.emailQueue")</td>
-                        <td data-label="@Texts.Get("platform.health.pending")">@report.Email.Pending</td>
-                        <td data-label="@Texts.Get("platform.health.held")">—</td>
-                        <td data-label="@Texts.Get("platform.health.failed")">@Failed(report.Email.Failed)</td>
-                        <td data-label="@Texts.Get("platform.health.oldestPending")">@Age(report.Email.OldestPendingAt)</td>
-                        <td data-label="@Texts.Get("platform.health.failureRate")">@Rate(report.Emails24Hours)</td>
-                    </tr>
-                    <tr>
-                        <td data-label="@Texts.Get("platform.health.queue")" class="primary">@Texts.Get("platform.health.eventQueue")</td>
-                        <td data-label="@Texts.Get("platform.health.pending")">@report.Events.Pending</td>
-                        <td data-label="@Texts.Get("platform.health.held")">@report.Events.Held</td>
-                        <td data-label="@Texts.Get("platform.health.failed")">@Failed(report.Events.Failed) @if (report.Events.Failed > 0) { <a href="platform/olaylar">@Texts.Get("platform.health.inspect")</a> }</td>
-                        <td data-label="@Texts.Get("platform.health.oldestPending")">@Age(report.Events.OldestPendingAt)</td>
-                        <td data-label="@Texts.Get("platform.health.failureRate")">@Rate(report.EventDeliveries24Hours)</td>
-                    </tr>
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <thead><tr><th>@Texts.Get("platform.health.queue")</th><th>@Texts.Get("platform.health.pending")</th><th>@Texts.Get("platform.health.held")</th><th>@Texts.Get("platform.health.failed")</th><th>@Texts.Get("platform.health.oldestPending")</th><th>@Texts.Get("platform.health.failureRate")</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <td data-label="@Texts.Get("platform.health.queue")" class="primary">@Texts.Get("platform.health.emailQueue")</td>
+                            <td data-label="@Texts.Get("platform.health.pending")">@report.Email.Pending</td>
+                            <td data-label="@Texts.Get("platform.health.held")">—</td>
+                            <td data-label="@Texts.Get("platform.health.failed")">@Failed(report.Email.Failed)</td>
+                            <td data-label="@Texts.Get("platform.health.oldestPending")">@Age(report.Email.OldestPendingAt)</td>
+                            <td data-label="@Texts.Get("platform.health.failureRate")">@Rate(report.Emails24Hours)</td>
+                        </tr>
+                        <tr>
+                            <td data-label="@Texts.Get("platform.health.queue")" class="primary">@Texts.Get("platform.health.eventQueue")</td>
+                            <td data-label="@Texts.Get("platform.health.pending")">@report.Events.Pending</td>
+                            <td data-label="@Texts.Get("platform.health.held")">@report.Events.Held</td>
+                            <td data-label="@Texts.Get("platform.health.failed")">@Failed(report.Events.Failed) @if (report.Events.Failed > 0) { <a href="platform/olaylar">@Texts.Get("platform.health.inspect")</a> }</td>
+                            <td data-label="@Texts.Get("platform.health.oldestPending")">@Age(report.Events.OldestPendingAt)</td>
+                            <td data-label="@Texts.Get("platform.health.failureRate")">@Rate(report.EventDeliveries24Hours)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </section>
 
         <section class="detail-section">
@@ -91,46 +93,50 @@
             }
             else
             {
-                <table class="table record-table">
-                    <thead>
-                        <tr>
-                            <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="name" Desc="-name" Value="@inactiveSort" Default="" ValueChanged="@(v => inactiveSort = v)" /></th>
-                            <th scope="col"><SortHeader Label="@Texts.Get("platform.health.lastSignIn")" ColumnIcon="clock" Asc="lastSignIn" Desc="-lastSignIn" Value="@inactiveSort" Default="" ValueChanged="@(v => inactiveSort = v)" /></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var tenant in ClientSort.Apply(report.InactiveTenants, inactiveSort, InactiveColumns))
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("platform.tenant")" class="primary"><a href="platform/firmalar/@tenant.TenantId">@tenant.Name</a></td>
-                                <td data-label="@Texts.Get("platform.health.lastSignIn")">@(tenant.LastSignInAt is { } last ? CrmLabels.Time(last) : Texts.Get("platform.health.neverSignedIn"))</td>
+                                <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="name" Desc="-name" Value="@inactiveSort" Default="" ValueChanged="@(v => inactiveSort = v)" /></th>
+                                <th scope="col"><SortHeader Label="@Texts.Get("platform.health.lastSignIn")" ColumnIcon="clock" Asc="lastSignIn" Desc="-lastSignIn" Value="@inactiveSort" Default="" ValueChanged="@(v => inactiveSort = v)" /></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var tenant in ClientSort.Apply(report.InactiveTenants, inactiveSort, InactiveColumns))
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("platform.tenant")" class="primary"><a href="platform/firmalar/@tenant.TenantId">@tenant.Name</a></td>
+                                    <td data-label="@Texts.Get("platform.health.lastSignIn")">@(tenant.LastSignInAt is { } last ? CrmLabels.Time(last) : Texts.Get("platform.health.neverSignedIn"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <p class="text-muted">@Texts.Get("platform.health.oldestTen")</p>
             }
         </section>
 
         <section class="detail-section">
             <div class="section-header"><h2>@Texts.Get("platform.health.security")</h2></div>
-            <table class="table record-table">
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("platform.health.event")" ColumnIcon="shield" Asc="action" Desc="-action" Value="@securitySort" Default="" ValueChanged="@(v => securitySort = v)" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("platform.health.count")" ColumnIcon="hash" Asc="count" Desc="-count" Value="@securitySort" Default="" ValueChanged="@(v => securitySort = v)" /></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in ClientSort.Apply(report.SecurityEvents7Days, securitySort, SecurityColumns))
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("platform.health.event")" class="primary">@PlatformLabels.AuditActionOf(item.Action)</td>
-                            <td data-label="@Texts.Get("platform.health.count")">@item.Count</td>
+                            <th scope="col"><SortHeader Label="@Texts.Get("platform.health.event")" ColumnIcon="shield" Asc="action" Desc="-action" Value="@securitySort" Default="" ValueChanged="@(v => securitySort = v)" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("platform.health.count")" ColumnIcon="hash" Asc="count" Desc="-count" Value="@securitySort" Default="" ValueChanged="@(v => securitySort = v)" /></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in ClientSort.Apply(report.SecurityEvents7Days, securitySort, SecurityColumns))
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("platform.health.event")" class="primary">@PlatformLabels.AuditActionOf(item.Action)</td>
+                                <td data-label="@Texts.Get("platform.health.count")">@item.Count</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <a href="platform/denetim">@Texts.Get("platform.audit.title")</a>
         </section>
     }

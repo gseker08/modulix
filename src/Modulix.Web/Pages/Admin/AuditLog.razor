@@ -100,65 +100,67 @@
         }
         else
         {
-            <table class="table record-table audit-table">
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("admin.audit.date")" ColumnIcon="calendar" Asc="occurredAt" Desc="-occurredAt" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("admin.lookups.user")" ColumnIcon="user" Asc="user" Desc="-user" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.entity")" ColumnIcon="layers" Asc="entityKey" Desc="-entityKey" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
-                        <th scope="col">@Texts.Get("admin.automationRule.record")</th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automationRun.col.action")" ColumnIcon="activity" Asc="action" Desc="-action" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.source")" ColumnIcon="globe" Asc="source" Desc="-source" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var entry in page.Items)
-                    {
-                        var open = expanded.Contains(entry.Id);
-                        <tr class="audit-row @(open ? "is-open" : null)" @onclick="() => Toggle(entry.Id)">
-                            <td data-label="@Texts.Get("admin.audit.date")">
-                                <button type="button" class="link-button" aria-expanded="@(open ? "true" : "false")">@CrmLabels.Time(entry.OccurredAt)</button>
-                            </td>
-                            <td data-label="@Texts.Get("admin.lookups.user")">@entry.UserName</td>
-                            <td data-label="@Texts.Get("admin.automation.entity")">@entry.EntityName</td>
-                            <td data-label="@Texts.Get("admin.automationRule.record")" class="primary">@RecordTitle(entry)</td>
-                            <td data-label="@Texts.Get("admin.automationRun.col.action")">@SettingsLabels.Audit(entry.Action)</td>
-                            <td data-label="@Texts.Get("admin.automation.source")">@SettingsLabels.Audit(entry.Source, entry.Subscription)</td>
+            <div class="table-frame">
+                <table class="table record-table audit-table">
+                    <thead>
+                        <tr>
+                            <th scope="col"><SortHeader Label="@Texts.Get("admin.audit.date")" ColumnIcon="calendar" Asc="occurredAt" Desc="-occurredAt" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("admin.lookups.user")" ColumnIcon="user" Asc="user" Desc="-user" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.entity")" ColumnIcon="layers" Asc="entityKey" Desc="-entityKey" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
+                            <th scope="col">@Texts.Get("admin.automationRule.record")</th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("admin.automationRun.col.action")" ColumnIcon="activity" Asc="action" Desc="-action" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("admin.automation.source")" ColumnIcon="globe" Asc="source" Desc="-source" Value="@sort" Default="-occurredAt" ValueChanged="SortAsync" /></th>
                         </tr>
-                        @if (open)
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in page.Items)
                         {
-                            <tr class="audit-detail">
-                                <td colspan="6">
-                                    @if (entry.ValuesHidden)
-                                    {
-                                        <p class="text-muted">@Texts.Get("admin.audit.valuesHidden")</p>
-                                    }
-                                    @if (entry.Changes.Count == 0)
-                                    {
-                                        <EmptyState Compact="true" Title="@Texts.Get("admin.audit.noChanges")" />
-                                    }
-                                    else
-                                    {
-                                        <table class="table table-sm audit-changes">
-                                            <thead><tr><th>@Texts.Get("admin.subProfiles.field")</th><th>@Texts.Get("admin.audit.oldValue")</th><th>@Texts.Get("admin.audit.newValue")</th></tr></thead>
-                                            <tbody>
-                                                @foreach (var change in entry.Changes)
-                                                {
-                                                    <tr>
-                                                        <td>@change.Label</td>
-                                                        <td>@Value(entry, change, change.Old)</td>
-                                                        <td>@Value(entry, change, change.New)</td>
-                                                    </tr>
-                                                }
-                                            </tbody>
-                                        </table>
-                                    }
+                            var open = expanded.Contains(entry.Id);
+                            <tr class="audit-row @(open ? "is-open" : null)" @onclick="() => Toggle(entry.Id)">
+                                <td data-label="@Texts.Get("admin.audit.date")">
+                                    <button type="button" class="link-button" aria-expanded="@(open ? "true" : "false")">@CrmLabels.Time(entry.OccurredAt)</button>
                                 </td>
+                                <td data-label="@Texts.Get("admin.lookups.user")">@entry.UserName</td>
+                                <td data-label="@Texts.Get("admin.automation.entity")">@entry.EntityName</td>
+                                <td data-label="@Texts.Get("admin.automationRule.record")" class="primary">@RecordTitle(entry)</td>
+                                <td data-label="@Texts.Get("admin.automationRun.col.action")">@SettingsLabels.Audit(entry.Action)</td>
+                                <td data-label="@Texts.Get("admin.automation.source")">@SettingsLabels.Audit(entry.Source, entry.Subscription)</td>
                             </tr>
+                            @if (open)
+                            {
+                                <tr class="audit-detail">
+                                    <td colspan="6">
+                                        @if (entry.ValuesHidden)
+                                        {
+                                            <p class="text-muted">@Texts.Get("admin.audit.valuesHidden")</p>
+                                        }
+                                        @if (entry.Changes.Count == 0)
+                                        {
+                                            <EmptyState Compact="true" Title="@Texts.Get("admin.audit.noChanges")" />
+                                        }
+                                        else
+                                        {
+                                            <table class="table table-sm audit-changes">
+                                                <thead><tr><th>@Texts.Get("admin.subProfiles.field")</th><th>@Texts.Get("admin.audit.oldValue")</th><th>@Texts.Get("admin.audit.newValue")</th></tr></thead>
+                                                <tbody>
+                                                    @foreach (var change in entry.Changes)
+                                                    {
+                                                        <tr>
+                                                            <td>@change.Label</td>
+                                                            <td>@Value(entry, change, change.Old)</td>
+                                                            <td>@Value(entry, change, change.New)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        }
+                                    </td>
+                                </tr>
+                            }
                         }
-                    }
-                </tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
         }
     }

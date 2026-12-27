@@ -31,37 +31,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    <SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.type")</th>
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.targetType")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.created")</th>
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.skipped")</th>
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.failed")</th>
-                    <th scope="col">@Texts.Get("crm.quickCampaigns.col.runBy")</th>
-                    <SortHeader Label="@Texts.Get("crm.quickCampaigns.col.date")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var campaign in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("common.field.name")" class="primary"><a href="crm/hizli-kampanyalar/@campaign.Id">@campaign.Name</a></td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.type")">@QuickCampaignLabels.ActivityType(campaign.ActivityType)</td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.targetType")">@QuickCampaignLabels.TargetType(campaign.TargetType)</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @QuickCampaignLabels.StatusBadge(campaign.Status)">@QuickCampaignLabels.Status(campaign.Status)</span></td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.created")">@campaign.CreatedCount / @campaign.TotalCount</td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.skipped")">@campaign.SkippedCount</td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.failed")">@campaign.FailedCount</td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.runBy")"><OwnerCell Name="@Lookups.MemberName(campaign.RunBy)" /></td>
-                        <td data-label="@Texts.Get("crm.quickCampaigns.col.date")">@campaign.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        <SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.type")</th>
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.targetType")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.created")</th>
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.skipped")</th>
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.failed")</th>
+                        <th scope="col">@Texts.Get("crm.quickCampaigns.col.runBy")</th>
+                        <SortHeader Label="@Texts.Get("crm.quickCampaigns.col.date")" ColumnIcon="calendar" Asc="created" Desc="-created" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" />
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var campaign in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("common.field.name")" class="primary"><a href="crm/hizli-kampanyalar/@campaign.Id">@campaign.Name</a></td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.type")">@QuickCampaignLabels.ActivityType(campaign.ActivityType)</td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.targetType")">@QuickCampaignLabels.TargetType(campaign.TargetType)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @QuickCampaignLabels.StatusBadge(campaign.Status)">@QuickCampaignLabels.Status(campaign.Status)</span></td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.created")">@campaign.CreatedCount / @campaign.TotalCount</td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.skipped")">@campaign.SkippedCount</td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.failed")">@campaign.FailedCount</td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.runBy")"><OwnerCell Name="@Lookups.MemberName(campaign.RunBy)" /></td>
+                            <td data-label="@Texts.Get("crm.quickCampaigns.col.date")">@campaign.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

@@ -85,40 +85,42 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("admin.exchangeRates.pageTitle")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.pair")" ColumnIcon="repeat" Asc="pair" Desc="-pair" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.rateValue")" ColumnIcon="hash" Asc="rate" Desc="-rate" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.day")" ColumnIcon="calendar" Asc="validOn" Desc="-validOn" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col">@Texts.Get("admin.exchangeRates.col.source")</th>
-                    <th scope="col">@Texts.Get("admin.exchangeRates.col.note")</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var rate in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("admin.exchangeRates.pageTitle")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("admin.exchangeRates.col.pair")" class="primary">@WarehouseLabels.Text(rate, "fromCurrency") → @WarehouseLabels.Text(rate, "toCurrency")</td>
-                        <td data-label="@Texts.Get("admin.exchangeRates.col.rateValue")">@WarehouseLabels.Decimal(rate, "rate")</td>
-                        <td data-label="@Texts.Get("admin.exchangeRates.col.day")">@WarehouseLabels.Text(rate, "validOn")</td>
-                        <td data-label="@Texts.Get("admin.exchangeRates.col.source")">@PricingLabels.Label(PricingLabels.RateSources, WarehouseLabels.Text(rate, "source"))</td>
-                        <td data-label="@Texts.Get("admin.exchangeRates.col.note")">@WarehouseLabels.Text(rate, "note")</td>
-                        <td class="row-menu-cell">
-                            @if (Session.Can(CoreAccess.ManageExchangeRates))
-                            {
-                                <RowMenu RowOpen="() => Edit(rate)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(rate)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                    <RowMenuDelete OnConfirm="() => DeleteAsync(rate)" />
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.pair")" ColumnIcon="repeat" Asc="pair" Desc="-pair" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.rateValue")" ColumnIcon="hash" Asc="rate" Desc="-rate" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("admin.exchangeRates.col.day")" ColumnIcon="calendar" Asc="validOn" Desc="-validOn" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("admin.exchangeRates.col.source")</th>
+                        <th scope="col">@Texts.Get("admin.exchangeRates.col.note")</th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var rate in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("admin.exchangeRates.col.pair")" class="primary">@WarehouseLabels.Text(rate, "fromCurrency") → @WarehouseLabels.Text(rate, "toCurrency")</td>
+                            <td data-label="@Texts.Get("admin.exchangeRates.col.rateValue")">@WarehouseLabels.Decimal(rate, "rate")</td>
+                            <td data-label="@Texts.Get("admin.exchangeRates.col.day")">@WarehouseLabels.Text(rate, "validOn")</td>
+                            <td data-label="@Texts.Get("admin.exchangeRates.col.source")">@PricingLabels.Label(PricingLabels.RateSources, WarehouseLabels.Text(rate, "source"))</td>
+                            <td data-label="@Texts.Get("admin.exchangeRates.col.note")">@WarehouseLabels.Text(rate, "note")</td>
+                            <td class="row-menu-cell">
+                                @if (Session.Can(CoreAccess.ManageExchangeRates))
+                                {
+                                    <RowMenu RowOpen="() => Edit(rate)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(rate, "fromCurrency") + " → " + WarehouseLabels.Text(rate, "toCurrency"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(rate)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                        <RowMenuDelete OnConfirm="() => DeleteAsync(rate)" />
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

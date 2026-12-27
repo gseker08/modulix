@@ -59,38 +59,40 @@
                             }
                             else
                             {
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("hr.survey-admin.questions-caption")</caption>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("hr.survey-admin.col.sequence")</th>
-                                            <th scope="col"><AppIcon Name="message-square" Size="14" /> @Texts.Get("hr.question-form.title")</th>
-                                            <th scope="col"><AppIcon Name="list" Size="14" /> @Texts.Get("common.field.kind")</th>
-                                            <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.survey-admin.col.required")</th>
-                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var q in questions)
-                                        {
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("hr.survey-admin.questions-caption")</caption>
+                                        <thead>
                                             <tr>
-                                                <td data-label="@Texts.Get("hr.survey-admin.col.sequence")">@WarehouseLabels.Number(q, "sequence")</td>
-                                                <td data-label="@Texts.Get("hr.question-form.title")" class="primary">@WarehouseLabels.Text(q, "text")</td>
-                                                <td data-label="@Texts.Get("common.field.kind")">@HrLabels.QuestionType(WarehouseLabels.Text(q, "questionType"))</td>
-                                                <td data-label="@Texts.Get("hr.survey-admin.col.required")">@(WarehouseLabels.Flag(q, "isRequired") ? Texts.Get("common.yes") : Texts.Get("common.no"))</td>
-                                                <td class="row-menu-cell">
-                                                    @if (IsDraft)
-                                                    {
-                                                        <RowMenu RowOpen="() => { question = q; addingQuestion = false; }" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(q, "text"))">
-                                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => { question = q; addingQuestion = false; }"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                                            <RowMenuDelete OnConfirm="() => DeleteQuestionAsync(q)" />
-                                                        </RowMenu>
-                                                    }
-                                                </td>
+                                                <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("hr.survey-admin.col.sequence")</th>
+                                                <th scope="col"><AppIcon Name="message-square" Size="14" /> @Texts.Get("hr.question-form.title")</th>
+                                                <th scope="col"><AppIcon Name="list" Size="14" /> @Texts.Get("common.field.kind")</th>
+                                                <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.survey-admin.col.required")</th>
+                                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                             </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var q in questions)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("hr.survey-admin.col.sequence")">@WarehouseLabels.Number(q, "sequence")</td>
+                                                    <td data-label="@Texts.Get("hr.question-form.title")" class="primary">@WarehouseLabels.Text(q, "text")</td>
+                                                    <td data-label="@Texts.Get("common.field.kind")">@HrLabels.QuestionType(WarehouseLabels.Text(q, "questionType"))</td>
+                                                    <td data-label="@Texts.Get("hr.survey-admin.col.required")">@(WarehouseLabels.Flag(q, "isRequired") ? Texts.Get("common.yes") : Texts.Get("common.no"))</td>
+                                                    <td class="row-menu-cell">
+                                                        @if (IsDraft)
+                                                        {
+                                                            <RowMenu RowOpen="() => { question = q; addingQuestion = false; }" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(q, "text"))">
+                                                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => { question = q; addingQuestion = false; }"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                                                <RowMenuDelete OnConfirm="() => DeleteQuestionAsync(q)" />
+                                                            </RowMenu>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
                         </section>
                     </TabPanel>
@@ -132,38 +134,40 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.survey-admin.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.hr.surveys")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var survey in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.hr.surveys")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, survey)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => OpenAsync(survey)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(survey, "title"))">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(survey)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                                @if (WarehouseLabels.Number(survey, "responseCount") == 0)
-                                {
-                                    <RowMenuDelete OnConfirm="() => DeleteAsync(survey)" />
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var survey in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, survey)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => OpenAsync(survey)" Label="@Texts.Get("hr.content.row-actions", WarehouseLabels.Text(survey, "title"))">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenAsync(survey)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    @if (WarehouseLabels.Number(survey, "responseCount") == 0)
+                                    {
+                                        <RowMenuDelete OnConfirm="() => DeleteAsync(survey)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

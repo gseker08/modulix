@@ -392,44 +392,46 @@
                                                 {
                                                     <p class="text-muted">@Texts.Get("crm.quoteDetail.suggest.saveFirst")</p>
                                                 }
-                                                <table class="table record-table">
-                                                    <tbody>
-                                                        @foreach (ProductComponentDto component in PackageComponents)
-                                                        {
-                                                            <tr>
-                                                                <td><span class="badge status-info">@Texts.Get("crm.quoteDetail.suggest.components")</span></td>
-                                                                <td>@component.ComponentCode — @component.ComponentName</td>
-                                                                <td><span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span></td>
-                                                                <td class="actions">
-                                                                    @if (HasComponentLine(component))
-                                                                    {
-                                                                        <span class="badge status-success">@Texts.Get("crm.quoteDetail.suggest.added")</span>
-                                                                    }
-                                                                    else
-                                                                    {
-                                                                        <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
-                                                                                @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
-                                                                    }
-                                                                </td>
-                                                            </tr>
-                                                        }
-                                                        @foreach (RelatedProductGroupDto group in SuggestionGroups)
-                                                        {
-                                                            @foreach (RelatedProductItemDto item in group.Items)
+                                                <div class="table-frame">
+                                                    <table class="table record-table">
+                                                        <tbody>
+                                                            @foreach (ProductComponentDto component in PackageComponents)
                                                             {
                                                                 <tr>
-                                                                    <td><span class="badge status-info">@RelationTypeLabel(group.Type)</span></td>
-                                                                    <td>@item.Code — @item.Name</td>
-                                                                    <td></td>
+                                                                    <td><span class="badge status-info">@Texts.Get("crm.quoteDetail.suggest.components")</span></td>
+                                                                    <td>@component.ComponentCode — @component.ComponentName</td>
+                                                                    <td><span class="badge status-@(component.IsOptional ? "muted" : "success")">@(component.IsOptional ? Texts.Get("crm.products.components.optional") : Texts.Get("crm.products.components.required"))</span></td>
                                                                     <td class="actions">
-                                                                        <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")"
-                                                                                @onclick="() => AddSuggestedAsync(item.ProductId, StandardRole, null)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                                        @if (HasComponentLine(component))
+                                                                        {
+                                                                            <span class="badge status-success">@Texts.Get("crm.quoteDetail.suggest.added")</span>
+                                                                        }
+                                                                        else
+                                                                        {
+                                                                            <button type="button" class="btn btn-tonal" disabled="@(busy || PackageParent is null)" aria-busy="@(busy ? "true" : "false")"
+                                                                                    @onclick="() => AddSuggestedAsync(component.ComponentId, PackageChildRole, PackageParent?.StableKey)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                                        }
                                                                     </td>
                                                                 </tr>
                                                             }
-                                                        }
-                                                    </tbody>
-                                                </table>
+                                                            @foreach (RelatedProductGroupDto group in SuggestionGroups)
+                                                            {
+                                                                @foreach (RelatedProductItemDto item in group.Items)
+                                                                {
+                                                                    <tr>
+                                                                        <td><span class="badge status-info">@RelationTypeLabel(group.Type)</span></td>
+                                                                        <td>@item.Code — @item.Name</td>
+                                                                        <td></td>
+                                                                        <td class="actions">
+                                                                            <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")"
+                                                                                    @onclick="() => AddSuggestedAsync(item.ProductId, StandardRole, null)">@Texts.Get("crm.quoteDetail.suggest.add")</button>
+                                                                        </td>
+                                                                    </tr>
+                                                                }
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                </div>
                                             </div>
                                         </div>
                                     }
@@ -526,56 +528,58 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.linesCaption")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.line.discount")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th>
-                                    <th scope="col" class="text-end">@Texts.Get("crm.quotes.col.total")</th>
-                                    @if (ShowCost) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.cost")</th> }
-                                    <th scope="col"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var line in lines)
-                                {
-                                    <tr class="@(line.Included ? null : "text-muted")">
-                                        <td data-label="#">@line.Position</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">
-                                            @if (line.Role == "PackageChild") { <span aria-hidden="true">↳ </span> }
-                                            @line.Name
-                                            @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <small class="text-muted">@line.ProductCode</small> }
-                                            @if (line.Role != "Standard" && line.Role != "PackageChild")
-                                            {
-                                                <span class="badge stage-onhold">@QuoteLabels.Label(QuoteLabels.Roles, line.Role) · @(line.Included ? Texts.Get("crm.quoteDetail.selectedBadge") : Texts.Get("crm.quoteDetail.notInTotalBadge"))</span>
-                                            }
-                                            @if (line.Role == "PackageChild") { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.packageChildBadge")</span> }
-                                            @if (line.SourceComponentId is not null) { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.includedWithPackageBadge")</span> }
-                                            @if (line.SourceRuleId is not null) { <span class="badge stage-open" title="@Texts.Get("crm.quoteDetail.surchargeHint")">@Texts.Get("crm.quoteDetail.surchargeBadge")</span> }
-                                            @if (!string.IsNullOrEmpty(line.RecurringPeriod)) { <span class="badge stage-qualified">@QuoteLabels.Label(QuoteLabels.Periods, line.RecurringPeriod)</span> }
-                                            @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
-                                            @{ string propertySummary = PropertySummary(line.Id); }
-                                            @if (propertySummary.Length > 0) { <div class="small text-muted">@propertySummary</div> }
-                                        </td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@line.Quantity.ToString("0.######")@(string.IsNullOrWhiteSpace(line.UnitName) ? null : " " + line.UnitName)</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@line.UnitPrice.ToString("N2")</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@((line.LineDiscount + line.DocumentDiscountShare).ToString("N2"))</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@line.TaxRatePercent.ToString("0.##")</td>
-                                        <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Net.ToString("N2"))</td>
-                                        <td data-label="@Texts.Get("crm.quotes.col.total")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Gross.ToString("N2"))</td>
-                                        @if (ShowCost) { <td data-label="@Texts.Get("crm.quoteDetail.col.cost")" class="text-end">@(line.UnitCost is { } cost ? cost.ToString("N2") : "—")</td> }
-                                        <td class="actions">
-                                            @if (Draft && Session.Can(CrmAccess.QuotesWrite) && line.SourceRuleId is null && line.SourceComponentId is null)
-                                            {
-                                                <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditLine(line)" aria-label="@Texts.Get("crm.quoteDetail.editLineOf", line.Name)">@Texts.Get("common.edit")</button>
-                                                <ConfirmAction Disabled="@busy" AriaLabel="@Texts.Get("crm.quoteDetail.deleteLineOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
-                                            }
-                                        </td>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.linesCaption")</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.line.discount")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.quotes.col.total")</th>
+                                        @if (ShowCost) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.cost")</th> }
+                                        <th scope="col"></th>
                                     </tr>
-                                }
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    @foreach (var line in lines)
+                                    {
+                                        <tr class="@(line.Included ? null : "text-muted")">
+                                            <td data-label="#">@line.Position</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.line")" class="primary">
+                                                @if (line.Role == "PackageChild") { <span aria-hidden="true">↳ </span> }
+                                                @line.Name
+                                                @if (!string.IsNullOrWhiteSpace(line.ProductCode)) { <small class="text-muted">@line.ProductCode</small> }
+                                                @if (line.Role != "Standard" && line.Role != "PackageChild")
+                                                {
+                                                    <span class="badge stage-onhold">@QuoteLabels.Label(QuoteLabels.Roles, line.Role) · @(line.Included ? Texts.Get("crm.quoteDetail.selectedBadge") : Texts.Get("crm.quoteDetail.notInTotalBadge"))</span>
+                                                }
+                                                @if (line.Role == "PackageChild") { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.packageChildBadge")</span> }
+                                                @if (line.SourceComponentId is not null) { <span class="badge stage-open">@Texts.Get("crm.quoteDetail.includedWithPackageBadge")</span> }
+                                                @if (line.SourceRuleId is not null) { <span class="badge stage-open" title="@Texts.Get("crm.quoteDetail.surchargeHint")">@Texts.Get("crm.quoteDetail.surchargeBadge")</span> }
+                                                @if (!string.IsNullOrEmpty(line.RecurringPeriod)) { <span class="badge stage-qualified">@QuoteLabels.Label(QuoteLabels.Periods, line.RecurringPeriod)</span> }
+                                                @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                                @{ string propertySummary = PropertySummary(line.Id); }
+                                                @if (propertySummary.Length > 0) { <div class="small text-muted">@propertySummary</div> }
+                                            </td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@line.Quantity.ToString("0.######")@(string.IsNullOrWhiteSpace(line.UnitName) ? null : " " + line.UnitName)</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@line.UnitPrice.ToString("N2")</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@((line.LineDiscount + line.DocumentDiscountShare).ToString("N2"))</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@line.TaxRatePercent.ToString("0.##")</td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Net.ToString("N2"))</td>
+                                            <td data-label="@Texts.Get("crm.quotes.col.total")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Gross.ToString("N2"))</td>
+                                            @if (ShowCost) { <td data-label="@Texts.Get("crm.quoteDetail.col.cost")" class="text-end">@(line.UnitCost is { } cost ? cost.ToString("N2") : "—")</td> }
+                                            <td class="actions">
+                                                @if (Draft && Session.Can(CrmAccess.QuotesWrite) && line.SourceRuleId is null && line.SourceComponentId is null)
+                                                {
+                                                    <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditLine(line)" aria-label="@Texts.Get("crm.quoteDetail.editLineOf", line.Name)">@Texts.Get("common.edit")</button>
+                                                    <ConfirmAction Disabled="@busy" AriaLabel="@Texts.Get("crm.quoteDetail.deleteLineOf", line.Name)" OnConfirm="() => DeleteLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                 </section>
 
@@ -623,33 +627,35 @@
                         <h2 id="surcharge-title">@Texts.Get("crm.quoteDetail.surcharge.title") <small class="text-muted">@Texts.Get("crm.quoteDetail.surcharge.note", quote.Currency)</small></h2>
                         @if (breakdown.Applied.Count > 0)
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.surcharge.captionApplied")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col"><AppIcon Name="zap" Size="14" /> @Texts.Get("crm.surcharge.col.rule")</th>
-                                        <th scope="col"><AppIcon Name="list" Size="14" /> @Texts.Get("crm.surcharge.col.kind")</th>
-                                        <th scope="col"><AppIcon Name="eye" Size="14" /> @Texts.Get("crm.surcharge.col.presentation")</th>
-                                        <th scope="col"><AppIcon Name="info" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
-                                        <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.surcharge.colAmount")</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var applied in breakdown.Applied)
-                                    {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.surcharge.captionApplied")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">@applied.Name</td>
-                                            <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(applied.Kind)</td>
-                                            <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(applied.Presentation)@(applied.Group is { Length: > 0 } g ? $" · {g}" : "")</td>
-                                            <td data-label="@Texts.Get("crm.surcharge.col.calc")">@applied.Explanation</td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.surcharge.colAmount")" class="text-end">@QuoteLabels.Money(applied.Amount, breakdown.Currency)</td>
+                                            <th scope="col"><AppIcon Name="zap" Size="14" /> @Texts.Get("crm.surcharge.col.rule")</th>
+                                            <th scope="col"><AppIcon Name="list" Size="14" /> @Texts.Get("crm.surcharge.col.kind")</th>
+                                            <th scope="col"><AppIcon Name="eye" Size="14" /> @Texts.Get("crm.surcharge.col.presentation")</th>
+                                            <th scope="col"><AppIcon Name="info" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
+                                            <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.surcharge.colAmount")</th>
                                         </tr>
-                                    }
-                                </tbody>
-                                <tfoot>
-                                    <tr><th scope="row" colspan="4">@Texts.Get("crm.quoteDetail.surcharge.total")</th><td class="text-end"><strong>@QuoteLabels.Money(breakdown.Total, breakdown.Currency)</strong></td></tr>
-                                </tfoot>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var applied in breakdown.Applied)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">@applied.Name</td>
+                                                <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(applied.Kind)</td>
+                                                <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(applied.Presentation)@(applied.Group is { Length: > 0 } g ? $" · {g}" : "")</td>
+                                                <td data-label="@Texts.Get("crm.surcharge.col.calc")">@applied.Explanation</td>
+                                                <td data-label="@Texts.Get("crm.quoteDetail.surcharge.colAmount")" class="text-end">@QuoteLabels.Money(applied.Amount, breakdown.Currency)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    <tfoot>
+                                        <tr><th scope="row" colspan="4">@Texts.Get("crm.quoteDetail.surcharge.total")</th><td class="text-end"><strong>@QuoteLabels.Money(breakdown.Total, breakdown.Currency)</strong></td></tr>
+                                    </tfoot>
+                                </table>
+                            </div>
                         }
 
                         @if (breakdown.Skipped.Count > 0)

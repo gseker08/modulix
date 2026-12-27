@@ -72,38 +72,40 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("warehouse.locations.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("warehouse.locations.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var location in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.locations.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, location)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(WarehouseAccess.LocationsWrite))
-                            {
-                                <RowMenu RowOpen="() => Open(location, null)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(location, "code"))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(null, location)"><AppIcon Name="plus" Size="16" /> <span>@Texts.Get("warehouse.locations.addChild")</span></button>
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(location, null)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var location in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, location)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.LocationsWrite))
+                                {
+                                    <RowMenu RowOpen="() => Open(location, null)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(location, "code"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(null, location)"><AppIcon Name="plus" Size="16" /> <span>@Texts.Get("warehouse.locations.addChild")</span></button>
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(location, null)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

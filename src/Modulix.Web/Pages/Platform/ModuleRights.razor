@@ -45,39 +45,41 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    @foreach (var module in modules.Modules)
-                    {
-                        <th>@module.DisplayName</th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var tenant in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("platform.tenant")" class="primary">
-                            <a href="platform/firmalar/@tenant.Id">@tenant.Name</a>
-                            @if (tenant.Status != TenantState.Active)
-                            {
-                                <TenantStateBadge State="tenant.Status" />
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
                         @foreach (var module in modules.Modules)
                         {
-                            <td data-label="@module.DisplayName">
-                                <ModuleToggle TenantId="tenant.Id" TenantName="@tenant.Name" ModuleKey="@module.Key" ModuleName="@module.DisplayName"
-                                              Enabled="tenant.EnabledModules.Contains(module.Key)"
-                                              Changed="error => ChangedAsync(tenant, module, error)" />
-                            </td>
+                            <th>@module.DisplayName</th>
                         }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var tenant in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("platform.tenant")" class="primary">
+                                <a href="platform/firmalar/@tenant.Id">@tenant.Name</a>
+                                @if (tenant.Status != TenantState.Active)
+                                {
+                                    <TenantStateBadge State="tenant.Status" />
+                                }
+                            </td>
+                            @foreach (var module in modules.Modules)
+                            {
+                                <td data-label="@module.DisplayName">
+                                    <ModuleToggle TenantId="tenant.Id" TenantName="@tenant.Name" ModuleKey="@module.Key" ModuleName="@module.DisplayName"
+                                                  Enabled="tenant.EnabledModules.Contains(module.Key)"
+                                                  Changed="error => ChangedAsync(tenant, module, error)" />
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </PlatformGate>

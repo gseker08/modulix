@@ -52,32 +52,34 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("hr.my-expenses.caption")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("hr.content.col.title")" ColumnIcon="type" Asc="title" Desc="-title" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col" class="text-end"><SortHeader Label="@Texts.Get("hr.expense.col.total")" ColumnIcon="coins" Asc="totalAmount" Desc="-totalAmount" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="check-circle" Asc="status" Desc="-status" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var claim in claims.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("hr.my-expenses.caption")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("hr.content.col.title")" class="primary">@WarehouseLabels.Text(claim, "title")</td>
-                            <td data-label="@Texts.Get("hr.expense.col.total")" class="text-end">@HrLabels.Money(HrLabels.Decimal(claim, "totalAmount"), WarehouseLabels.Text(claim, "currency"))</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.ExpenseStatusBadge(WarehouseLabels.Text(claim, "status"))">@HrLabels.ExpenseStatus(WarehouseLabels.Text(claim, "status"))</span></td>
-                            <td class="row-menu-cell">
-                                <RowMenu RowOpen="() => Open(claim)" Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(claim)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                                </RowMenu>
-                            </td>
+                            <th scope="col"><SortHeader Label="@Texts.Get("hr.content.col.title")" ColumnIcon="type" Asc="title" Desc="-title" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col" class="text-end"><SortHeader Label="@Texts.Get("hr.expense.col.total")" ColumnIcon="coins" Asc="totalAmount" Desc="-totalAmount" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="check-circle" Asc="status" Desc="-status" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var claim in claims.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("hr.content.col.title")" class="primary">@WarehouseLabels.Text(claim, "title")</td>
+                                <td data-label="@Texts.Get("hr.expense.col.total")" class="text-end">@HrLabels.Money(HrLabels.Decimal(claim, "totalAmount"), WarehouseLabels.Text(claim, "currency"))</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.ExpenseStatusBadge(WarehouseLabels.Text(claim, "status"))">@HrLabels.ExpenseStatus(WarehouseLabels.Text(claim, "status"))</span></td>
+                                <td class="row-menu-cell">
+                                    <RowMenu RowOpen="() => Open(claim)" Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(claim)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    </RowMenu>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="claims.Page" PageSize="claims.PageSize" TotalCount="claims.TotalCount" PageChanged="LoadAsync" />
         }
     }
