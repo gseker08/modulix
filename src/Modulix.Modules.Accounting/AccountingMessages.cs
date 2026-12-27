@@ -21,6 +21,12 @@ internal static class AccountingMessages
         public static ServerMessage SourceOrderChanged =>
             ServerMessage.Of("accounting.server.order-billing.source-order-changed", "Kaynak sipariş iptal edilmiş ya da miktarı azalmış; fatura kesilemez.");
 
+        public static ServerMessage LedgerMismatch =>
+            ServerMessage.Of("accounting.server.order-billing.ledger-mismatch", "Sipariş faturalama kaydı bu faturayla tutarsız; işlem yapılmadı. Sistem yöneticinize bildirin.");
+
+        public static ServerMessage ReturnCancelExceeds =>
+            ServerMessage.Of("accounting.server.order-billing.return-cancel-exceeds", "İade edilen miktar yeniden faturalanmış ya da sipariş azaltılmış veya iptal edilmiş; iade iptal edilemez.");
+
         public static ServerMessage OrdersUnavailable =>
             ServerMessage.Of("accounting.server.order-billing.orders-unavailable", "Siparişler modülü kapalı ya da kullanılamıyor; siparişten fatura oluşturulamaz.");
 
@@ -187,6 +193,9 @@ internal static class AccountingMessages
 
         public static ServerMessage ReturnSiblingRefunded =>
             ServerMessage.Of("accounting.server.invoice.return-sibling-refunded", "Aynı faturanın diğer iadelerinden yapılan para iadesi bu iadeye dayanıyor; önce para iadesini iptal edin.");
+
+        public static ServerMessage ReturnAmountMismatch =>
+            ServerMessage.Of("accounting.server.invoice.return-amount-mismatch", "Asıl faturanın iade edilen tutarı bu iadeyle tutarsız; işlem yapılmadı. Sistem yöneticinize bildirin.");
 
         public static ServerMessage ReturnExceedsOriginal =>
             ServerMessage.Of("accounting.server.invoice.return-exceeds-original", "Kesilmiş iadelerin toplamı asıl faturanın genel toplamını aşıyor.");
@@ -423,6 +432,12 @@ internal static class AccountingMessages
 
         public static ServerMessage ExpenseAmountInvalid =>
             ServerMessage.Of("accounting.server.journal.expense-amount-invalid", "Masraf fişi yazılamadı: tutar ya da KDV geçersiz.");
+
+        public static ServerMessage ExpensePaymentDescription =>
+            ServerMessage.Of("accounting.server.journal.expense-payment-description", "Masraf ödemesi");
+
+        public static ServerMessage ExpenseSkippedNoAccrual =>
+            ServerMessage.Of("accounting.server.journal.expense-skipped-no-accrual", "Masrafın tahakkuk fişi olmadığından ödeme fişi yazılmadı.");
 
         public static ServerMessage PayrollDescription =>
             ServerMessage.Of("accounting.server.journal.payroll-description", "Bordro tahakkuku");

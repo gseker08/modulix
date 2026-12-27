@@ -41,6 +41,10 @@
         {
             <div><dt>@Texts.Get("hr.leave-card.reason")</dt><dd>@reason</dd></div>
         }
+        @if (Status == "paid" && WarehouseLabels.Text(Claim, "paymentMethod") is { Length: > 0 } method)
+        {
+            <div><dt>@Texts.Get("hr.expense-card.payment-method")</dt><dd>@Texts.Get($"meta.option.hr.expense-claim.paymentMethod.{method}")</dd></div>
+        }
         @if (WarehouseLabels.Text(Claim, "paymentReference") is { Length: > 0 } reference)
         {
             <div><dt>@Texts.Get("hr.expense-card.payment-reference")</dt><dd>@reference</dd></div>

@@ -434,9 +434,11 @@ internal static class ReturnWorkflow
         {
             invoice.Number = await store.Numbers.NextAsync(AccountingModule.PurchaseReturnNumberSeries, cancellationToken: cancellationToken, companyId: invoice.CompanyId);
         }
+
+        await SyncOrderLedgerAsync(store, invoice, issuing: true, cancellationToken);
     }
 
-    /// <summary>İptal: iade edilen tutarı asıl faturadan geri alır.</summary>
+    /// <summary>İptal: iade edilen tutarı asıl faturadan ve iade edilen miktarı sipariş faturalama defterinden geri alır.</summary>
     public static async Task ReleaseAsync(AccountingStoreContext store, Invoice invoice, CancellationToken cancellationToken)
     {
         Invoice? original = invoice.OriginalInvoiceId is { } originalId
@@ -450,7 +452,7 @@ internal static class ReturnWorkflow
         // İade edilen tutar eksiye düşemez; düşecekse veri tutarsızdır, sessizce kırpılmaz (işlem geri alınır).
         if (original.ReturnedAmount < invoice.GrossTotal)
         {
-            throw new InvalidOperationException($"Asıl faturanın iade edilen tutarı iptal edilen iadeden küçük (fatura {original.Id}).");
+            throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.Invoice.ReturnAmountMismatch)]);
         }
 
         original.ReturnedAmount -= invoice.GrossTotal;
@@ -464,6 +466,89 @@ internal static class ReturnWorkflow
 
         original.UpdatedBy = store.CurrentUserId;
         original.Touch();
+
+        await SyncOrderLedgerAsync(store, invoice, issuing: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Siparişten oluşan faturanın satıştan iadesinde sipariş faturalama defterini günceller: kesimde iade miktarı düşer, iptalde geri eklenir.
+    /// Kaynak sipariş kalemi olmayan kalem atlanır; alıştan iade defter tutmaz. Çağıran sipariş faturalama kilidini almış olmalıdır.
+    /// </summary>
+    private static async Task SyncOrderLedgerAsync(AccountingStoreContext store, Invoice invoice, bool issuing, CancellationToken cancellationToken)
+    {
+        if (invoice.Kind != Invoice.Kinds.SalesReturn || invoice.OriginalInvoiceId is not { } originalId
+            || await store.Data.Set<Invoice>().AsNoTracking().Where(i => i.Id == originalId).Select(i => i.SourceOrderId)
+                .SingleOrDefaultAsync(cancellationToken) is not { } orderId)
+        {
+            return;
+        }
+
+        Guid companyId = invoice.CompanyId;
+
+        // Defter satırları hedeften (fatura kalemleri) önce ve izlenerek okunur: arada kaydedilen değişiklik sürüm belirtecine takılır.
+        Dictionary<Guid, decimal> billed = await store.Data.Set<OrderLineBilling>().Where(b => b.OrderId == orderId)
+            .ToDictionaryAsync(b => b.OrderLineId, b => b.BilledQuantity, cancellationToken);
+
+        IQueryable<Guid> sales = store.Data.Set<Invoice>().AsNoTracking()
+            .Where(i => i.SourceOrderId == orderId && i.Kind == Invoice.Kinds.Sales && i.CompanyId == companyId && i.Status != Invoice.Statuses.Cancelled)
+            .Select(i => i.Id);
+        var salesLines = await store.Data.Set<InvoiceLine>().AsNoTracking()
+            .Where(l => l.SourceOrderLineId != null && sales.Contains(l.InvoiceId))
+            .Select(l => new { l.Id, OrderLineId = l.SourceOrderLineId!.Value, l.Quantity })
+            .ToListAsync(cancellationToken);
+        Dictionary<Guid, Guid> orderLines = salesLines.ToDictionary(l => l.Id, l => l.OrderLineId);
+
+        Dictionary<Guid, decimal> own = invoice.Lines
+            .Where(l => l.OriginalLineId is { } lineId && orderLines.ContainsKey(lineId))
+            .GroupBy(l => orderLines[l.OriginalLineId!.Value])
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+        if (own.Count == 0)
+        {
+            return;
+        }
+
+        // İade iptalinde: sipariş bu arada başka şirkette faturalanmışsa miktar geri alınamaz (defter satırı tek şirketlidir).
+        if (!issuing && await store.Billing.BilledInOtherCompanyAsync(orderId, companyId, cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.OrderBilling.ReturnCancelExceeds)]);
+        }
+
+        var returnLines = await store.Data.Set<Invoice>().AsNoTracking()
+            .Where(i => i.Kind == Invoice.Kinds.SalesReturn && i.Status == Invoice.Statuses.Issued && i.Id != invoice.Id
+                && i.OriginalInvoiceId != null && sales.Contains(i.OriginalInvoiceId.Value))
+            .SelectMany(i => i.Lines)
+            .Where(l => l.OriginalLineId != null)
+            .Select(l => new { LineId = l.OriginalLineId!.Value, l.Quantity })
+            .ToListAsync(cancellationToken);
+
+        Dictionary<Guid, decimal> changes = [];
+        foreach ((Guid orderLineId, decimal quantity) in own)
+        {
+            // İşlem sonrası hedef: kesimde bu iade de sayılır, iptalde sayılmaz.
+            decimal target = salesLines.Where(l => l.OrderLineId == orderLineId).Sum(l => l.Quantity)
+                - returnLines.Where(r => orderLines.GetValueOrDefault(r.LineId) == orderLineId).Sum(r => r.Quantity)
+                - (issuing ? quantity : 0m);
+            decimal current = billed.GetValueOrDefault(orderLineId);
+            decimal change = issuing ? BillingMath.ReturnDeduction(current, target) : BillingMath.ReturnRestore(current, target, quantity);
+            if (change < 0m)
+            {
+                throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.OrderBilling.LedgerMismatch)]);
+            }
+
+            if (change > 0m)
+            {
+                changes[orderLineId] = change;
+            }
+        }
+
+        if (issuing)
+        {
+            await store.Billing.ReleaseAsync(changes, cancellationToken);
+        }
+        else if (changes.Count > 0)
+        {
+            await store.ReserveReturnedQuantityAsync(companyId, orderId, changes, cancellationToken);
+        }
     }
 
     /// <summary>Asıl faturaya karşı kesilmiş (iptal edilmemiş) iade var mı? Varsa asıl fatura iptal edilemez.</summary>

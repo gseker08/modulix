@@ -6,7 +6,8 @@ namespace Modulix.ArchitectureTests;
 /// Lojistikte talep, sevkiyat, sefer, durak, teslim kanıtı ve masraf şirket kapsamlıdır (ADR-0008, ADR-0038). Boru hattını atlayan okuma
 /// <c>Context.Data.Set&lt;T&gt;()</c> ile yapılırsa şirket süzgeci uygulanmaz ve başka şirketin kaydı sızar. Bu test yeni bir ham
 /// <c>Set&lt;T&gt;</c> kullanımını yakalar: okuma <c>LogisticsStoreContext.ScopedSet&lt;T&gt;()</c> ile yapılır ya da kullanım (kimlikle bulunan üst kayıt,
-/// kayıt zaten kapsamdan geçmiş) gerekçesiyle <see cref="Allowed"/> listesine eklenir. Liste yalnızca küçülür.
+/// kayıt zaten kapsamdan geçmiş, bilerek tenant geneli birleştirme taşıyıcısı) gerekçesiyle <see cref="Allowed"/> listesine eklenir. Liste yalnızca küçülür; tek istisna birleştirme taşıyıcılarıdır
+/// (<c>*.Merge.cs</c>, ADR-0013): bu dosyalar yalnız başvuru sayar ve taraf kimliğini değiştirir, başka okuma eklenmez.
 /// </summary>
 public class LogisticsCompanyScopeRulesTests
 {
@@ -16,6 +17,9 @@ public class LogisticsCompanyScopeRulesTests
     private static readonly IReadOnlyDictionary<string, string> Allowed = new Dictionary<string, string>
     {
         ["Records/CargoRecordStores.cs"] = "Depo içi aramalar: talep dış referansı tekilliği bilerek tenant genelidir (aynı dış kayıt iki şirkette açılmaz; yalnızca \"zaten var\" döner), devralınan şirket ve sevkiyat varlığı yazılan kaydın üst kaydına bakar.",
+        ["Records/CargoRecordStore.Merge.cs"] = "Birleştirme taşıyıcısı (ADR-0013): tarafa başvuran kayıtlar bilerek tenant genelinde okunur (birleşen tarafın başvurusu hiçbir şirkette eski kimlikte kalmasın) ve yalnız taraf kimliği değişir; dışarıya kayıt içeriği dönmez, yalnız sayı.",
+        ["Records/TripRecordStore.Merge.cs"] = "Birleştirme taşıyıcısı (ADR-0013): tarafa başvuran kayıtlar bilerek tenant genelinde okunur (birleşen tarafın başvurusu hiçbir şirkette eski kimlikte kalmasın) ve yalnız taraf kimliği değişir; dışarıya kayıt içeriği dönmez, yalnız sayı.",
+        ["Records/TripExpenseRecordStore.Merge.cs"] = "Birleştirme taşıyıcısı (ADR-0013): tarafa başvuran kayıtlar bilerek tenant genelinde okunur (birleşen tarafın başvurusu hiçbir şirkette eski kimlikte kalmasın) ve yalnız taraf kimliği değişir; dışarıya kayıt içeriği dönmez, yalnız sayı.",
         ["Records/LogisticsTimelineSources.cs"] = "Zaman çizelgesi kaynakları: kimliği verilmiş kayıtların görünen adı; kayıt boru hattında zaten kapsamdan geçmiştir.",
         ["Records/TripExpenseRecordStore.cs"] = "Masraf deposu: kimlikle bulunan seferin şirketi ve durumu (devralma, aktarım doğrulaması).",
         ["Records/TripRecordStores.cs"] = "Sefer ve durak depoları: kimlikle bulunan sefer, numara öneki ve durak kuralları; boru hattı kapsamı uygular.",

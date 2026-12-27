@@ -38,7 +38,8 @@ public sealed class RecordPipeline(
     FieldRules.IFieldRuleGate? fieldRules = null,
     ClosedFeatureFields? closedFields = null,
     IRecordShareResolver? shares = null,
-    IRecordShareCleanup? shareCleanup = null) : IRecordPipeline
+    IRecordShareCleanup? shareCleanup = null,
+    IRecordAttachmentMover? attachments = null) : IRecordPipeline
 {
     public Task<RecordResult<RecordData>> GetAsync(RecordRef record, CancellationToken cancellationToken) =>
         ReadOneAsync(record, ignoreOwnerScope: false, cancellationToken);
@@ -470,10 +471,12 @@ public sealed class RecordPipeline(
                 return NotFound<MergePreview>();
             }
 
-            var plan = await PlanReferencesAsync(store, mergeable, request.SourceId, cancellationToken);
+            var plan = await PlanReferencesAsync(store, mergeable, request, cancellationToken);
+            var moves = await AttachmentMovesAsync(store, mergeable, request, cancellationToken);
+            IReadOnlyList<MergeImpact> attached = attachments is null ? [] : await attachments.PlanAsync(moves, cancellationToken);
             return RecordResult<MergePreview>.Ok(preview with
             {
-                Impacts = [.. preview.Impacts, .. plan.Impacts],
+                Impacts = [.. preview.Impacts, .. plan.Impacts, .. attached],
                 Blockers = [.. preview.Blockers, .. plan.Blockers],
             });
         }
@@ -498,11 +501,14 @@ public sealed class RecordPipeline(
         try
         {
             // Çözülemeyen bağlılık varsa hiçbir şey hazırlanmaz (kısmi birleştirme olmaz).
-            var plan = await PlanReferencesAsync(store, mergeable, request.SourceId, cancellationToken);
+            var plan = await PlanReferencesAsync(store, mergeable, request, cancellationToken);
             if (plan.Blockers.Count > 0)
             {
                 return Invalid<MergeResult>([.. plan.Blockers.Select(b => new RecordFieldError("merge", b))]);
             }
+
+            // Kimlikler depo kaynağı kaldırmadan önce çözülür.
+            var moves = await AttachmentMovesAsync(store, mergeable, request, cancellationToken);
 
             // Depo kendi engellerini RecordValidationException ile bildirir (önizleme ve birleştirme aynı yoldan geçer).
             var outcome = await mergeable.MergeAsync(request, cancellationToken);
@@ -526,10 +532,18 @@ public sealed class RecordPipeline(
                 before, after, outcome.TargetAfter.Version, reason: null, CompanyIdOf(store, outcome.TargetAfter.Values));
             Record(tenant, source, entityKey, request.SourceId, AuditAction.Merged, DomainEventTypes.RecordMerged,
                 outcome.SourceBefore.Values, gone, outcome.SourceBefore.Version + 1, reason: null, CompanyIdOf(store, outcome.SourceBefore.Values));
+            IReadOnlyList<MergeImpact> attached = [];
+            if (attachments is not null)
+            {
+                attached = await attachments.PlanAsync(moves, cancellationToken);
+                await attachments.MoveAsync(moves, cancellationToken);
+            }
+
             await RemoveSharesAsync(tenant, store, request.SourceId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             saved = true;
-            return RecordResult<MergeResult>.Ok(new MergeResult(outcome.TargetAfter, request.SourceId, [.. outcome.Impacts, .. plan.Impacts]));
+            return RecordResult<MergeResult>.Ok(
+                new MergeResult(outcome.TargetAfter, request.SourceId, [.. outcome.Impacts, .. plan.Impacts, .. attached]));
         }
         catch (RecordValidationException invalid)
         {
@@ -654,15 +668,31 @@ public sealed class RecordPipeline(
 
     // Modülün kendi başvuruları deposunca taşınır; ortak kayda başka modüllerden gelenler burada planlanır.
     private async Task<SharedReferencePlan> PlanReferencesAsync(
-        IRecordStore store, IMergeableRecordStore mergeable, Guid sourceId, CancellationToken cancellationToken)
+        IRecordStore store, IMergeableRecordStore mergeable, MergeRequest request, CancellationToken cancellationToken)
     {
         if (references is null || mergeable.SharedEntityKey is not { } sharedKey
-            || await mergeable.SharedIdOfAsync(sourceId, cancellationToken) is not { } sharedId)
+            || await mergeable.SharedIdOfAsync(request.SourceId, cancellationToken) is not { } sourceShared
+            || await mergeable.SharedIdOfAsync(request.TargetId, cancellationToken) is not { } targetShared)
         {
             return SharedReferencePlan.None;
         }
 
-        return await references.PlanAsync(sharedKey, OwnerPrefix(store), sharedId, cancellationToken);
+        return await references.PlanAsync(sharedKey, OwnerPrefix(store), sourceShared, targetShared, cancellationToken);
+    }
+
+    // Not ve dosyalar hem uzantı kimliğine hem (varsa) ortak kayda bağlanmış olabilir.
+    private static async Task<IReadOnlyList<RecordRebind>> AttachmentMovesAsync(
+        IRecordStore store, IMergeableRecordStore mergeable, MergeRequest request, CancellationToken cancellationToken)
+    {
+        List<RecordRebind> moves = [new(store.EntityKey, request.SourceId, request.TargetId)];
+        if (mergeable.SharedEntityKey is { } sharedKey
+            && await mergeable.SharedIdOfAsync(request.SourceId, cancellationToken) is { } sourceShared
+            && await mergeable.SharedIdOfAsync(request.TargetId, cancellationToken) is { } targetShared)
+        {
+            moves.Add(new(sharedKey, sourceShared, targetShared));
+        }
+
+        return moves;
     }
 
     // Silinen (ya da birleştirmede kaynak) ana kaydın paylaşım satırları aynı SaveChanges içinde silinir (ADR-0069).

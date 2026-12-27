@@ -421,7 +421,7 @@ internal sealed partial class PayrollWorkflow(
 
     private static RecordResult<RecordData> JournalFailure(PayrollJournalResult journal)
     {
-        ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey);
+        ServerMessage message = new(journal.Message ?? string.Empty, journal.MessageKey, [.. journal.MessageArgs]);
         return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, message, [new RecordFieldError(journal.Field ?? "journal", message)]);
     }
 

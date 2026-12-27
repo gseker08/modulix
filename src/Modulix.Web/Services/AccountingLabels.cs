@@ -143,6 +143,7 @@ public static class AccountingLabels
         ("purchase-return", Texts.Get("accounting.journal.source.purchase-return")),
         ("payroll", Texts.Get("accounting.journal.source.payroll")),
         ("hr-expense", Texts.Get("accounting.journal.source.hr-expense")),
+        ("hr-expense-payment", Texts.Get("accounting.journal.source.hr-expense-payment")),
         ("trip-expense", Texts.Get("accounting.journal.source.trip-expense")),
         ("fleet-maintenance", Texts.Get("accounting.journal.source.fleet-maintenance")),
         ("payroll-payment", Texts.Get("accounting.journal.source.payroll-payment")),

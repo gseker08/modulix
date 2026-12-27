@@ -13,7 +13,7 @@ namespace Modulix.Modules.Orders.Records;
 /// kapısı açıkken oluşur ve iptal edilir. Durum, kaynak teklif, kabul kanıtı, ticari snapshot ve toplamlar sistem alanıdır; genel uçlardan
 /// yazılamaz. Ticari alanlar yalnızca taslakta düzenlenir (<see cref="OrderRules.CanEditContent"/>).
 /// </summary>
-internal sealed class OrderRecordStore(OrdersStoreContext context) : OrdersRecordStore<SalesOrder>(context)
+internal sealed partial class OrderRecordStore(OrdersStoreContext context) : OrdersRecordStore<SalesOrder>(context)
 {
     /// <summary>Düzenlenmesi "ticari içerik değişikliği" sayılan alanlar; yalnızca taslakta yazılır.</summary>
     private static readonly string[] ContentFields =

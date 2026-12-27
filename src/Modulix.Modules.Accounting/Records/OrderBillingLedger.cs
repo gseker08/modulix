@@ -56,6 +56,15 @@ internal static class BillingMath
         return result;
     }
 
+    /// <summary>
+    /// Satıştan iade kesilince defterden düşülecek miktar: defter − hedef (hedef = iptal edilmemiş satış faturaları − kesilmiş iadeler).
+    /// Hedefe göre hareket edildiği için defterden düşülmemiş eski iadeler de kapanır. Negatif sonuç defterin tutarsız olduğunu gösterir.
+    /// </summary>
+    public static decimal ReturnDeduction(decimal billed, decimal target) => billed - target;
+
+    /// <summary>İade iptalinde deftere geri eklenecek miktar: hedefin eksiği; sıfırın altına inmez, iptal edilen iadenin miktarını aşmaz.</summary>
+    public static decimal ReturnRestore(decimal billed, decimal target, decimal cancelled) => Math.Clamp(target - billed, 0m, cancelled);
+
     /// <summary>Kaynak sipariş kalemi bağlı kalemlerin miktarı, sipariş kalemi başına toplanmış.</summary>
     public static Dictionary<Guid, decimal> SumBySource(IEnumerable<InvoiceLine> lines) =>
         lines.Where(l => l.SourceOrderLineId is not null)
@@ -151,7 +160,7 @@ internal sealed class OrderBillingLedger(IModuleData data)
         {
             if (!rows.TryGetValue(lineId, out OrderLineBilling? row) || row.BilledQuantity < quantity)
             {
-                throw new InvalidOperationException($"Sipariş kalemi faturalama defteri serbest bırakılacak miktardan küçük (kalem {lineId}).");
+                throw new RecordValidationException([new RecordFieldError("lines", AccountingMessages.OrderBilling.LedgerMismatch)]);
             }
 
             row.BilledQuantity -= quantity;

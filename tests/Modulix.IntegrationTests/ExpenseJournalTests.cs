@@ -231,6 +231,151 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync($"{Journal}/{entry.Id}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Paying_a_claim_posts_the_payment_entry_from_the_bank_by_default()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var claim = await SubmittedClaimAsync(s);
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+
+        var paid = await OkAsync(await PayClaimAsync(admin, approved, null));
+        Assert.Equal(("paid", "bank"), (paid.Values["status"]!.GetValue<string>(), paid.Values["paymentMethod"]!.GetValue<string>()));
+        Assert.Equal("posted", paid.Values["journal"]!["status"]!.GetValue<string>());
+
+        var entry = Assert.Single(await EntriesAsync(s, claim.Id), e => e.Source == "hr-expense-payment");
+        Assert.Equal((JournalEntry.Statuses.Posted, s.CompanyId), (entry.Status, entry.CompanyId));
+        await AssertLinesAsync(s, entry, ("335", 1200m, 0m), ("102", 0m, 1200m));
+    }
+
+    [Fact]
+    public async Task Paying_with_an_unknown_method_is_rejected_and_the_claim_stays_approved()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var claim = await SubmittedClaimAsync(s);
+        using var manager = await LoginAsync(s.Manager);
+        var approved = await OkAsync(await ApproveClaimAsync(manager, claim));
+
+        var response = await PayClaimAsync(admin, approved, "cek");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("approved", (await GetAsync(admin, $"{Claims}/{claim.Id}")).Values["status"]!.GetValue<string>());
+        Assert.Single(await EntriesAsync(s, claim.Id));
+    }
+
+    [Fact]
+    public async Task Paying_in_cash_credits_the_cash_account()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var approved = await ApprovedClaimAsync(s);
+
+        var paid = await OkAsync(await PayClaimAsync(admin, approved, "cash"));
+
+        Assert.Equal("cash", paid.Values["paymentMethod"]!.GetValue<string>());
+        var entry = Assert.Single(await EntriesAsync(s, approved.Id), e => e.Source == "hr-expense-payment");
+        await AssertLinesAsync(s, entry, ("335", 1200m, 0m), ("100", 0m, 1200m));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Payment_is_rolled_back_when_the_bank_account_is_missing_or_passive(bool passive)
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var approved = await ApprovedClaimAsync(s);
+        if (passive)
+        {
+            var account = Assert.Single((await admin.GetFromJsonAsync<RecordPageResponse>($"{Ledger}?search=102&pageSize=100"))!.Items,
+                a => a.Values["code"]!.GetValue<string>() == "102");
+            var put = await admin.PutAsJsonAsync($"{Ledger}/{account.Id}", new RecordWriteRequest(new JsonObject { ["status"] = "passive" }, account.Version));
+            Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync());
+        }
+        else
+        {
+            await SetSettingAsync(admin, "accounting.journal.map.bank", "999");
+        }
+
+        var response = await PayClaimAsync(admin, approved, "bank");
+
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
+        var after = await GetAsync(admin, $"{Claims}/{approved.Id}");
+        Assert.Equal(("approved", approved.Version), (after.Values["status"]!.GetValue<string>(), after.Version));
+        Assert.Null(after.Values["paymentMethod"]?.GetValue<string>());
+        Assert.Equal("hr-expense", Assert.Single(await EntriesAsync(s, approved.Id)).Source);
+    }
+
+    [Fact]
+    public async Task Paying_a_claim_without_an_accrual_entry_succeeds_and_skips_the_payment_entry()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        await LoadTemplateAsync(admin, null);
+        var approved = await ApprovedClaimAsync(s); // otomatik fiş kapalı
+        await SetSettingAsync(admin, AutoPost, "true");
+
+        var paid = await OkAsync(await PayClaimAsync(admin, approved, null));
+
+        Assert.Equal("paid", paid.Values["status"]!.GetValue<string>());
+        AssertSkipped(paid);
+        Assert.Empty(await EntriesAsync(s, approved.Id));
+    }
+
+    [Fact]
+    public async Task Paying_again_with_a_stale_version_conflicts_and_keeps_a_single_payment_entry()
+    {
+        var s = await SetUpAsync();
+        using var admin = await AccountingAdminAsync(s);
+        var approved = await ApprovedClaimAsync(s);
+        await OkAsync(await PayClaimAsync(admin, approved, "bank"));
+
+        var again = await PayClaimAsync(admin, approved, "cash");
+
+        Assert.True(again.StatusCode == HttpStatusCode.Conflict, await again.Content.ReadAsStringAsync());
+        Assert.Single(await EntriesAsync(s, approved.Id), e => e.Source == "hr-expense-payment");
+        Assert.Equal("bank", (await GetAsync(admin, $"{Claims}/{approved.Id}")).Values["paymentMethod"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Paying_needs_the_pay_permission_and_stays_in_the_tenant()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await AccountingAdminAsync(a);
+        using var adminB = await AccountingAdminAsync(b);
+        var approved = await ApprovedClaimAsync(a);
+        using var staff = await LoginAsync(a.Staff);
+        using var manager = await LoginAsync(a.Manager);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await PayClaimAsync(staff, approved, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PayClaimAsync(manager, approved, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PayClaimAsync(adminB, approved, null)).StatusCode);
+
+        Assert.Equal("approved", (await GetAsync(adminA, $"{Claims}/{approved.Id}")).Values["status"]!.GetValue<string>());
+        Assert.Equal("hr-expense", Assert.Single(await EntriesAsync(a, approved.Id)).Source);
+        Assert.Empty(await EntriesAsync(b, approved.Id));
+    }
+
+    [Fact]
+    public async Task The_payment_method_cannot_be_written_through_the_record_update()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var claim = await ClaimAsync(s);
+        var draft = await PostAsync(admin, Claims, ClaimValues(s));
+
+        foreach (var record in new[] { claim, draft })
+        {
+            var response = await admin.PutAsJsonAsync($"{Claims}/{record.Id}",
+                new RecordWriteRequest(new JsonObject { ["paymentMethod"] = "cash" }, record.Version));
+
+            Assert.True((int)response.StatusCode < 500, await response.Content.ReadAsStringAsync());
+            Assert.Null((await GetAsync(admin, $"{Claims}/{record.Id}")).Values["paymentMethod"]?.GetValue<string>());
+        }
+    }
+
     // --- Sefer ---
 
     [Fact]
@@ -720,8 +865,18 @@ public class ExpenseJournalTests(ModulixApiFactory factory) : IClassFixture<Modu
         return await OkAsync(await staff.PostAsJsonAsync($"/api/hr/expense-claims/{claim.Id}/actions", new RunHrActionRequest("submit", claim.Version, null)));
     }
 
+    private async Task<RecordResponse> ApprovedClaimAsync(Setup s)
+    {
+        var claim = await SubmittedClaimAsync(s);
+        using var manager = await LoginAsync(s.Manager);
+        return await OkAsync(await ApproveClaimAsync(manager, claim));
+    }
+
     private static Task<HttpResponseMessage> ApproveClaimAsync(HttpClient client, RecordResponse claim) =>
         client.PostAsJsonAsync($"/api/hr/expense-claims/{claim.Id}/actions", new RunHrActionRequest("approve", claim.Version, null));
+
+    private static Task<HttpResponseMessage> PayClaimAsync(HttpClient client, RecordResponse claim, string? method) =>
+        client.PostAsJsonAsync($"/api/hr/expense-claims/{claim.Id}/actions", new RunHrActionRequest("pay", claim.Version, null, method));
 
     private static async Task<RecordResponse> TripExpenseAsync(HttpClient client)
     {

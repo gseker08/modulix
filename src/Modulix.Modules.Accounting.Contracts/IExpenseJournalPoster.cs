@@ -10,6 +10,12 @@ public interface IExpenseJournalPoster
     Task<ExpenseJournalResult> PostAsync(ExpenseJournalRequest request, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Masraf ödemesinin fişini yazar: borç tahakkuk fişinin alacak hesabı, alacak banka ya da kasa. Tahakkuk fişi yoksa <c>Skipped</c>; geçerli ödeme
+    /// fişi varsa ikincisi yazılmaz. Yalnızca <c>hr-expense</c> kaynağı desteklenir.
+    /// </summary>
+    Task<ExpenseJournalResult> PostPaymentAsync(ExpensePaymentJournalRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Kaydın geçerli fişlerini asıl fiş tarihiyle tersler, sonra yenisini yazar. Yenisi atlanabilir (<c>Skipped</c>); ters kayıt yine kalır.
     /// Aynı işlemde bir kayıt için bir kez çağrılır.
     /// Kayıt için hiç fiş yazılmamışsa (geçerli ya da terslenmiş) hiçbir şey yazmaz ve <c>Skipped</c> döner.
@@ -41,6 +47,9 @@ public sealed record ExpenseJournalRequest(
     string Currency,
     decimal GrossAmount,
     decimal? VatAmount);
+
+/// <summary>Masraf ödemesi fişi isteği. <paramref name="Method"/>: <c>bank</c> (banka) ya da <c>cash</c> (kasa).</summary>
+public sealed record ExpensePaymentJournalRequest(string Source, Guid SourceId, DateOnly PaymentDate, string Method);
 
 /// <summary>Fiş sonucu: yazıldı (Posted), bilerek atlandı (Skipped) ya da yazılamadı (Failed; çağıran işlemi geri almalıdır).</summary>
 public sealed record ExpenseJournalResult

@@ -286,7 +286,10 @@ internal sealed class OrderInvoicing(IRecordPipeline pipeline, IFeatureAccess fe
         return RecordResult<Plan>.Ok(new Plan(order, account, name, planned, totals, warnings) { DeliveredOnly = deliveredOnly, Limits = limits });
     }
 
-    /// <summary>Siparişin iptal edilmemiş satış faturalarındaki (taslak ve kesilmiş) kalemler, sipariş kalemi başına. İade defteri azaltmaz.</summary>
+    /// <summary>
+    /// Siparişin iptal edilmemiş satış faturalarındaki (taslak ve kesilmiş) kalemler, sipariş kalemi başına. İade faturaları dilimlere katılmaz: iade defteri azaltır ama birim
+    /// fiyat hesabı satış faturalarının kalemlerinden yapılır.
+    /// </summary>
     private async Task<ILookup<Guid, (decimal Quantity, decimal Net)>> BilledSlicesAsync(
         Guid orderId, IReadOnlyDictionary<Guid, decimal> billed, CancellationToken cancellationToken)
     {

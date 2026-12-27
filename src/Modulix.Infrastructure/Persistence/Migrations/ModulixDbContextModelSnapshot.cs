@@ -15772,6 +15772,11 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PaidByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
                     b.Property<string>("PaymentReference")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");

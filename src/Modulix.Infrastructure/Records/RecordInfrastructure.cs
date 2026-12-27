@@ -480,6 +480,7 @@ public static class RecordsSetup
         services.AddScoped<IRecordViewAudit, Audit.RecordViewAudit>();
         services.AddScoped<IRecordStoreRegistry, RecordStoreRegistry>();
         services.AddScoped<ISharedReferenceMerger, SharedReferenceMerger>();
+        services.AddScoped<IRecordAttachmentMover, RecordAttachmentMover>();
         services.AddScoped<RecordCommandContext>();
         services.AddScoped<IRecordCommandContext>(sp => sp.GetRequiredService<RecordCommandContext>());
         services.AddScoped<ClosedFeatureFields>();

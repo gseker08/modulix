@@ -13,7 +13,7 @@ namespace Modulix.Modules.Warehouse.Records;
 /// Kurallar: ithalatçı "ithalatçı / malik", müşavir "gümrük müşaviri" ilişki rolüne sahip olmalı (rol firma kaydından verilir),
 /// ikisi aynı firma olamaz, bitiş tarihi başlangıçtan önce olamaz. Vekâlet iptali kaydı silmez, etkin bayrağını kapatır.
 /// </summary>
-internal sealed class PowerOfAttorneyRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<PowerOfAttorney>(context)
+internal sealed partial class PowerOfAttorneyRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<PowerOfAttorney>(context)
 {
     public override string EntityKey => WarehouseModule.Entities.PowerOfAttorney;
 

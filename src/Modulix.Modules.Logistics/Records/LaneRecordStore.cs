@@ -13,7 +13,7 @@ namespace Modulix.Modules.Logistics.Records;
 /// filtreli benzersiz indeks yarış emniyetidir). <c>matchLaneId={id}</c> süzgeci müşteri güzergâhına uyan taşıyıcı güzergâhlarını verir.
 /// Düzeltme için silinebilir.
 /// </summary>
-internal sealed class LaneRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Lane>(context)
+internal sealed partial class LaneRecordStore(LogisticsStoreContext context) : LogisticsRecordStore<Lane>(context)
 {
     public override string EntityKey => LogisticsModule.Entities.Lane;
 

@@ -58,6 +58,7 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
         Field.Computed<ExpenseClaim>("paidByUserId", c => c.PaidByUserId?.ToString()),
         Field.Computed<ExpenseClaim>("paidAt", c => c.PaidAt?.ToString("O")),
         Field.Computed<ExpenseClaim>("paymentReference", c => c.PaymentReference),
+        Field.Computed<ExpenseClaim>("paymentMethod", c => c.PaymentMethod),
         Field.Computed<ExpenseClaim>("employeeName", c => names.GetValueOrDefault(c.EmployeeId)),
 
         // Rapor merkezi departman kırılımı: çalışan kartındaki departman. Okuma iznini değiştirmez.
@@ -208,6 +209,7 @@ internal sealed partial class ExpenseClaimRecordStore(HrStoreContext context) : 
                 entity.PaidAt = now;
                 entity.PaidByUserId = Context.CurrentUserId;
                 entity.PaymentReference = Context.Gate.Reason;
+                entity.PaymentMethod = Context.Gate.PaymentMethod;
                 break;
             default:
                 entity.DecidedAt = now;

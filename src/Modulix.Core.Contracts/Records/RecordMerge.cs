@@ -71,11 +71,24 @@ public interface IMergeableRecordStore : IRecordStore
 }
 
 /// <summary>
+/// Taşıyıcının birleştirme öncesi yanıtı: taşınacak kayıt sayısı ve taşımayı engelleyen durumlar. Engel metni yalnızca kayıt türünü,
+/// sayıyı ve yapılacak işi söyler (ad, tutar gibi ayrıntı sızdırmaz).
+/// </summary>
+public sealed record ReferenceMovePlan(int Count, IReadOnlyList<string> Blockers);
+
+/// <summary>
 /// Başka bir modülün ortak kayda başvuran alanını (<see cref="SharedRecords.SharedRecordReference"/>) birleştirmede yeni
 /// kayda taşıyabilen depo. Taşıyamayan depo birleştirmeyi engeller: başvuru eski kayda bakar kalmaz.
 /// </summary>
 public interface IReferenceMover
 {
+    /// <summary>
+    /// <paramref name="field"/> alanı <paramref name="fromId"/> olan kayıtları sayar ve <paramref name="toId"/>'ye taşınmalarını engelleyen
+    /// durumları bildirir (yazmaz). Sayım çağıranın izin, kapsam ve şirket süzgeçlerinden bağımsızdır (tenant süzgeci geçerlidir).
+    /// Alanı tanımayan depo <see cref="NotSupportedException"/> fırlatır.
+    /// </summary>
+    Task<ReferenceMovePlan> PlanRepointAsync(string field, Guid fromId, Guid toId, CancellationToken cancellationToken);
+
     /// <summary>
     /// <paramref name="field"/> alanı <paramref name="fromId"/> olan kayıtları <paramref name="toId"/>'ye çevirir (kaydetmez).
     /// Taşınan kayıt sayısı; alanı tanımayan depo <see cref="NotSupportedException"/> fırlatır.

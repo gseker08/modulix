@@ -1,9 +1,17 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Infrastructure.Identity;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Crm.Domain;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Files;
+using Modulix.Shared.Orders;
 using Modulix.Shared.Records;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
@@ -324,6 +332,251 @@ public class CustomerMergeTests(ModulixApiFactory factory) : IClassFixture<Modul
     }
 
     [Fact]
+    public async Task Company_merge_moves_quotes_leads_and_customer_price_lists()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Teklif Hedef A.Ş."));
+        var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Teklif Kaynak A.Ş."));
+        var draft = await CreateAsync<QuoteDto>(client, "/api/crm/quotes",
+            new SaveQuoteRequest("Taslak teklif", source.Id, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        var accepted = await CreateAcceptedQuoteAsync(client, source.Id);
+        var open = await CreateAsync<LeadDto>(client, "/api/crm/leads",
+            new SaveLeadRequest("Açık aday", LastName: "Kaya", CompanyName: "Elle yazılan ad", CompanyId: source.Id));
+        var converted = await CreateConvertedLeadAsync(client, source.Id, null);
+        var prices = await CreateAsync<PriceListDto>(client, "/api/crm/price-lists",
+            new SavePriceListRequest("Özel liste", Scope: "Customer", CompanyId: source.Id));
+
+        var request = await CompanyRequestAsync(client, source.Id, target.Id);
+        var preview = await PostAsync<MergePreviewDto>(client, $"{Companies}/{target.Id}/merge/preview", request);
+        Assert.Empty(preview.Blockers);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Teklif taşınır").Count);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Müşteri adayı başvurusu taşınır").Count);
+        Assert.Equal(1, Assert.Single(preview.Impacts, i => i.Label == "Müşteriye özel fiyat listesi taşınır").Count);
+        Assert.Equal(source.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{draft.Id}"))!.CompanyId);
+
+        await PostAsync<MergeResultDto>(client, $"{Companies}/{target.Id}/merge", request);
+
+        foreach (var quote in new[] { draft.Id, accepted.Id })
+        {
+            Assert.Equal(target.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote}"))!.CompanyId);
+        }
+
+        var after = (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{accepted.Id}"))!;
+        Assert.Equal(accepted.CustomerNameSnapshot, after.CustomerNameSnapshot);
+        Assert.Equal(accepted.GrossTotal, after.GrossTotal);
+        Assert.Equal(accepted.Status, after.Status);
+        var openAfter = (await client.GetFromJsonAsync<LeadDto>($"/api/crm/leads/{open.Id}"))!;
+        Assert.Equal(target.Id, openAfter.CompanyId);
+        Assert.Equal("Elle yazılan ad", openAfter.CompanyName);
+        var convertedAfter = (await client.GetFromJsonAsync<LeadDto>($"/api/crm/leads/{converted.Id}"))!;
+        Assert.Equal(target.Id, convertedAfter.CompanyId);
+        Assert.Equal(target.Id, convertedAfter.ConvertedCompanyId);
+        Assert.Equal(converted.Version + 1, convertedAfter.Version);
+        using var scope = factory.OpenScope(tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        Assert.Equal(target.Id, (await db.Set<PriceList>().AsNoTracking().SingleAsync(p => p.Id == prices.Id)).CompanyId);
+    }
+
+    [Fact]
+    public async Task Contact_merge_unifies_opportunity_contacts_and_moves_quotes_and_leads()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var company = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Fırsat Kişisi A.Ş."));
+        var target = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest("Ece", "Hedef", company.Id));
+        var source = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest("Ece", "Kaynak", company.Id));
+        var both = await CreateAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("İkisi de", company.Id));
+        var only = await CreateAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("Yalnız kaynak", company.Id));
+        const string links = "/api/crm/opportunity-contacts";
+        var twin = await CreateAsync<OpportunityContactDto>(client, links,
+            new SaveOpportunityContactRequest(both.Id, target.Id, ["DecisionMaker"], Note: "Hedef notu"));
+        await CreateAsync<OpportunityContactDto>(client, links,
+            new SaveOpportunityContactRequest(both.Id, source.Id, ["BudgetOwner"], IsPrimary: true, Note: "Kaynak notu"));
+        var moved = await CreateAsync<OpportunityContactDto>(client, links, new SaveOpportunityContactRequest(only.Id, source.Id));
+        var quote = await CreateAsync<QuoteDto>(client, "/api/crm/quotes",
+            new SaveQuoteRequest("Kişili teklif", company.Id, ContactId: source.Id, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        var lead = await CreateConvertedLeadAsync(client, company.Id, source.Id);
+
+        (source, target) = (await GetAsync<ContactDto>(client, Contacts, source.Id), await GetAsync<ContactDto>(client, Contacts, target.Id));
+        var request = new MergeRecordsRequest(source.Id, source.Version, target.Version);
+        var preview = await PostAsync<MergePreviewDto>(client, $"{Contacts}/{target.Id}/merge/preview", request);
+        Assert.Empty(preview.Blockers);
+        Assert.Contains(preview.Impacts, i => i.Label == "Fırsat kişisi hedefteki kayıtla birleşir" && i.Count == 1);
+        Assert.Contains(preview.Impacts, i => i.Label == "Teklif taşınır" && i.Count == 1);
+
+        await PostAsync<MergeResultDto>(client, $"{Contacts}/{target.Id}/merge", request);
+
+        var merged = Assert.Single((await client.GetFromJsonAsync<CrmPage<OpportunityContactDto>>($"{links}?opportunityId={both.Id}"))!.Items);
+        Assert.Equal(twin.Id, merged.Id);
+        Assert.Equal(target.Id, merged.ContactId);
+        Assert.True(merged.IsPrimary);
+        Assert.Contains("DecisionMaker", merged.Roles);
+        Assert.Contains("BudgetOwner", merged.Roles);
+        Assert.Equal("Hedef notu\nKaynak notu", merged.Note);
+        var other = Assert.Single((await client.GetFromJsonAsync<CrmPage<OpportunityContactDto>>($"{links}?opportunityId={only.Id}"))!.Items);
+        Assert.Equal(moved.Id, other.Id);
+        Assert.Equal(target.Id, other.ContactId);
+        Assert.Equal(target.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.ContactId);
+        var leadAfter = (await client.GetFromJsonAsync<LeadDto>($"/api/crm/leads/{lead.Id}"))!;
+        Assert.Equal(target.Id, leadAfter.ContactId);
+        Assert.Equal(target.Id, leadAfter.ConvertedContactId);
+    }
+
+    [Theory]
+    [InlineData("company")]
+    [InlineData("contact")]
+    public async Task Merge_moves_bcc_links_and_campaign_targets_and_resolves_their_clashes(string kind)
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var url = kind == "company" ? Companies : Contacts;
+        Guid source, target;
+        if (kind == "company")
+        {
+            source = (await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Bağ Kaynak A.Ş."))).Id;
+            target = (await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Bağ Hedef A.Ş."))).Id;
+        }
+        else
+        {
+            source = (await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest("Bağ", "Kaynak"))).Id;
+            target = (await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest("Bağ", "Hedef"))).Id;
+        }
+
+        var only = await SeedBccAsync(tenant.Id, admin.Id, kind, source);
+        var clash = await SeedBccAsync(tenant.Id, admin.Id, kind, source, target);
+        var alone = await RunCampaignAsync(client, kind, source);
+        var shared = await RunCampaignAsync(client, kind, source, target);
+
+        var request = await RequestAsync(client, url, source, target);
+        var preview = await PostAsync<MergePreviewDto>(client, $"{url}/{target}/merge/preview", request);
+        Assert.Contains(preview.Impacts, i => i.Label == "E-posta bağı taşınır" && i.Count == 1);
+        Assert.Contains(preview.Impacts, i => i.Label == "Aynı e-posta bağı tek kalır" && i.Count == 1);
+        Assert.Contains(preview.Impacts, i => i.Label == "Hızlı kampanya hedefi taşınır" && i.Count == 1);
+
+        await PostAsync<MergeResultDto>(client, $"{url}/{target}/merge", request);
+
+        using var scope = factory.OpenScope(tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        foreach (var message in new[] { only, clash })
+        {
+            var link = Assert.Single(await db.Set<EmailBccLink>().AsNoTracking().Where(l => l.MessageId == message).ToListAsync());
+            Assert.Equal(target, kind == "company" ? link.CompanyId : link.ContactId);
+        }
+
+        var targets = await db.Set<QuickCampaignTarget>().AsNoTracking()
+            .Where(t => t.QuickCampaignId == alone || t.QuickCampaignId == shared).ToListAsync();
+        Assert.Equal(target, Assert.Single(targets, t => t.QuickCampaignId == alone).TargetId);
+        // Aynı kampanyada hedef zaten vardı: kaynak satırı çalıştırma geçmişi olarak olduğu gibi kalır.
+        Assert.Equal(new[] { source, target }.Order(), targets.Where(t => t.QuickCampaignId == shared).Select(t => t.TargetId).Order());
+    }
+
+    [Fact]
+    public async Task Merge_traces_follow_a_chain_of_merges()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var a = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Zincir A"));
+        var b = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Zincir B"));
+        var c = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Zincir C"));
+
+        await PostAsync<MergeResultDto>(client, $"{Companies}/{b.Id}/merge", await CompanyRequestAsync(client, a.Id, b.Id));
+        await PostAsync<MergeResultDto>(client, $"{Companies}/{c.Id}/merge", await CompanyRequestAsync(client, b.Id, c.Id));
+
+        Assert.Equal(c.Id, (await client.GetFromJsonAsync<MergedRecordDto>($"{Companies}/merged/{a.Id}"))!.TargetId);
+        Assert.Equal(c.Id, (await client.GetFromJsonAsync<MergedRecordDto>($"{Companies}/merged/{b.Id}"))!.TargetId);
+    }
+
+    [Fact]
+    public async Task A_company_with_a_quote_and_an_order_merges_end_to_end()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        await factory.SetModuleAsync(tenant.Id, "orders", enabled: true);
+        using var client = await LoginAsync(admin);
+        var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Uçtan Uca Hedef"));
+        var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Uçtan Uca Kaynak"));
+        var quote = await CreateAcceptedQuoteAsync(client, source.Id);
+        var order = await CreateAsync<OrderDto>(client, $"/api/orders/from-quote/{quote.Id}", new CreateOrderFromQuoteRequest());
+
+        await PostAsync<MergeResultDto>(client, $"{Companies}/{target.Id}/merge", await CompanyRequestAsync(client, source.Id, target.Id));
+
+        var moved = (await client.GetFromJsonAsync<RecordResponse>($"/api/records/orders.order/{order.Id}"))!;
+        Assert.Equal(target.PartyId.ToString(), moved.Values["partyId"]!.GetValue<string>());
+        Assert.Equal(target.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.CompanyId);
+    }
+
+    [Fact]
+    public async Task Internal_references_move_only_with_a_successful_merge_and_stay_inside_the_tenant()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Yetki Hedef"));
+        var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest("Yetki Kaynak"));
+        var quote = await CreateAsync<QuoteDto>(client, "/api/crm/quotes",
+            new SaveQuoteRequest("Teklif", source.Id, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+
+        var (_, foreignAdmin) = await SetUpAsync();
+        using var foreign = await LoginAsync(foreignAdmin);
+        var foreignCompany = await CreateAsync<CompanyDto>(foreign, Companies, new SaveCompanyRequest("Yabancı"));
+        var foreignQuote = await CreateAsync<QuoteDto>(foreign, "/api/crm/quotes",
+            new SaveQuoteRequest("Yabancı teklif", foreignCompany.Id, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+
+        var writer = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [CompaniesRead, CompaniesWrite], Scope.All, writer);
+        using var writerClient = await LoginAsync(writer);
+        var merger = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, MergeAccess, Scope.All, merger);
+        using var mergerClient = await LoginAsync(merger);
+
+        var request = await CompanyRequestAsync(client, source.Id, target.Id);
+        var url = $"{Companies}/{target.Id}/merge";
+        Assert.Equal(HttpStatusCode.Forbidden, (await writerClient.PostAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(url, request with { SourceVersion = request.SourceVersion - 1 })).StatusCode);
+        Assert.Equal(source.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.CompanyId);
+
+        // Teklif izni olmayan birleştirici: başvurular yine tam taşınır.
+        await PostAsync<MergeResultDto>(mergerClient, url, request);
+
+        Assert.Equal(target.Id, (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!.CompanyId);
+        var untouched = (await foreign.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{foreignQuote.Id}"))!;
+        Assert.Equal(foreignCompany.Id, untouched.CompanyId);
+        Assert.Equal(foreignQuote.Version, untouched.Version);
+    }
+
+    // Tamlık bekçisi: firma ya da kişiye yabancı anahtarla bağlanan yeni bir tablo eklenirse birleştirme de onu ele almalıdır.
+    [Fact]
+    public async Task Every_foreign_key_to_companies_and_contacts_is_handled_by_the_merge()
+    {
+        var (tenant, _) = await SetUpAsync();
+        using var scope = factory.OpenScope(tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var keys = await db.Database.SqlQueryRaw<string>(
+            """
+            SELECT DISTINCT CONCAT(OBJECT_SCHEMA_NAME(k.parent_object_id), '.', OBJECT_NAME(k.parent_object_id), '.', c.name, '>',
+                OBJECT_NAME(k.referenced_object_id)) AS Value
+            FROM sys.foreign_keys k
+            JOIN sys.foreign_key_columns f ON f.constraint_object_id = k.object_id
+            JOIN sys.columns c ON c.object_id = f.parent_object_id AND c.column_id = f.parent_column_id
+            WHERE k.referenced_object_id IN (OBJECT_ID('crm.Companies'), OBJECT_ID('crm.Contacts')) AND c.name <> 'TenantId'
+            """).ToListAsync();
+
+        string[] handled =
+        [
+            "crm.Activities.CompanyId>Companies", "crm.Activities.ContactId>Contacts", "crm.ActivityParticipants.ContactId>Contacts",
+            "crm.Addresses.CompanyId>Companies", "crm.CompanyContacts.CompanyId>Companies", "crm.CompanyContacts.ContactId>Contacts",
+            "crm.CompanyRelations.ChildCompanyId>Companies", "crm.CompanyRelations.ParentCompanyId>Companies",
+            "crm.ContactPoints.CompanyId>Companies", "crm.ContactPoints.ContactId>Contacts", "crm.Contacts.CompanyId>Companies",
+            "crm.Leads.CompanyId>Companies", "crm.Leads.ContactId>Contacts", "crm.Leads.ConvertedCompanyId>Companies",
+            "crm.Leads.ConvertedContactId>Contacts", "crm.Locations.CompanyId>Companies", "crm.Locations.ContactId>Contacts",
+            "crm.Opportunities.CompanyId>Companies", "crm.Opportunities.ContactId>Contacts",
+            "crm.OpportunityContacts.ContactId>Contacts", "crm.PriceLists.CompanyId>Companies", "crm.Quotes.CompanyId>Companies",
+            "crm.Quotes.ContactId>Contacts",
+        ];
+        Assert.Equal(handled.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Duplicate_suggestions_separate_exact_from_similar_and_ignore_shared_values()
     {
         var (_, admin) = await SetUpAsync();
@@ -395,6 +648,247 @@ public class CustomerMergeTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(personId, contact.PersonId);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await client.PostAsJsonAsync(Contacts, new SaveContactRequest("Ortak", "Kişi", PersonId: personId))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("company")]
+    [InlineData("contact")]
+    public async Task Merge_moves_notes_and_files_of_the_extension_and_the_shared_record(string kind)
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, kind, "Ek");
+        var kept = new List<SeededAttachments>();
+        foreach (var (key, id, targetId) in new[] { (source.Key, source.Id, target.Id), (source.SharedKey, source.SharedId, target.SharedId) })
+        {
+            kept.Add(await SeedAttachmentsAsync(client, key, id, targetId));
+        }
+
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+        var preview = await PostAsync<MergePreviewDto>(client, $"{url}/{target.Id}/merge/preview", request);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Not taşınır").Count);
+        Assert.Equal(2, Assert.Single(preview.Impacts, i => i.Label == "Dosya taşınır").Count);
+
+        var merged = await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", request);
+        Assert.Equal(2, Assert.Single(merged.Impacts, i => i.Label == "Not taşınır").Count);
+        Assert.Equal(2, Assert.Single(merged.Impacts, i => i.Label == "Dosya taşınır").Count);
+
+        foreach (var item in kept)
+        {
+            // Not hedefte listelenir; yazarı ve tarihi aynıdır.
+            var note = Assert.Single(await NotesAsync(client, item.Key, item.TargetId));
+            Assert.Equal(item.Note.Id, note.Id);
+            Assert.Equal(item.Note.Values["createdByUserId"]!.GetValue<string>(), note.Values["createdByUserId"]!.GetValue<string>());
+            Assert.Equal(item.Note.Values["createdAt"]!.GetValue<string>(), note.Values["createdAt"]!.GetValue<string>());
+            Assert.Equal(item.Note.Version, note.Version);
+
+            // Dosya ve not eki indirilir.
+            var file = Assert.Single(await FilesAsync(client, item.Key, item.TargetId));
+            Assert.Equal(item.File.Id, file.Id);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/files/{file.Id}/content")).StatusCode);
+            var attachment = Assert.Single(await FilesAsync(client, "core.note", note.Id));
+            Assert.Equal(item.NoteFile.Id, attachment.Id);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/files/{attachment.Id}/content")).StatusCode);
+        }
+
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+    }
+
+    [Fact]
+    public async Task Preview_and_a_stale_merge_leave_notes_and_files_on_the_source()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Eski");
+        await SeedAttachmentsAsync(client, source.Key, source.Id, target.Id);
+        await SeedAttachmentsAsync(client, source.SharedKey, source.SharedId, target.SharedId);
+
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+        await PostAsync<MergePreviewDto>(client, $"{url}/{target.Id}/merge/preview", request);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+
+        var stale = await client.PostAsJsonAsync($"{url}/{target.Id}/merge", request with { SourceVersion = request.SourceVersion - 1 });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+    }
+
+    [Fact]
+    public async Task Notes_and_files_do_not_move_without_merge_permission_or_from_another_tenant()
+    {
+        var (tenant, admin) = await SetUpAsync();
+        var writer = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [CompaniesRead, CompaniesWrite], Scope.All, writer);
+        using var client = await LoginAsync(admin);
+        using var writerClient = await LoginAsync(writer);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Yetki");
+        await SeedAttachmentsAsync(client, source.Key, source.Id, target.Id);
+        await SeedAttachmentsAsync(client, source.SharedKey, source.SharedId, target.SharedId);
+        var request = await RequestAsync(client, url, source.Id, target.Id);
+
+        var (foreign, foreignAdmin) = await SetUpAsync();
+        using var foreignClient = await LoginAsync(foreignAdmin);
+        var (_, foreignTarget, foreignSource) = await CreatePairAsync(foreignClient, "company", "Yabancı");
+        await SeedAttachmentsAsync(foreignClient, foreignSource.Key, foreignSource.Id, foreignTarget.Id);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await writerClient.PostAsJsonAsync($"{url}/{target.Id}/merge", request)).StatusCode);
+        var foreignRequest = await RequestAsync(foreignClient, url, foreignSource.Id, foreignTarget.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreignClient.PostAsJsonAsync($"{url}/{foreignTarget.Id}/merge",
+            request with { TargetVersion = foreignRequest.TargetVersion })).StatusCode);
+        Assert.Equal((2, 2), await CountAttachmentsAsync(tenant.Id, source.Id, source.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(tenant.Id, target.Id, target.SharedId));
+
+        // Bir tenant'taki birleştirme ötekinin not ve dosyalarına dokunmaz.
+        await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", request);
+        Assert.Equal((1, 1), await CountAttachmentsAsync(foreign.Id, foreignSource.Id, foreignSource.SharedId));
+        Assert.Equal((0, 0), await CountAttachmentsAsync(foreign.Id, foreignTarget.Id, foreignTarget.SharedId));
+    }
+
+    [Fact]
+    public async Task Merge_keeps_both_files_when_the_two_records_hold_the_same_content()
+    {
+        var (_, admin) = await SetUpAsync();
+        using var client = await LoginAsync(admin);
+        var (url, target, source) = await CreatePairAsync(client, "company", "Aynı");
+        var content = Guid.NewGuid().ToString();
+        var first = await UploadAsync(client, target.Key, target.Id, "Sözleşme.pdf", content);
+        var second = await UploadAsync(client, source.Key, source.Id, "Sözleşme.pdf", content);
+        Assert.Equal(first.Sha256, second.Sha256);
+
+        await PostAsync<MergeResultDto>(client, $"{url}/{target.Id}/merge", await RequestAsync(client, url, source.Id, target.Id));
+
+        var files = await FilesAsync(client, target.Key, target.Id);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), files.Select(f => f.Id).Order());
+    }
+
+    private sealed record MergeSide(string Key, Guid Id, string SharedKey, Guid SharedId);
+
+    private sealed record SeededAttachments(string Key, Guid TargetId, RecordResponse Note, StoredFileDto File, StoredFileDto NoteFile);
+
+    private static async Task<(string Url, MergeSide Target, MergeSide Source)> CreatePairAsync(HttpClient client, string kind, string prefix)
+    {
+        if (kind == "company")
+        {
+            var target = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Hedef A.Ş."));
+            var source = await CreateAsync<CompanyDto>(client, Companies, new SaveCompanyRequest($"{prefix} Kaynak A.Ş."));
+            return (Companies, Side(target.Id, target.PartyId!.Value), Side(source.Id, source.PartyId!.Value));
+        }
+
+        var targetContact = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest(prefix, "Hedef"));
+        var sourceContact = await CreateAsync<ContactDto>(client, Contacts, new SaveContactRequest(prefix, "Kaynak"));
+        return (Contacts,
+            new MergeSide("crm.contact", targetContact.Id, "core.person", targetContact.PersonId!.Value),
+            new MergeSide("crm.contact", sourceContact.Id, "core.person", sourceContact.PersonId!.Value));
+
+        static MergeSide Side(Guid id, Guid partyId) => new("crm.company", id, "core.party", partyId);
+    }
+
+    // Kaynak kayda bir not, bir dosya ve nota bir ek.
+    private static async Task<SeededAttachments> SeedAttachmentsAsync(HttpClient client, string key, Guid id, Guid targetId)
+    {
+        var response = await client.PostAsJsonAsync("/api/records/core.note", new RecordWriteRequest(new JsonObject
+        {
+            ["parentEntityKey"] = key,
+            ["parentId"] = id.ToString(),
+            ["body"] = $"{key} notu",
+        }));
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var note = (await response.Content.ReadFromJsonAsync<RecordResponse>())!;
+        note = (await client.GetFromJsonAsync<RecordResponse>($"/api/records/core.note/{note.Id}"))!;
+        var file = await UploadAsync(client, key, id, "Belge.pdf", Guid.NewGuid().ToString());
+        var noteFile = await UploadAsync(client, "core.note", note.Id, "Ek.pdf", Guid.NewGuid().ToString());
+        return new SeededAttachments(key, targetId, note, file, noteFile);
+    }
+
+    private static async Task<StoredFileDto> UploadAsync(HttpClient client, string key, Guid id, string fileName, string content)
+    {
+        var file = new ByteArrayContent(Encoding.ASCII.GetBytes($"%PDF-1.7\n{content}\n"));
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(key), "entityKey" },
+            { new StringContent(id.ToString()), "recordId" },
+            { file, "file", fileName },
+        };
+        var response = await client.PostAsync("/api/files", form);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<StoredFileDto>())!;
+    }
+
+    private static async Task<IReadOnlyList<RecordResponse>> NotesAsync(HttpClient client, string key, Guid id) =>
+        (await client.GetFromJsonAsync<RecordPageResponse>($"/api/records/core.note?parentEntityKey={key}&parentId={id}"))!.Items;
+
+    private static async Task<List<StoredFileDto>> FilesAsync(HttpClient client, string key, Guid id) =>
+        (await client.GetFromJsonAsync<List<StoredFileDto>>($"/api/files?entityKey={key}&recordId={id}"))!;
+
+    // Verilen kimliklere bakan not ve dosya satırı sayısı (not ekleri nota bağlı olduğundan sayılmaz).
+    private async Task<(int Notes, int Files)> CountAttachmentsAsync(Guid tenantId, params Guid[] ids)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        return (await db.RecordNotes.CountAsync(n => ids.Contains(n.ParentId)), await db.StoredFiles.CountAsync(f => ids.Contains(f.RecordId)));
+    }
+
+    private static async Task<MergeRecordsRequest> RequestAsync(HttpClient client, string url, Guid sourceId, Guid targetId)
+    {
+        var source = (await client.GetFromJsonAsync<JsonObject>($"{url}/{sourceId}"))!;
+        var target = (await client.GetFromJsonAsync<JsonObject>($"{url}/{targetId}"))!;
+        return new MergeRecordsRequest(sourceId, source["version"]!.GetValue<long>(), target["version"]!.GetValue<long>());
+    }
+
+    private static Task<MergeRecordsRequest> CompanyRequestAsync(HttpClient client, Guid sourceId, Guid targetId) =>
+        RequestAsync(client, Companies, sourceId, targetId);
+
+    private static async Task<QuoteDto> CreateAcceptedQuoteAsync(HttpClient client, Guid companyId)
+    {
+        var quote = await CreateAsync<QuoteDto>(client, "/api/crm/quotes",
+            new SaveQuoteRequest("Kabul edilen teklif", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        await CreateAsync<JsonObject>(client, "/api/crm/quote-lines",
+            new SaveQuoteLineRequest(quote.Id, "Cihaz", "Free", null, 2m, 1000m, null, "None", 0m, 20m, null, "Standard"));
+        foreach (var action in new[] { "present", "record-accepted" })
+        {
+            var current = (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!;
+            await PostAsync<QuoteDto>(client, $"/api/crm/quotes/{quote.Id}/{action}", new QuoteTransitionRequest(current.Version));
+        }
+
+        return (await client.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{quote.Id}"))!;
+    }
+
+    private static async Task<LeadDto> CreateConvertedLeadAsync(HttpClient client, Guid companyId, Guid? contactId)
+    {
+        var lead = await CreateAsync<LeadDto>(client, "/api/crm/leads",
+            new SaveLeadRequest("Dönüşecek aday", LastName: "Demir", Email: "demir@aday.test", NeedDescription: "Filo",
+                CompanyId: companyId, ContactId: contactId));
+        var qualified = await PostAsync<LeadDto>(client, $"/api/crm/leads/{lead.Id}/qualify", new QualifyLeadRequest(lead.Version));
+        var converted = await PostAsync<ConvertLeadResultDto>(client, $"/api/crm/leads/{lead.Id}/convert",
+            new ConvertLeadRequest(qualified.Version, CompanyId: companyId, ContactId: contactId));
+        return converted.Lead;
+    }
+
+    private static async Task<Guid> RunCampaignAsync(HttpClient client, string targetType, params Guid[] ids) =>
+        (await PostAsync<QuickCampaignResultDto>(client, "/api/crm/quick-campaigns",
+            new RunQuickCampaignRequest("Kampanya", "call", "me", "Arama", targetType, ids))).Id;
+
+    // BCC iletisi posta alıcısı yerine doğrudan yazılır; alanların kurucusu içeride olduğundan yansımayla doldurulur.
+    private async Task<Guid> SeedBccAsync(Guid tenantId, Guid userId, string kind, params Guid[] ids)
+    {
+        var message = new EmailBccMessage();
+        void Set(string name, object? value) => typeof(EmailBccMessage).GetProperty(name)!.SetValue(message, value);
+        Set(nameof(EmailBccMessage.UserId), userId);
+        Set(nameof(EmailBccMessage.MessageId), $"<{Guid.NewGuid():N}@test>");
+        Set(nameof(EmailBccMessage.ReceivedAt), DateTimeOffset.UtcNow);
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        db.Set<EmailBccMessage>().Add(message);
+        await db.SaveChangesAsync();
+        foreach (var id in ids)
+        {
+            db.Set<EmailBccLink>().Add(EmailBccLink.For(message.Id, kind == "company" ? id : null, kind == "company" ? null : id));
+        }
+
+        await db.SaveChangesAsync();
+        return message.Id;
     }
 
     private async Task<(Core.Platform.Tenant Tenant, ModulixUser Admin)> SetUpAsync()
