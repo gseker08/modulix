@@ -1,0 +1,26 @@
+@* Modül kartları (docs/design-system/component-catalog.md → ModuleCards): uzun bir listenin modül başına özeti (seçili / toplam).
+   Karta tıklamak ayrıntı penceresini o modülde açar; sayfaya uzun liste yazılmaz. *@
+<div class="access-modules">
+    @foreach (var card in Items)
+    {
+        <button type="button" class="pick-item access-module @(card.Count > 0 ? "selected" : null)" @onclick="() => OnSelect.InvokeAsync(card.Key)">
+            <AppIcon Name="@Icon" Size="18" />
+            <span class="access-module-name">@card.Name</span>
+            @if (card.Warning is not null)
+            {
+                <span class="badge stage-lost">@card.Warning</span>
+            }
+            <span class="badge tag">@card.Count / @card.Total</span>
+            <AppIcon Name="chevron-right" Size="16" />
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SectionSummary> Items { get; set; } = [];
+
+    [Parameter] public string Icon { get; set; } = "shield";
+
+    /// <summary>Tıklanan kartın anahtarı.</summary>
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+}

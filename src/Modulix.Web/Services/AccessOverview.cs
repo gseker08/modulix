@@ -15,7 +15,7 @@ public sealed record AccessModule(string Key, string Name, IReadOnlyList<AccessR
 
 /// <summary>
 /// Kullanıcının izinlerinin modül kartları ve salt okunur pencere için gruplanması ve süzülmesi (kullanıcı detayı → Erişim).
-/// Sıra <c>PermissionMatrix</c> ile aynıdır: yönetim (core) modülü en sonda, diğerleri API sırasında.
+/// Sıra rol ekranındaki izinlerle aynıdır: yönetim (core) modülü en sonda, diğerleri API sırasında.
 /// </summary>
 public static class AccessOverview
 {
@@ -39,6 +39,10 @@ public static class AccessOverview
                     isAdministrator || grantedBy.ContainsKey(p.Key),
                     grantedBy.TryGetValue(p.Key, out IReadOnlyList<string>? roles) ? roles : [])).ToList()))
             .ToList();
+
+    /// <summary>Modül kartları (<c>ModuleCards</c>): verilen / toplam izin.</summary>
+    public static IReadOnlyList<SectionSummary> Summaries(IReadOnlyList<AccessModule> modules) =>
+        modules.Select(m => new SectionSummary(m.Key, m.Name, m.GrantedCount, m.Total)).ToList();
 
     /// <summary>Arama (izin adında; büyük/küçük harfe duyarsız), modül ve "yalnızca verilenler" süzgecinden geçen modüller; boşalan modül düşer.</summary>
     public static IReadOnlyList<AccessModule> Filter(IReadOnlyList<AccessModule> modules, string? search, string? moduleKey, bool onlyGranted)

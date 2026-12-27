@@ -56,7 +56,7 @@
         {
             <TabPanel State="tabs" Key="form-izin">
             <div class="alert alert-info">@Texts.Get("admin.roleDetail.systemInfo")</div>
-            <PermissionMatrix Permissions="permissions" Selected="AllKeys" ReadOnly="true" />
+            <ModuleCards Items="PermissionModules(AllKeys)" Icon="key" OnSelect="OpenPermissions" />
             </TabPanel>
         }
         else
@@ -95,16 +95,16 @@
                     <p class="text-muted">@Texts.Get("admin.roleDetail.ownPermissionsOnly")</p>
                 }
 
-                @* İzinler atama penceresinde (PickDialog, modüle göre gruplu) seçilir; matris seçimin salt okunur özetidir.
+                @* İzinler atama penceresinde (PickDialog, solda modül sekmeleri) seçilir; sayfada modül kartları özet verir.
                    Pencere seçimi forma uygular, rol "Kaydet" ile yazılır. *@
                 <div class="section-header">
                     <strong>@Texts.Get("pick.selectedCount", selected.Count - HiddenCount)</strong>
-                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => pickingPermissions = true">
+                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => OpenPermissions(null)">
                         <AppIcon Name="plus" Size="16" /> @Texts.Get("admin.roleDetail.assignPermissions")
                     </button>
                 </div>
                 <p class="text-muted small">@Texts.Get("admin.roleDetail.permissionsApplyHint")</p>
-                <PermissionMatrix Permissions="permissions" Selected="selected" ReadOnly="true" />
+                <ModuleCards Items="PermissionModules(selected)" Icon="key" OnSelect="OpenPermissions" />
                 <FieldError Field="permissions" Errors="errors" />
 
                 @if (skippedFromTemplate > 0)
@@ -119,6 +119,8 @@
 
                 </TabPanel>
                 <TabPanel State="tabs" Key="form-kapsam">
+                <TabBar Tabs="ScopeTabs" State="scopeTabs" Label="@Texts.Get("admin.roleDetail.tab.scope")" />
+                <TabPanel State="scopeTabs" Key="kapsam-kayit">
                 <fieldset class="scope-choice">
                     <legend class="form-label">@Texts.Get("admin.roles.col.scope")</legend>
                     <p class="text-muted small">@((MarkupString)Texts.Get("admin.roleDetail.scopeHelp", "<a href=\"yonetim/departmanlar\">", "</a>"))</p>
@@ -139,80 +141,34 @@
                     }
                     <FieldError Field="scope" Errors="errors" />
                 </fieldset>
+                </TabPanel>
 
-                @* Kayıt türüne göre kapsam (ADR-0030 K10): platformun koyduğu tavanı aşan seçenekler kapalıdır; kesin karar sunucudadır (409). *@
+                @* Kayıt türüne göre kapsam (ADR-0030 K10): sayfada modül kartları, tablo pencerede modüle göre. Pencere formu doğrudan
+                   değiştirir, rol "Kaydet" ile yazılır. Platformun koyduğu tavanı aşan seçenekler kapalıdır; kesin karar sunucudadır (409). *@
                 @if (scopeTypes.Count > 0)
                 {
+                    <TabPanel State="scopeTabs" Key="kapsam-tur">
                     <fieldset class="scope-choice">
                         <legend class="form-label">@Texts.Get("admin.roleDetail.overrides")</legend>
                         <p class="text-muted small">@Texts.Get("admin.roleDetail.overridesHelp")</p>
-                        <p class="text-muted">@Texts.Get("admin.roleDetail.opScope.help")</p>
-                        <table class="table record-table">
-                            <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th>@foreach (var op in Operations){<th>@OpLabel(op)</th>}<th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
-                            <tbody>
-                                @foreach (var type in scopeTypes)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("admin.roleDetail.col.type")" class="primary">@type.Label</td>
-                                        <td data-label="@Texts.Get("admin.roleDetail.col.inRole")">
-                                            <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.scopeFor", type.Label)"
-                                                    value="@(overrides.TryGetValue(type.EntityKey, out var chosen) ? ((int)chosen).ToString() : string.Empty)"
-                                                    @onchange="e => ChooseOverride(type.EntityKey, e.Value as string)">
-                                                <option value="">@Texts.Get("admin.roleDetail.defaultScope", AdminLabels.Scope(scope))</option>
-                                                @foreach (var option in ScopeOptions)
-                                                {
-                                                    <option value="@((int)option)" disabled="@(!WithinLimit(type, option) || !CanGrantOverride(option))">
-                                                        @AdminLabels.Scope(option)@(WithinLimit(type, option) ? null : " " + Texts.Get("admin.roleDetail.exceedsLimit"))
-                                                    </option>
-                                                }
-                                            </select>
-                                            @if (DefaultExceeds(type))
-                                            {
-                                                <small class="text-danger d-block">@Texts.Get("admin.roleDetail.defaultExceeds")</small>
-                                            }
-                                            @if (resetNotes.TryGetValue(type.EntityKey, out var resetNote))
-                                            {
-                                                <small class="text-muted d-block" role="status">@resetNote</small>
-                                            }
-                                        </td>
-                                        @foreach (var op in Operations)
-                                        {
-                                            var opLabel = OpLabel(op);
-                                            <td data-label="@opLabel">
-                                                <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.opScope.for", type.Label, opLabel)"
-                                                        value="@(opScopes.TryGetValue((type.EntityKey, op), out var cell) ? ((int)cell).ToString() : string.Empty)"
-                                                        @onchange="e => ChooseOperation(type.EntityKey, op, e.Value as string)">
-                                                    <option value="">@Texts.Get("admin.roleDetail.opScope.sameAsRead")</option>
-                                                    @foreach (var option in ScopeOptions.Where(o => RecordScopeRules.Covers(ReadScope(type.EntityKey), o)))
-                                                    {
-                                                        <option value="@((int)option)" disabled="@(!CanGrantOverride(option))">@AdminLabels.Scope(option)</option>
-                                                    }
-                                                </select>
-                                            </td>
-                                        }
-                                        <td data-label="@Texts.Get("admin.roleDetail.col.limit")">
-                                            @if (type.MaxScope is { } max)
-                                            {
-                                                <span class="badge">@Texts.Get("admin.roleDetail.maxScope", AdminLabels.Scope(max))</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="text-muted">@Texts.Get("admin.roleDetail.noLimit")</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <p class="text-muted small">@Texts.Get("admin.roleDetail.overridesCardHint")</p>
+                        <ModuleCards Items="ScopeModules" OnSelect="key => scopeModule = key" />
+                        @foreach (var note in resetNotes.Values)
+                        {
+                            <small class="text-muted d-block" role="status">@note</small>
+                        }
                         @if (scopeTypes.Any(DefaultExceeds))
                         {
+                            <p class="text-danger">@Texts.Get("admin.roleDetail.defaultExceeds")</p>
                             <button type="button" class="btn btn-tonal" @onclick="LowerToLimits">@Texts.Get("admin.roleDetail.lowerToLimits")</button>
                         }
                         <FieldError Field="scopeOverrides" Errors="errors" />
                         <FieldError Field="operationScopes" Errors="errors" />
                     </fieldset>
+                    </TabPanel>
                 }
 
+                <TabPanel State="scopeTabs" Key="kapsam-atama">
                 @* Atanabilir düzey (ADR-0026 K6): bayi gibi departmanlara toplu rol vermek için rol açıkça departmana atanabilir yapılır. *@
                 <fieldset class="scope-choice">
                     <legend class="form-label">@Texts.Get("admin.roles.col.assignLevel")</legend>
@@ -252,6 +208,7 @@
                     <FieldError Field="hideOutOfScopeShared" Errors="errors" />
                 </fieldset>
                 </TabPanel>
+                </TabPanel>
 
                 @* Üyeler ve menü düzeni sekmeleri formun parçası değildir; kaydet satırı yalnızca form sekmelerinde görünür. *@
                 <div class="form-actions" hidden="@(!OnFormTab)">
@@ -259,11 +216,6 @@
                     <a class="btn btn-outline-secondary" href="yonetim/roller">@Texts.Get("common.dismiss")</a>
                 </div>
             </form>
-
-            <PickDialog TKey="string" Open="pickingPermissions" Title="@Texts.Get("admin.roleDetail.assignPermissions")" Subtitle="@name"
-                        SearchPlaceholder="@Texts.Get("admin.roleDetail.searchPermissions")" Icon="key" GroupLabel="@Texts.Get("admin.roleDetail.module")"
-                        Items="PermissionItems" Selected="selected" Linked="LinkedPermissions" SaveLabel="@Texts.Get("pick.apply")"
-                        OnSave="ApplyPermissions" OnClose="() => pickingPermissions = false" />
 
             @if (role is not null)
             {
@@ -331,6 +283,82 @@
             </div>
         </div>
     }
+
+    @* Sistem rolünde pencere salt okunurdur: izinler değiştirilemez. *@
+    <PickDialog TKey="string" Open="pickingPermissions" Title="@Texts.Get(role is { IsSystem: true } ? "admin.roles.col.permissions" : "admin.roleDetail.assignPermissions")" Subtitle="@name"
+                SearchPlaceholder="@Texts.Get("admin.roleDetail.searchPermissions")" Icon="key" GroupLabel="@Texts.Get("admin.roleDetail.module")"
+                GroupTabs="true" InitialGroup="@permissionGroup" ReadOnly="@(role is { IsSystem: true })"
+                Items="PermissionItems" Selected="@(role is { IsSystem: true } ? AllKeys : selected)" Linked="LinkedPermissions" SaveLabel="@Texts.Get("pick.apply")"
+                OnSave="ApplyPermissions" OnClose="() => pickingPermissions = false" />
+
+    <Modal Open="@(scopeModule is not null)" Title="@Texts.Get("admin.roleDetail.overrides")" Subtitle="@name" Class="sectioned" OnClose="() => scopeModule = null">
+        <ChildContent>
+            @{ var modules = ScopeModules; var active = SectionSummary.ActiveKey(modules, scopeModule); }
+            <p class="text-muted small">@Texts.Get("admin.roleDetail.opScope.help")</p>
+            <ModalSections Items="modules" Active="@active" Label="@Texts.Get("admin.roleDetail.module")" OnSelect="key => scopeModule = key">
+                <table class="table record-table">
+                    <thead><tr><th>@Texts.Get("admin.roleDetail.col.type")</th><th>@Texts.Get("admin.roleDetail.col.inRole")</th>@foreach (var op in Operations){<th>@OpLabel(op)</th>}<th>@Texts.Get("admin.roleDetail.col.limit")</th></tr></thead>
+                    <tbody>
+                        @foreach (var type in ScopeTypesOf(active))
+                        {
+                            <tr @key="type.EntityKey">
+                                <td data-label="@Texts.Get("admin.roleDetail.col.type")" class="primary">@type.Label</td>
+                                <td data-label="@Texts.Get("admin.roleDetail.col.inRole")">
+                                    <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.scopeFor", type.Label)"
+                                            value="@(overrides.TryGetValue(type.EntityKey, out var chosen) ? ((int)chosen).ToString() : string.Empty)"
+                                            @onchange="e => ChooseOverride(type.EntityKey, e.Value as string)">
+                                        <option value="">@Texts.Get("admin.roleDetail.defaultScope", AdminLabels.Scope(scope))</option>
+                                        @foreach (var option in ScopeOptions)
+                                        {
+                                            <option value="@((int)option)" disabled="@(!WithinLimit(type, option) || !CanGrantOverride(option))">
+                                                @AdminLabels.Scope(option)@(WithinLimit(type, option) ? null : " " + Texts.Get("admin.roleDetail.exceedsLimit"))
+                                            </option>
+                                        }
+                                    </select>
+                                    @if (DefaultExceeds(type))
+                                    {
+                                        <small class="text-danger d-block">@Texts.Get("admin.roleDetail.defaultExceeds")</small>
+                                    }
+                                    @if (resetNotes.TryGetValue(type.EntityKey, out var resetNote))
+                                    {
+                                        <small class="text-muted d-block" role="status">@resetNote</small>
+                                    }
+                                </td>
+                                @foreach (var op in Operations)
+                                {
+                                    var opLabel = OpLabel(op);
+                                    <td data-label="@opLabel">
+                                        <select class="form-select" aria-label="@Texts.Get("admin.roleDetail.opScope.for", type.Label, opLabel)"
+                                                value="@(opScopes.TryGetValue((type.EntityKey, op), out var cell) ? ((int)cell).ToString() : string.Empty)"
+                                                @onchange="e => ChooseOperation(type.EntityKey, op, e.Value as string)">
+                                            <option value="">@Texts.Get("admin.roleDetail.opScope.sameAsRead")</option>
+                                            @foreach (var option in ScopeOptions.Where(o => RecordScopeRules.Covers(ReadScope(type.EntityKey), o)))
+                                            {
+                                                <option value="@((int)option)" disabled="@(!CanGrantOverride(option))">@AdminLabels.Scope(option)</option>
+                                            }
+                                        </select>
+                                    </td>
+                                }
+                                <td data-label="@Texts.Get("admin.roleDetail.col.limit")">
+                                    @if (type.MaxScope is { } max)
+                                    {
+                                        <span class="badge">@Texts.Get("admin.roleDetail.maxScope", AdminLabels.Scope(max))</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">@Texts.Get("admin.roleDetail.noLimit")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ModalSections>
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-primary" @onclick="() => scopeModule = null">@Texts.Get("common.close")</button>
+        </Footer>
+    </Modal>
 </AuthGate>
 
 @code {
@@ -390,6 +418,41 @@
         new("form-kapsam", Texts.Get("admin.roleDetail.tab.scope"), Errors: ErrorCount("scope", "scopeOverrides", "operationScopes", "assignLevel", "hideOutOfScopeShared")),
     ];
 
+    // "Kapsam ve düzey" sekmesinin iç sekmeleri: kayıt kapsamı, türe göre istisnalar, atama ve gizlilik.
+    private readonly TabState scopeTabs = new("kapsam-kayit");
+
+    private IReadOnlyList<TabItem> ScopeTabs =>
+    [
+        new("kapsam-kayit", Texts.Get("admin.roles.col.scope"), Errors: ErrorCount("scope")),
+        .. scopeTypes.Count > 0
+            ? new TabItem[] { new("kapsam-tur", Texts.Get("admin.roleDetail.scopeTab.types"), ScopeModules.Sum(m => m.Count), ErrorCount("scopeOverrides", "operationScopes")) }
+            : [],
+        new("kapsam-atama", Texts.Get("admin.roleDetail.scopeTab.assign"), Errors: ErrorCount("assignLevel", "hideOutOfScopeShared")),
+    ];
+
+    /// <summary>Kapsam penceresinde açık modül; <c>null</c> ise pencere kapalıdır.</summary>
+    private string? scopeModule;
+
+    private IEnumerable<RoleScopeTypeDto> ScopeTypesOf(string? moduleKey) => scopeTypes.Where(t => t.ModuleKey == moduleKey);
+
+    private bool IsCustomized(RoleScopeTypeDto type) =>
+        overrides.ContainsKey(type.EntityKey) || Operations.Any(op => opScopes.ContainsKey((type.EntityKey, op)));
+
+    /// <summary>Kayıt türlerinin modül kartları: varsayılandan farklı ayarlanan / toplam tür; varsayılan kapsamın sınırı aştığı modül uyarı taşır.</summary>
+    private IReadOnlyList<SectionSummary> ScopeModules =>
+        scopeTypes
+            .GroupBy(t => t.ModuleKey)
+            .OrderBy(g => g.Key == CoreAccess.ModuleKey)
+            .Select(g => new SectionSummary(
+                g.Key, ModuleName(g.Key), g.Count(IsCustomized), g.Count(),
+                g.Any(DefaultExceeds) ? Texts.Get("admin.roleDetail.exceedsLimitBadge") : null))
+            .ToList();
+
+    private string ModuleName(string moduleKey) =>
+        moduleKey == CoreAccess.ModuleKey
+            ? Texts.Get("nav.app.admin")
+            : permissions.FirstOrDefault(p => p.ModuleKey == moduleKey)?.ModuleName ?? moduleKey;
+
     private bool OnFormTab => tabs.Active.StartsWith("form-", StringComparison.Ordinal);
 
     /// <summary>Sol sekmeler: form bölümleri (hata rozetleriyle), kayıtlı rolde üyeler ve menü düzeni. Sistem rolünde yalnızca izinler ve üyeler.</summary>
@@ -416,6 +479,20 @@
     }
 
     private bool pickingPermissions;
+    private string? permissionGroup;
+
+    /// <summary>İzinlerin modül kartları; anahtar pencerenin grup adıdır (modülün görünen adı).</summary>
+    private IReadOnlyList<SectionSummary> PermissionModules(HashSet<string> granted) =>
+        PermissionItems
+            .GroupBy(i => i.Group!)
+            .Select(g => new SectionSummary(g.Key, g.Key, g.Count(i => granted.Contains(i.Key)), g.Count()))
+            .ToList();
+
+    private void OpenPermissions(string? group)
+    {
+        permissionGroup = group;
+        pickingPermissions = true;
+    }
 
     private const string ReadSuffix = ".read";
     private const string WriteSuffix = ".write";
@@ -428,8 +505,8 @@
                 p.Key,
                 p.DisplayName,
                 CanGrant(p.Key) ? null : Texts.Get("admin.permissions.locked"),
-                p.ModuleKey == CoreAccess.ModuleKey ? Texts.Get("nav.app.admin") : p.ModuleName,
-                Locked: !CanGrant(p.Key)))
+                ModuleName(p.ModuleKey),
+                Locked: role is { IsSystem: true } || !CanGrant(p.Key)))
             .ToList();
 
     /// <summary>Düzenleme görüntülemeyi gerektirir: düzenleme seçilince görüntüleme de seçilir, görüntüleme kalkınca düzenleme de kalkar.</summary>
@@ -472,9 +549,11 @@
         loaded = false;
         deleting = false;
         pickingPermissions = false;
+        scopeModule = null;
         moveTo = null;
         errors = null;
         tabs.Select("form-genel");
+        scopeTabs.Select("kapsam-kayit");
         message = null;
         resetNotes.Clear();
 
@@ -665,6 +744,7 @@
             message = result.Error;
             errors = result.FieldErrors;
             tabs.RevealFirstFailing(FormTabs);
+            scopeTabs.RevealFirstFailing(ScopeTabs);
             return;
         }
 
