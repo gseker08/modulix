@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Persistence;
+using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Warehouse.Dashboard;
 using Modulix.Modules.Warehouse.Domain;
 using static Modulix.Modules.Warehouse.WarehouseModule;
@@ -10,10 +11,11 @@ namespace Modulix.Modules.Warehouse.Records;
 
 /// <summary>
 /// Pano sorguları. Okuma <see cref="IModuleData"/> üzerindendir (tenant filtresi ve RLS her sorguda geçerli); depo kayıtları şirketler arasında ortaktır
-/// (<see cref="ICompanyShared"/>) ve sahip alanı taşımaz, bu yüzden görünürlük bölüm başına okuma izniyle belirlenir. Sayılar tutar toplamaz: farklı birimlerdeki
+/// (<see cref="ICompanyShared"/>); görünürlük bölüm başına okuma izniyle, beyanname bölümünde ayrıca sorumlu kapsamıyla (ADR-0083) belirlenir. Sayılar tutar toplamaz: farklı birimlerdeki
 /// miktarlar karıştırılmaz, hareketler adetle sayılır.
 /// </summary>
-internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access, IChoiceLists choiceLists, TimeProvider time) : IWarehouseDashboard
+internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access, IRecordAccess recordAccess, IChoiceLists choiceLists, TimeProvider time)
+    : IWarehouseDashboard
 {
     private const int StaleDraftDays = WarehouseDashboardRules.StaleDraftDays;
     private const int ExpiryWindowDays = WarehouseDashboardRules.ExpiryWindowDays;
@@ -92,6 +94,11 @@ internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access
     {
         var list = await choiceLists.GetAsync(Lists.DeclarationStatus, ct);
         var declarations = data.Set<CustomsDeclaration>().AsNoTracking();
+        if (await WarehouseOwnerScope.OwnersAsync(recordAccess, RecordScopeOperation.Read, ct) is { } owners)
+        {
+            declarations = WarehouseOwnerScope.Restrict(declarations, owners);
+        }
+
         var counts = await declarations.GroupBy(d => d.StatusKey).Select(g => new { Key = g.Key, Count = g.Count() }).ToListAsync(ct);
 
         // Listedeki sırayla; listede olmayan (silinmiş) değerler sonda, anahtarıyla gösterilir.

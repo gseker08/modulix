@@ -110,6 +110,11 @@
                             <FieldError Field="brokerPartyId" Errors="errors" />
                             <small class="text-muted">@Texts.Get("warehouse.declarationEditor.brokerHelp")</small>
                             break;
+                        case "ownerId":
+                            <label class="@f.LabelClass()" for="decl-owner">@f.Label</label>
+                            <LookupPicker Id="decl-owner" LookupKey="@WarehouseAccess.DeclarationOwnerLookup" @bind-Value="form.OwnerId" Required="f.Required" Placeholder="@(Declaration is null ? Texts.Get("common.me") : "—")" Invalid="@(errors?.ContainsKey("ownerId") == true)" />
+                            <FieldError Field="ownerId" Errors="errors" />
+                            break;
                         case "externalReference":
                             <label class="@f.LabelClass()" for="decl-external">@f.Label</label>
                             <input id="decl-external" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.ExternalReference" />
@@ -187,6 +192,7 @@
                 RegistrationDate = ParseDate(WarehouseLabels.Text(r, "registrationDate")), CustomsOffice = WarehouseLabels.Text(r, "customsOffice"),
                 RegimeKey = WarehouseLabels.Text(r, "regimeKey"), StatusKey = WarehouseLabels.Text(r, "statusKey"),
                 ImporterPartyId = WarehouseLabels.Id(r, "importerPartyId"), BrokerPartyId = WarehouseLabels.Id(r, "brokerPartyId"),
+                OwnerId = WarehouseLabels.Id(r, "ownerId"),
                 ExternalReference = WarehouseLabels.Text(r, "externalReference"), Description = WarehouseLabels.Text(r, "description"),
                 Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
@@ -212,6 +218,7 @@
             ["statusKey"] = form.StatusKey,
             ["importerPartyId"] = form.ImporterPartyId?.ToString(),
             ["brokerPartyId"] = form.BrokerPartyId?.ToString(),
+            ["ownerId"] = form.OwnerId?.ToString(),
             ["externalReference"] = form.ExternalReference,
             ["description"] = form.Description,
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
@@ -281,6 +288,8 @@
         public Guid? ImporterPartyId { get; set; }
 
         public Guid? BrokerPartyId { get; set; }
+
+        public Guid? OwnerId { get; set; }
 
         public string? ExternalReference { get; set; }
 

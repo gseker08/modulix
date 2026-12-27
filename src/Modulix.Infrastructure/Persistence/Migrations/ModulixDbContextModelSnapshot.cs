@@ -21962,6 +21962,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ImporterPartyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("RegimeKey")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -22000,6 +22003,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasFilter("[ExternalReference] IS NOT NULL");
 
                     b.HasIndex("TenantId", "ImporterPartyId");
+
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("IX_CustomsDeclarations_Owner");
 
                     b.HasIndex("TenantId", "RegistrationDate");
 

@@ -36,6 +36,9 @@ public sealed class CustomsDeclaration : WarehouseEntity
     public string? ExternalReference { get; internal set; }
 
     public string? Description { get; internal set; }
+
+    /// <summary>Sorumlu kullanıcı (ADR-0083); kayıt kapsamı buna göre uygulanır, boş sorumlu yalnız "Tümü" kapsamında görünür.</summary>
+    public Guid? OwnerId { get; internal set; }
 }
 
 /// <summary>

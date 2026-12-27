@@ -164,6 +164,7 @@ internal sealed class CustomsDeclarationConfiguration : IEntityTypeConfiguration
         builder.Property(d => d.StatusKey).HasMaxLength(ChoiceValueKeys.MaxLength).IsRequired();
         builder.Property(d => d.ExternalReference).HasMaxLength(CustomsDeclaration.ExternalReferenceMaxLength);
         builder.Property(d => d.Description).HasMaxLength(CustomsDeclaration.DescriptionMaxLength);
+        builder.HasIndex(d => new { d.TenantId, d.OwnerId }).HasDatabaseName("IX_CustomsDeclarations_Owner");
 
         builder.HasIndex(d => new { d.TenantId, d.RegistrationNo }).IsUnique().HasDatabaseName("UX_CustomsDeclarations_RegistrationNo");
 
