@@ -37,51 +37,53 @@
 
     @if (editing)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get(selected is null ? "crm.leadForms.new" : "crm.leadForms.edit")</h2>
-            <FormTabs Title="@Texts.Get("crm.leadForms.info")" Label="@Texts.Get("crm.lead.editor.tabs")">
-            <div class="form-grid">
-                <div class="span-all">
-                    <label class="form-label" for="form-name">@Texts.Get("crm.person.firstName")</label>
-                    <input id="form-name" class="form-control" maxlength="100" @bind="name" />
-                    <FieldError Field="name" Errors="errors" />
+        <RecordDialog Message="@message">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get(selected is null ? "crm.leadForms.new" : "crm.leadForms.edit")</h2>
+                <FormTabs Title="@Texts.Get("crm.leadForms.info")" Label="@Texts.Get("crm.lead.editor.tabs")">
+                <div class="form-grid">
+                    <div class="span-all">
+                        <label class="form-label" for="form-name">@Texts.Get("crm.person.firstName")</label>
+                        <input id="form-name" class="form-control" maxlength="100" @bind="name" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="form-owner">@Texts.Get("crm.leadForms.defaultOwner")</label>
+                        <select id="form-owner" class="form-select" @bind="ownerId">
+                            <option value="">@Texts.Get("crm.leadForms.pool")</option>
+                            @foreach (var member in Lookups.Members)
+                            {
+                                <option value="@member.UserId">@member.DisplayName</option>
+                            }
+                        </select>
+                        <small class="text-muted">@Texts.Get("crm.leadForms.ownerHint")</small>
+                        <FieldError Field="defaultOwnerId" Errors="errors" />
+                    </div>
+                    <div class="span-all">
+                        <label class="form-label" for="form-origins">@Texts.Get("crm.leadForms.origins")</label>
+                        <textarea id="form-origins" class="form-control" rows="2" placeholder="@Texts.Get("crm.leadForms.originsPlaceholder")" @bind="origins"></textarea>
+                        <FieldError Field="allowedOrigins" Errors="errors" />
+                    </div>
+                    <div class="form-check-row">
+                        <input id="form-active" class="form-check-input" type="checkbox" @bind="active" />
+                        <label class="form-check-label" for="form-active">@Texts.Get("common.active")</label>
+                    </div>
+                    <div class="form-check-row">
+                        <input id="form-server" class="form-check-input" type="checkbox" @bind="serverOnly" />
+                        <label class="form-check-label" for="form-server">@Texts.Get("crm.leadForms.serverOnly")</label>
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="form-owner">@Texts.Get("crm.leadForms.defaultOwner")</label>
-                    <select id="form-owner" class="form-select" @bind="ownerId">
-                        <option value="">@Texts.Get("crm.leadForms.pool")</option>
-                        @foreach (var member in Lookups.Members)
-                        {
-                            <option value="@member.UserId">@member.DisplayName</option>
-                        }
-                    </select>
-                    <small class="text-muted">@Texts.Get("crm.leadForms.ownerHint")</small>
-                    <FieldError Field="defaultOwnerId" Errors="errors" />
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.dismiss")</button>
+                    @if (selected is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div class="span-all">
-                    <label class="form-label" for="form-origins">@Texts.Get("crm.leadForms.origins")</label>
-                    <textarea id="form-origins" class="form-control" rows="2" placeholder="@Texts.Get("crm.leadForms.originsPlaceholder")" @bind="origins"></textarea>
-                    <FieldError Field="allowedOrigins" Errors="errors" />
-                </div>
-                <div class="form-check-row">
-                    <input id="form-active" class="form-check-input" type="checkbox" @bind="active" />
-                    <label class="form-check-label" for="form-active">@Texts.Get("common.active")</label>
-                </div>
-                <div class="form-check-row">
-                    <input id="form-server" class="form-check-input" type="checkbox" @bind="serverOnly" />
-                    <label class="form-check-label" for="form-server">@Texts.Get("crm.leadForms.serverOnly")</label>
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = false">@Texts.Get("common.dismiss")</button>
-                @if (selected is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (forms is null)

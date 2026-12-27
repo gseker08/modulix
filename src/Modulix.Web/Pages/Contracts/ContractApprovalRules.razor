@@ -22,141 +22,145 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveRuleAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.quoteRules.new") : Texts.Get("crm.quoteRules.edit"))</h2>
-            <FormTabs Title="@Texts.Get("crm.quoteRules.info")" Label="@Texts.Get("contracts.approvalRules.formSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="r-name">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="r-name" class="form-control" maxlength="150" @bind="form.Name" />
-                    <FieldError Field="name" Errors="errors" />
+        <RecordDialog Message="@(failed ? message : null)">
+            <form class="record-form" novalidate @onsubmit="SaveRuleAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("crm.quoteRules.new") : Texts.Get("crm.quoteRules.edit"))</h2>
+                <FormTabs Title="@Texts.Get("crm.quoteRules.info")" Label="@Texts.Get("contracts.approvalRules.formSections")">
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="r-name">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="r-name" class="form-control" maxlength="150" @bind="form.Name" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-step">@Texts.Get("crm.quoteRules.field.step")</label>
+                        <input id="r-step" class="form-control" type="number" min="1" max="9" @bind="form.Step" />
+                        <FieldError Field="step" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-priority">@Texts.Get("crm.quoteRules.field.priority")</label>
+                        <input id="r-priority" class="form-control" type="number" min="0" @bind="form.Priority" />
+                        <FieldError Field="priority" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-type">@Texts.Get("contracts.approvalRules.field.type")</label>
+                        <select id="r-type" class="form-select" @bind="form.ContractType">
+                            <option value="">@Texts.Get("crm.quoteRules.field.currencyAll")</option>
+                            @foreach (var type in Lookups.Choices(ContractsAccess.ContractTypeList, form.ContractType)) { <option value="@type.Key">@type.Label</option> }
+                        </select>
+                        <FieldError Field="contractType" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-gross">@Texts.Get("contracts.approvalRules.field.gross")</label>
+                        <input id="r-gross" class="form-control" type="number" step="0.01" min="0" @bind="form.MinGrossTotal" />
+                        <FieldError Field="minGrossTotal" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-currency">@Texts.Get("crm.quoteRules.field.currency")</label>
+                        <input id="r-currency" class="form-control" maxlength="3" placeholder="@Texts.Get("crm.quoteRules.field.currencyAll")" @bind="form.Currency" />
+                        <FieldError Field="currency" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-discount">@Texts.Get("contracts.approvalRules.field.discount")</label>
+                        <input id="r-discount" class="form-control" type="number" step="any" min="0" max="99.99" @bind="form.MinDiscountPercent" />
+                        <FieldError Field="minDiscountPercent" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-term">@Texts.Get("contracts.approvalRules.field.term")</label>
+                        <input id="r-term" class="form-control" type="number" min="0" max="1200" @bind="form.MinTermMonths" />
+                        <FieldError Field="minTermMonths" Errors="errors" />
+                        <div class="form-text">@Texts.Get("contracts.approvalRules.field.termHelp")</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="r-risk">@Texts.Get("contracts.approvalRules.field.risk")</label>
+                        <select id="r-risk" class="form-select" @bind="form.MinRiskLevel">
+                            <option value="">@Texts.Get("contracts.approvalRules.noCondition")</option>
+                            @foreach (var level in ContractLabels.RiskLevels) { <option value="@level.Key">@level.Label</option> }
+                        </select>
+                        <FieldError Field="minRiskLevel" Errors="errors" />
+                    </div>
+                    <div class="form-check">
+                        <input id="r-nonstd" class="form-check-input" type="checkbox" @bind="form.RequiresNonStandardTerms" />
+                        <label class="form-check-label" for="r-nonstd">@Texts.Get("contracts.approvalRules.field.nonStandard")</label>
+                    </div>
+                    <div>
+                        <label class="form-label" for="approverId">@Texts.Get("contracts.approvalRules.field.approver")</label>
+                        <LookupPicker Id="approverId" LookupKey="contracts.approval-rule.approver" @bind-Value="form.ApproverId" Placeholder="@Texts.Get("crm.quoteRules.anyApprover")"
+                                      Invalid="@(errors?.ContainsKey("approverId") == true)" />
+                        <FieldError Field="approverId" Errors="errors" />
+                    </div>
+                    <div class="form-check">
+                        <input id="r-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
+                        <label class="form-check-label" for="r-active">@Texts.Get("crm.quoteRules.field.active")</label>
+                    </div>
+                    <div class="wide">
+                        <label class="form-label" for="r-description">@Texts.Get("common.field.description")</label>
+                        <textarea id="r-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="r-step">@Texts.Get("crm.quoteRules.field.step")</label>
-                    <input id="r-step" class="form-control" type="number" min="1" max="9" @bind="form.Step" />
-                    <FieldError Field="step" Errors="errors" />
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelRule">@Texts.Get("common.dismiss")</button>
+                    @if (form.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteRuleAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div>
-                    <label class="form-label" for="r-priority">@Texts.Get("crm.quoteRules.field.priority")</label>
-                    <input id="r-priority" class="form-control" type="number" min="0" @bind="form.Priority" />
-                    <FieldError Field="priority" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-type">@Texts.Get("contracts.approvalRules.field.type")</label>
-                    <select id="r-type" class="form-select" @bind="form.ContractType">
-                        <option value="">@Texts.Get("crm.quoteRules.field.currencyAll")</option>
-                        @foreach (var type in Lookups.Choices(ContractsAccess.ContractTypeList, form.ContractType)) { <option value="@type.Key">@type.Label</option> }
-                    </select>
-                    <FieldError Field="contractType" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-gross">@Texts.Get("contracts.approvalRules.field.gross")</label>
-                    <input id="r-gross" class="form-control" type="number" step="0.01" min="0" @bind="form.MinGrossTotal" />
-                    <FieldError Field="minGrossTotal" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-currency">@Texts.Get("crm.quoteRules.field.currency")</label>
-                    <input id="r-currency" class="form-control" maxlength="3" placeholder="@Texts.Get("crm.quoteRules.field.currencyAll")" @bind="form.Currency" />
-                    <FieldError Field="currency" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-discount">@Texts.Get("contracts.approvalRules.field.discount")</label>
-                    <input id="r-discount" class="form-control" type="number" step="any" min="0" max="99.99" @bind="form.MinDiscountPercent" />
-                    <FieldError Field="minDiscountPercent" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="r-term">@Texts.Get("contracts.approvalRules.field.term")</label>
-                    <input id="r-term" class="form-control" type="number" min="0" max="1200" @bind="form.MinTermMonths" />
-                    <FieldError Field="minTermMonths" Errors="errors" />
-                    <div class="form-text">@Texts.Get("contracts.approvalRules.field.termHelp")</div>
-                </div>
-                <div>
-                    <label class="form-label" for="r-risk">@Texts.Get("contracts.approvalRules.field.risk")</label>
-                    <select id="r-risk" class="form-select" @bind="form.MinRiskLevel">
-                        <option value="">@Texts.Get("contracts.approvalRules.noCondition")</option>
-                        @foreach (var level in ContractLabels.RiskLevels) { <option value="@level.Key">@level.Label</option> }
-                    </select>
-                    <FieldError Field="minRiskLevel" Errors="errors" />
-                </div>
-                <div class="form-check">
-                    <input id="r-nonstd" class="form-check-input" type="checkbox" @bind="form.RequiresNonStandardTerms" />
-                    <label class="form-check-label" for="r-nonstd">@Texts.Get("contracts.approvalRules.field.nonStandard")</label>
-                </div>
-                <div>
-                    <label class="form-label" for="approverId">@Texts.Get("contracts.approvalRules.field.approver")</label>
-                    <LookupPicker Id="approverId" LookupKey="contracts.approval-rule.approver" @bind-Value="form.ApproverId" Placeholder="@Texts.Get("crm.quoteRules.anyApprover")"
-                                  Invalid="@(errors?.ContainsKey("approverId") == true)" />
-                    <FieldError Field="approverId" Errors="errors" />
-                </div>
-                <div class="form-check">
-                    <input id="r-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                    <label class="form-check-label" for="r-active">@Texts.Get("crm.quoteRules.field.active")</label>
-                </div>
-                <div class="wide">
-                    <label class="form-label" for="r-description">@Texts.Get("common.field.description")</label>
-                    <textarea id="r-description" class="form-control" rows="2" maxlength="500" @bind="form.Description"></textarea>
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="CancelRule">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteRuleAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (delegationForm is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveDelegationAsync" @onsubmit:preventDefault>
-            <h2>@(delegationForm.Id is null ? Texts.Get("crm.quoteDelegations.new") : Texts.Get("crm.quoteDelegations.edit"))</h2>
-            <p class="text-muted">@Texts.Get("contracts.approvalRules.delegationIntro")</p>
-            <FormTabs Title="@Texts.Get("crm.quoteDelegations.info")" Label="@Texts.Get("contracts.approvalRules.delegationSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="fromUserId">@Texts.Get("crm.quoteDelegations.field.from")</label>
-                    <LookupPicker Id="fromUserId" LookupKey="contracts.approval-delegation.from" @bind-Value="delegationForm.FromUserId" Required="true"
-                                  Invalid="@(delegationErrors?.ContainsKey("fromUserId") == true)" />
-                    <FieldError Field="fromUserId" Errors="delegationErrors" />
+        <RecordDialog Message="@(failed ? message : null)">
+            <form class="record-form" novalidate @onsubmit="SaveDelegationAsync" @onsubmit:preventDefault>
+                <h2>@(delegationForm.Id is null ? Texts.Get("crm.quoteDelegations.new") : Texts.Get("crm.quoteDelegations.edit"))</h2>
+                <p class="text-muted">@Texts.Get("contracts.approvalRules.delegationIntro")</p>
+                <FormTabs Title="@Texts.Get("crm.quoteDelegations.info")" Label="@Texts.Get("contracts.approvalRules.delegationSections")">
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="fromUserId">@Texts.Get("crm.quoteDelegations.field.from")</label>
+                        <LookupPicker Id="fromUserId" LookupKey="contracts.approval-delegation.from" @bind-Value="delegationForm.FromUserId" Required="true"
+                                      Invalid="@(delegationErrors?.ContainsKey("fromUserId") == true)" />
+                        <FieldError Field="fromUserId" Errors="delegationErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="toUserId">@Texts.Get("crm.quoteDelegations.field.to")</label>
+                        <LookupPicker Id="toUserId" LookupKey="contracts.approval-delegation.to" @bind-Value="delegationForm.ToUserId" Required="true"
+                                      Invalid="@(delegationErrors?.ContainsKey("toUserId") == true)" />
+                        <FieldError Field="toUserId" Errors="delegationErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="d-start">@Texts.Get("crm.quoteDelegations.field.start")</label>
+                        <input id="d-start" class="form-control" type="datetime-local" @bind="delegationForm.StartsAt" />
+                        <FieldError Field="startsAt" Errors="delegationErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="d-end">@Texts.Get("crm.quoteDelegations.field.end")</label>
+                        <input id="d-end" class="form-control" type="datetime-local" @bind="delegationForm.EndsAt" />
+                        <FieldError Field="endsAt" Errors="delegationErrors" />
+                    </div>
+                    <div class="form-check">
+                        <input id="d-active" class="form-check-input" type="checkbox" @bind="delegationForm.IsActive" />
+                        <label class="form-check-label" for="d-active">@Texts.Get("crm.quoteDelegations.active")</label>
+                    </div>
+                    <div class="wide">
+                        <label class="form-label" for="d-note">@Texts.Get("crm.quoteDelegations.field.note")</label>
+                        <input id="d-note" class="form-control" maxlength="300" @bind="delegationForm.Note" />
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="toUserId">@Texts.Get("crm.quoteDelegations.field.to")</label>
-                    <LookupPicker Id="toUserId" LookupKey="contracts.approval-delegation.to" @bind-Value="delegationForm.ToUserId" Required="true"
-                                  Invalid="@(delegationErrors?.ContainsKey("toUserId") == true)" />
-                    <FieldError Field="toUserId" Errors="delegationErrors" />
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => delegationForm = null">@Texts.Get("common.dismiss")</button>
+                    @if (delegationForm.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteDelegationAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div>
-                    <label class="form-label" for="d-start">@Texts.Get("crm.quoteDelegations.field.start")</label>
-                    <input id="d-start" class="form-control" type="datetime-local" @bind="delegationForm.StartsAt" />
-                    <FieldError Field="startsAt" Errors="delegationErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="d-end">@Texts.Get("crm.quoteDelegations.field.end")</label>
-                    <input id="d-end" class="form-control" type="datetime-local" @bind="delegationForm.EndsAt" />
-                    <FieldError Field="endsAt" Errors="delegationErrors" />
-                </div>
-                <div class="form-check">
-                    <input id="d-active" class="form-check-input" type="checkbox" @bind="delegationForm.IsActive" />
-                    <label class="form-check-label" for="d-active">@Texts.Get("crm.quoteDelegations.active")</label>
-                </div>
-                <div class="wide">
-                    <label class="form-label" for="d-note">@Texts.Get("crm.quoteDelegations.field.note")</label>
-                    <input id="d-note" class="form-control" maxlength="300" @bind="delegationForm.Note" />
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => delegationForm = null">@Texts.Get("common.dismiss")</button>
-                @if (delegationForm.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteDelegationAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     <section aria-labelledby="rules-title">

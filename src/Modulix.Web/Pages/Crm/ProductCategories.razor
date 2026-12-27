@@ -206,7 +206,7 @@
                                     </div>
                                     <div>
                                         <label class="form-label" for="gen-active">@Texts.Get("common.field.status")</label>
-                                        <select id="gen-active" class="form-select" @bind="genForm.IsActive">
+                                        <select id="gen-active" class="form-select" value="@(genForm.IsActive ? "True" : "False")" @onchange="e => genForm.IsActive = bool.Parse((string)e.Value!)">
                                             <option value="True">@Texts.Get("common.active")</option>
                                             <option value="False">@Texts.Get("common.inactive")</option>
                                         </select>

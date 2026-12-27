@@ -1,0 +1,34 @@
+@* Kayıt formu penceresi (docs/design-system/component-catalog.md → RecordDialog): listedeki "Yeni …" ve "Düzenle" formu listeyi aşağı
+   itmeden pencerede açılır. İçerik kendi başlığını ve İptal / Kaydet düğmelerini taşır: form-toolbar ya da ilk h2 üstte, form-actions altta
+   sabit kalır, arası kayar. Escape ve arka plana tıklama kapatmaz; yazılan bilgi yanlışlıkla kaybolmaz. *@
+<div class="mx-modal-backdrop"></div>
+<div class="mx-modal record-dialog" role="dialog" aria-modal="true" aria-label="@(Label ?? Texts.Get("common.recordForm"))" tabindex="-1" @ref="panel">
+    @if (!string.IsNullOrEmpty(Message))
+    {
+        <div class="alert alert-danger" role="alert">@Message</div>
+    }
+    @ChildContent
+</div>
+
+@code {
+    private ElementReference panel;
+
+    /// <summary>Ekran okuyucu için pencerenin adı; verilmezse genel "Kayıt formu".</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>Sayfanın hata iletisi; pencere sayfayı örttüğü için burada da gösterilir.</summary>
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await panel.FocusAsync();
+        }
+    }
+}

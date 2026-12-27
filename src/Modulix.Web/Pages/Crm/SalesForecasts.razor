@@ -18,62 +18,64 @@
 
     @if (creating)
     {
-        <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault aria-labelledby="sf-new-title">
-            <h2 id="sf-new-title">@Texts.Get("crm.salesForecasts.newTitle")</h2>
-            <p class="small text-muted">@Texts.Get("crm.salesForecasts.newHelp")</p>
-            <ErrorSummary Errors="createErrors" />
-            @if (createMessage is not null)
-            {
-                <div class="alert alert-danger" role="alert">@createMessage</div>
-            }
-            <FormTabs Title="@Texts.Get("crm.salesForecasts.info")" Label="@Texts.Get("crm.salesForecasts.formSections")">
-            <div class="form-grid">
-                <div class="span-3">
-                    <label class="form-label required" for="sf-kind">@Texts.Get("crm.sales.periodKind")</label>
-                    <select id="sf-kind" class="form-select" required aria-required="true" @bind="newKind">
-                        @foreach (var (key, label) in SalesLabels.PeriodKinds) { <option value="@key">@label</option> }
-                    </select>
-                    <FieldError Field="kind" Errors="createErrors" />
-                </div>
-                <div class="span-3">
-                    <label class="form-label" for="sf-anchor">@Texts.Get("crm.sales.anchorDay")</label>
-                    <input id="sf-anchor" class="form-control" type="date" @bind="newAnchor" />
-                    <FieldError Field="anchor" Errors="createErrors" />
-                </div>
-                <div class="span-3">
-                    <label class="form-label required" for="sf-scope">@Texts.Get("crm.salesForecasts.scope")</label>
-                    <select id="sf-scope" class="form-select" required aria-required="true" @bind="newScope" @bind:after="ScopeChanged">
-                        @foreach (var (key, label) in SalesLabels.Scopes.Where(x => x.Key != SalesTargetScopes.Team)) { <option value="@key">@label</option> }
-                    </select>
-                    <FieldError Field="scopeType" Errors="createErrors" />
-                </div>
-                @if (newScope == SalesTargetScopes.User)
+        <RecordDialog>
+            <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault aria-labelledby="sf-new-title">
+                <h2 id="sf-new-title">@Texts.Get("crm.salesForecasts.newTitle")</h2>
+                <p class="small text-muted">@Texts.Get("crm.salesForecasts.newHelp")</p>
+                <ErrorSummary Errors="createErrors" />
+                @if (createMessage is not null)
                 {
-                    <div class="span-3">
-                        <label class="form-label required" for="sf-user">@Texts.Get("crm.sales-scope.user")</label>
-                        <select id="sf-user" class="form-select" required aria-required="true" @bind="newUser">
-                            <option value="">@Texts.Get("common.choose")</option>
-                            @foreach (var member in Lookups.Members) { <option value="@member.UserId">@member.DisplayName</option> }
-                        </select>
-                        <FieldError Field="scopeUserId" Errors="createErrors" />
-                    </div>
+                    <div class="alert alert-danger" role="alert">@createMessage</div>
                 }
-                <div class="span-3">
-                    <label class="form-label" for="sf-currency">@Texts.Get("crm.sales.currency")</label>
-                    <input id="sf-currency" class="form-control" maxlength="3" placeholder="@Regional.Currency" aria-describedby="sf-currency-help" @bind="newCurrency" />
-                    <div id="sf-currency-help" class="form-text">@Texts.Get("crm.salesForecasts.currencyHelp")</div>
-                    <FieldError Field="currency" Errors="createErrors" />
+                <FormTabs Title="@Texts.Get("crm.salesForecasts.info")" Label="@Texts.Get("crm.salesForecasts.formSections")">
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="sf-kind">@Texts.Get("crm.sales.periodKind")</label>
+                        <select id="sf-kind" class="form-select" required aria-required="true" @bind="newKind">
+                            @foreach (var (key, label) in SalesLabels.PeriodKinds) { <option value="@key">@label</option> }
+                        </select>
+                        <FieldError Field="kind" Errors="createErrors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label" for="sf-anchor">@Texts.Get("crm.sales.anchorDay")</label>
+                        <input id="sf-anchor" class="form-control" type="date" @bind="newAnchor" />
+                        <FieldError Field="anchor" Errors="createErrors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="sf-scope">@Texts.Get("crm.salesForecasts.scope")</label>
+                        <select id="sf-scope" class="form-select" required aria-required="true" @bind="newScope" @bind:after="ScopeChanged">
+                            @foreach (var (key, label) in SalesLabels.Scopes.Where(x => x.Key != SalesTargetScopes.Team)) { <option value="@key">@label</option> }
+                        </select>
+                        <FieldError Field="scopeType" Errors="createErrors" />
+                    </div>
+                    @if (newScope == SalesTargetScopes.User)
+                    {
+                        <div class="span-3">
+                            <label class="form-label required" for="sf-user">@Texts.Get("crm.sales-scope.user")</label>
+                            <select id="sf-user" class="form-select" required aria-required="true" @bind="newUser">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var member in Lookups.Members) { <option value="@member.UserId">@member.DisplayName</option> }
+                            </select>
+                            <FieldError Field="scopeUserId" Errors="createErrors" />
+                        </div>
+                    }
+                    <div class="span-3">
+                        <label class="form-label" for="sf-currency">@Texts.Get("crm.sales.currency")</label>
+                        <input id="sf-currency" class="form-control" maxlength="3" placeholder="@Regional.Currency" aria-describedby="sf-currency-help" @bind="newCurrency" />
+                        <div id="sf-currency-help" class="form-text">@Texts.Get("crm.salesForecasts.currencyHelp")</div>
+                        <FieldError Field="currency" Errors="createErrors" />
+                    </div>
                 </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-                    @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
-                    @Texts.Get("crm.salesForecasts.create")
-                </button>
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelCreate">@Texts.Get("common.dismiss")</button>
-            </div>
-        </form>
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                        @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                        @Texts.Get("crm.salesForecasts.create")
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelCreate">@Texts.Get("common.dismiss")</button>
+                </div>
+            </form>
+        </RecordDialog>
     }
 
     <form class="form-grid mb-3" @onsubmit="LoadAsync" @onsubmit:preventDefault aria-label="@Texts.Get("crm.salesForecasts.filters")">

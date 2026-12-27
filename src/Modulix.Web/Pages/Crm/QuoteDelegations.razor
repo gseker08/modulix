@@ -22,51 +22,53 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@(form.Id is null ? Texts.Get("crm.quoteDelegations.new") : Texts.Get("crm.quoteDelegations.edit"))</h2>
-            <FormTabs Title="@Texts.Get("crm.quoteDelegations.info")" Label="@Texts.Get("crm.quoteDelegations.formSections")">
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="fromUserId">@Texts.Get("crm.quoteDelegations.field.from")</label>
-                    <LookupPicker Id="fromUserId" LookupKey="crm.quote-approval-delegation.from" @bind-Value="form.FromUserId" Required="true"
-                                  Invalid="@(errors?.ContainsKey("fromUserId") == true)" />
-                    <FieldError Field="fromUserId" Errors="errors" />
+        <RecordDialog Message="@(failed ? message : null)">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@(form.Id is null ? Texts.Get("crm.quoteDelegations.new") : Texts.Get("crm.quoteDelegations.edit"))</h2>
+                <FormTabs Title="@Texts.Get("crm.quoteDelegations.info")" Label="@Texts.Get("crm.quoteDelegations.formSections")">
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="fromUserId">@Texts.Get("crm.quoteDelegations.field.from")</label>
+                        <LookupPicker Id="fromUserId" LookupKey="crm.quote-approval-delegation.from" @bind-Value="form.FromUserId" Required="true"
+                                      Invalid="@(errors?.ContainsKey("fromUserId") == true)" />
+                        <FieldError Field="fromUserId" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="toUserId">@Texts.Get("crm.quoteDelegations.field.to")</label>
+                        <LookupPicker Id="toUserId" LookupKey="crm.quote-approval-delegation.to" @bind-Value="form.ToUserId" Required="true"
+                                      Invalid="@(errors?.ContainsKey("toUserId") == true)" />
+                        <FieldError Field="toUserId" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="d-start">@Texts.Get("crm.quoteDelegations.field.start")</label>
+                        <input id="d-start" class="form-control" type="datetime-local" @bind="form.StartsAt" />
+                        <FieldError Field="startsAt" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="d-end">@Texts.Get("crm.quoteDelegations.field.end")</label>
+                        <input id="d-end" class="form-control" type="datetime-local" @bind="form.EndsAt" />
+                        <FieldError Field="endsAt" Errors="errors" />
+                    </div>
+                    <div class="form-check">
+                        <input id="d-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
+                        <label class="form-check-label" for="d-active">@Texts.Get("crm.quoteDelegations.active")</label>
+                    </div>
+                    <div class="wide">
+                        <label class="form-label" for="d-note">@Texts.Get("crm.quoteDelegations.field.note")</label>
+                        <input id="d-note" class="form-control" maxlength="300" @bind="form.Note" />
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="toUserId">@Texts.Get("crm.quoteDelegations.field.to")</label>
-                    <LookupPicker Id="toUserId" LookupKey="crm.quote-approval-delegation.to" @bind-Value="form.ToUserId" Required="true"
-                                  Invalid="@(errors?.ContainsKey("toUserId") == true)" />
-                    <FieldError Field="toUserId" Errors="errors" />
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
+                    @if (form.Id is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
+                    }
                 </div>
-                <div>
-                    <label class="form-label" for="d-start">@Texts.Get("crm.quoteDelegations.field.start")</label>
-                    <input id="d-start" class="form-control" type="datetime-local" @bind="form.StartsAt" />
-                    <FieldError Field="startsAt" Errors="errors" />
-                </div>
-                <div>
-                    <label class="form-label" for="d-end">@Texts.Get("crm.quoteDelegations.field.end")</label>
-                    <input id="d-end" class="form-control" type="datetime-local" @bind="form.EndsAt" />
-                    <FieldError Field="endsAt" Errors="errors" />
-                </div>
-                <div class="form-check">
-                    <input id="d-active" class="form-check-input" type="checkbox" @bind="form.IsActive" />
-                    <label class="form-check-label" for="d-active">@Texts.Get("crm.quoteDelegations.active")</label>
-                </div>
-                <div class="wide">
-                    <label class="form-label" for="d-note">@Texts.Get("crm.quoteDelegations.field.note")</label>
-                    <input id="d-note" class="form-control" maxlength="300" @bind="form.Note" />
-                </div>
-            </div>
-            </FormTabs>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
-                @if (form.Id is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 
     @if (items is null)

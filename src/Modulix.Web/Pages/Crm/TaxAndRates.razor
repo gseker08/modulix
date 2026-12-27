@@ -24,50 +24,53 @@
 
         @if (taxForm is not null)
         {
-            <FormTabs Title="@Texts.Get("crm.taxAndRates.taxForm")" Label="@Texts.Get("crm.taxAndRates.taxFormSections")">
-            <form class="form-grid" novalidate @onsubmit="SaveTaxAsync" @onsubmit:preventDefault>
-                <div>
-                    <label class="form-label" for="taxCode">@Texts.Get("crm.products.field.code")</label>
-                    <input id="taxCode" class="form-control" maxlength="30" @bind="taxForm.Code" />
-                    <FieldError Field="code" Errors="taxErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="taxName">@Texts.Get("common.field.nameRequired")</label>
-                    <input id="taxName" class="form-control" maxlength="100" @bind="taxForm.Name" />
-                    <FieldError Field="name" Errors="taxErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="taxRate">@Texts.Get("crm.taxAndRates.field.rate")</label>
-                    <input id="taxRate" class="form-control" type="number" step="any" min="0" max="100" @bind="taxForm.Rate" />
-                    <FieldError Field="ratePercent" Errors="taxErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="taxFrom">@Texts.Get("crm.taxAndRates.field.validFrom")</label>
-                    <input id="taxFrom" class="form-control" type="date" @bind="taxForm.ValidFrom" />
-                    <FieldError Field="validFrom" Errors="taxErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="taxTo">@Texts.Get("crm.taxAndRates.field.validTo")</label>
-                    <input id="taxTo" class="form-control" type="date" @bind="taxForm.ValidTo" />
-                    <FieldError Field="validTo" Errors="taxErrors" />
-                </div>
-                <div>
-                    <label class="form-label" for="taxActive">@Texts.Get("common.field.status")</label>
-                    <select id="taxActive" class="form-select" @bind="taxForm.IsActive">
-                        <option value="True">@Texts.Get("common.active")</option>
-                        <option value="False">@Texts.Get("common.inactive")</option>
-                    </select>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="() => taxForm = null">@Texts.Get("common.dismiss")</button>
-                    @if (taxForm.Id is not null)
-                    {
-                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteTaxAsync">@Texts.Get("common.delete")</button>
-                    }
-                </div>
-            </form>
-            </FormTabs>
+            <RecordDialog Message="@message">
+                <h2>@Texts.Get("crm.taxAndRates.taxForm")</h2>
+                <FormTabs Title="@Texts.Get("crm.taxAndRates.taxForm")" Label="@Texts.Get("crm.taxAndRates.taxFormSections")">
+                <form class="form-grid" novalidate @onsubmit="SaveTaxAsync" @onsubmit:preventDefault>
+                    <div>
+                        <label class="form-label" for="taxCode">@Texts.Get("crm.products.field.code")</label>
+                        <input id="taxCode" class="form-control" maxlength="30" @bind="taxForm.Code" />
+                        <FieldError Field="code" Errors="taxErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="taxName">@Texts.Get("common.field.nameRequired")</label>
+                        <input id="taxName" class="form-control" maxlength="100" @bind="taxForm.Name" />
+                        <FieldError Field="name" Errors="taxErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="taxRate">@Texts.Get("crm.taxAndRates.field.rate")</label>
+                        <input id="taxRate" class="form-control" type="number" step="any" min="0" max="100" @bind="taxForm.Rate" />
+                        <FieldError Field="ratePercent" Errors="taxErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="taxFrom">@Texts.Get("crm.taxAndRates.field.validFrom")</label>
+                        <input id="taxFrom" class="form-control" type="date" @bind="taxForm.ValidFrom" />
+                        <FieldError Field="validFrom" Errors="taxErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="taxTo">@Texts.Get("crm.taxAndRates.field.validTo")</label>
+                        <input id="taxTo" class="form-control" type="date" @bind="taxForm.ValidTo" />
+                        <FieldError Field="validTo" Errors="taxErrors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="taxActive">@Texts.Get("common.field.status")</label>
+                        <select id="taxActive" class="form-select" value="@(taxForm.IsActive ? "True" : "False")" @onchange="e => taxForm.IsActive = bool.Parse((string)e.Value!)">
+                            <option value="True">@Texts.Get("common.active")</option>
+                            <option value="False">@Texts.Get("common.inactive")</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => taxForm = null">@Texts.Get("common.dismiss")</button>
+                        @if (taxForm.Id is not null)
+                        {
+                            <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="DeleteTaxAsync">@Texts.Get("common.delete")</button>
+                        }
+                    </div>
+                </form>
+                </FormTabs>
+            </RecordDialog>
         }
 
         @if (taxes is null)

@@ -54,7 +54,7 @@
                         <td data-label="@Texts.Get("common.field.kind")">@(t.ContractType is null ? Texts.Get("contracts.templates.anyType") : Lookups.Label(ContractsAccess.ContractTypeList, t.ContractType))</td>
                         <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@TemplateLabels.StatusBadge(t.Status)">@TemplateLabels.Label(TemplateLabels.Statuses, t.Status)</span></td>
                         <td data-label="@Texts.Get("contracts.templates.col.published")">@(t.PublishedVersionNo is { } n ? Texts.Get("contracts.versionNo", n) : "—")</td>
-                        <td data-label="@Texts.Get("crm.lead.actions")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SelectAsync(t)">@(CanEdit ? Texts.Get("contracts.templates.openEdit") : Texts.Get("contracts.templates.view"))</button></td>
+                        <td data-label="@Texts.Get("crm.lead.actions")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => SelectAsync(t)">@(CanEdit ? Texts.Get("contracts.templates.openEdit") : Texts.Get("contracts.templates.view"))</button></td>
                     </tr>
                 }
             </tbody>
@@ -63,184 +63,186 @@
 
     @if (form is not null)
     {
-        <section aria-labelledby="template-editor-title" class="template-editor">
-            <h2 id="template-editor-title">@(selected is null ? Texts.Get("contracts.templates.new") : selected.Name)</h2>
-            @if (selected is not null)
-            {
-                <p class="text-muted">
-                    <span class="badge stage-@TemplateLabels.StatusBadge(selected.Status)">@TemplateLabels.Label(TemplateLabels.Statuses, selected.Status)</span>
-                    @if (selected.PublishedVersionNo is { } pv) { <text> @Texts.Get("contracts.templates.publishedVersion", pv)</text> }
-                    @if (HasUnpublishedChanges) { <strong> @Texts.Get("contracts.templates.unpublishedChanges")</strong> }
-                </p>
-            }
-            @if (selected?.Status == "Archived")
-            {
-                <div class="alert alert-info" role="status">@Texts.Get("contracts.templates.archivedReadOnly")</div>
-            }
+        <RecordDialog Message="@(noticeFailed ? notice : null)">
+            <section aria-labelledby="template-editor-title" class="template-editor">
+                <h2 id="template-editor-title">@(selected is null ? Texts.Get("contracts.templates.new") : selected.Name)</h2>
+                @if (selected is not null)
+                {
+                    <p class="text-muted">
+                        <span class="badge stage-@TemplateLabels.StatusBadge(selected.Status)">@TemplateLabels.Label(TemplateLabels.Statuses, selected.Status)</span>
+                        @if (selected.PublishedVersionNo is { } pv) { <text> @Texts.Get("contracts.templates.publishedVersion", pv)</text> }
+                        @if (HasUnpublishedChanges) { <strong> @Texts.Get("contracts.templates.unpublishedChanges")</strong> }
+                    </p>
+                }
+                @if (selected?.Status == "Archived")
+                {
+                    <div class="alert alert-info" role="status">@Texts.Get("contracts.templates.archivedReadOnly")</div>
+                }
 
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("contracts.templates.formSections")" />
-                <fieldset disabled="@(!CanEditSelected || busy)">
-                    <legend class="visually-hidden">@Texts.Get("contracts.templates.info")</legend>
-                    @if (errors is { Count: > 0 })
-                    {
-                        <div class="alert alert-danger" role="alert">
-                            <strong>@Texts.Get("common.errorSummary")</strong>
-                            <ul class="mb-0">@foreach (var (_, messages) in errors) { foreach (var text in messages) { <li>@text</li> } }</ul>
+                <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("contracts.templates.formSections")" />
+                    <fieldset disabled="@(!CanEditSelected || busy)">
+                        <legend class="visually-hidden">@Texts.Get("contracts.templates.info")</legend>
+                        @if (errors is { Count: > 0 })
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                <strong>@Texts.Get("common.errorSummary")</strong>
+                                <ul class="mb-0">@foreach (var (_, messages) in errors) { foreach (var text in messages) { <li>@text</li> } }</ul>
+                            </div>
+                        }
+                        <TabPanel State="tabs" Key="form-genel">
+                        <div class="form-grid" @oninput="() => dirty = true" @onchange="() => dirty = true">
+                            <div class="span-6">
+                                <label class="form-label required" for="t-name">@Texts.Get("common.field.name")</label>
+                                <input id="t-name" class="form-control" maxlength="150" aria-required="true" @bind="form.Name" />
+                                <FieldError Field="name" Errors="errors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="t-lang">@Texts.Get("contracts.templates.col.language")</label>
+                                <select id="t-lang" class="form-select" @bind="form.Language">
+                                    <option value="tr">@Texts.Get("contracts.templates.language.tr")</option>
+                                    <option value="en">@Texts.Get("contracts.templates.language.en")</option>
+                                </select>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="t-type">@Texts.Get("contracts.templates.contractType")</label>
+                                <select id="t-type" class="form-select" @bind="form.ContractType">
+                                    <option value="">@Texts.Get("contracts.templates.anyType")</option>
+                                    @foreach (var t in Lookups.Choices(ContractsAccess.ContractTypeList, form.ContractType)) { <option value="@t.Key">@t.Label</option> }
+                                </select>
+                                <FieldError Field="contractType" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="t-scope">@Texts.Get("contracts.templates.usageScope")</label>
+                                <input id="t-scope" class="form-control" maxlength="100" @bind="form.UsageScope" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="t-desc">@Texts.Get("common.field.description")</label>
+                                <input id="t-desc" class="form-control" maxlength="2000" @bind="form.Description" />
+                            </div>
+                            <div class="span-12 form-check">
+                                <input id="t-example" type="checkbox" class="form-check-input" @bind="form.IsExample" />
+                                <label class="form-check-label" for="t-example">@Texts.Get("contracts.templates.isExample")</label>
+                            </div>
                         </div>
-                    }
-                    <TabPanel State="tabs" Key="form-genel">
-                    <div class="form-grid" @oninput="() => dirty = true" @onchange="() => dirty = true">
-                        <div class="span-6">
-                            <label class="form-label required" for="t-name">@Texts.Get("common.field.name")</label>
-                            <input id="t-name" class="form-control" maxlength="150" aria-required="true" @bind="form.Name" />
-                            <FieldError Field="name" Errors="errors" />
+                        </TabPanel>
+                        <TabPanel State="tabs" Key="form-metin">
+                        <div class="form-grid" @oninput="() => dirty = true" @onchange="() => dirty = true">
+                            <div class="span-12">
+                                <label class="form-label required" for="t-body">@Texts.Get("contracts.templates.body")</label>
+                                <textarea id="t-body" class="form-control template-body" maxlength="20000" aria-required="true" aria-describedby="t-body-help" @bind="form.Body" @bind:event="oninput"></textarea>
+                                <small id="t-body-help" class="text-muted">
+                                    @((MarkupString)Texts.Get("contracts.templates.bodyHelp", "<code>#</code>", "<code>##</code>", "<code>{{kalem_tablosu}}</code>, <code>{{taraflar_listesi}}</code>, <code>{{imza_alani}}</code>, <code>{{sayfa_sonu}}</code>"))
+                                </small>
+                                <FieldError Field="body" Errors="errors" />
+                            </div>
                         </div>
-                        <div class="span-3">
-                            <label class="form-label" for="t-lang">@Texts.Get("contracts.templates.col.language")</label>
-                            <select id="t-lang" class="form-select" @bind="form.Language">
-                                <option value="tr">@Texts.Get("contracts.templates.language.tr")</option>
-                                <option value="en">@Texts.Get("contracts.templates.language.en")</option>
-                            </select>
-                        </div>
-                        <div class="span-3">
-                            <label class="form-label" for="t-type">@Texts.Get("contracts.templates.contractType")</label>
-                            <select id="t-type" class="form-select" @bind="form.ContractType">
-                                <option value="">@Texts.Get("contracts.templates.anyType")</option>
-                                @foreach (var t in Lookups.Choices(ContractsAccess.ContractTypeList, form.ContractType)) { <option value="@t.Key">@t.Label</option> }
-                            </select>
-                            <FieldError Field="contractType" Errors="errors" />
-                        </div>
-                        <div class="span-6">
-                            <label class="form-label" for="t-scope">@Texts.Get("contracts.templates.usageScope")</label>
-                            <input id="t-scope" class="form-control" maxlength="100" @bind="form.UsageScope" />
-                        </div>
-                        <div class="span-6">
-                            <label class="form-label" for="t-desc">@Texts.Get("common.field.description")</label>
-                            <input id="t-desc" class="form-control" maxlength="2000" @bind="form.Description" />
-                        </div>
-                        <div class="span-12 form-check">
-                            <input id="t-example" type="checkbox" class="form-check-input" @bind="form.IsExample" />
-                            <label class="form-check-label" for="t-example">@Texts.Get("contracts.templates.isExample")</label>
-                        </div>
-                    </div>
-                    </TabPanel>
-                    <TabPanel State="tabs" Key="form-metin">
-                    <div class="form-grid" @oninput="() => dirty = true" @onchange="() => dirty = true">
-                        <div class="span-12">
-                            <label class="form-label required" for="t-body">@Texts.Get("contracts.templates.body")</label>
-                            <textarea id="t-body" class="form-control template-body" maxlength="20000" aria-required="true" aria-describedby="t-body-help" @bind="form.Body" @bind:event="oninput"></textarea>
-                            <small id="t-body-help" class="text-muted">
-                                @((MarkupString)Texts.Get("contracts.templates.bodyHelp", "<code>#</code>", "<code>##</code>", "<code>{{kalem_tablosu}}</code>, <code>{{taraflar_listesi}}</code>, <code>{{imza_alani}}</code>, <code>{{sayfa_sonu}}</code>"))
-                            </small>
-                            <FieldError Field="body" Errors="errors" />
-                        </div>
-                    </div>
-                <details class="variable-catalog">
-                    <summary>@Texts.Get("contracts.templates.variables", variables.Count)</summary>
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("contracts.templates.variablesCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.variable")</th><th scope="col">@Texts.Get("contracts.templates.col.meaning")</th><th scope="col">@Texts.Get("contracts.templates.col.group")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.add")</span></th></tr></thead>
-                        <tbody>
-                            @foreach (var v in variables)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("contracts.templates.col.variable")"><code>@("{{" + v.Key + "}}")</code></td>
-                                    <td data-label="@Texts.Get("contracts.templates.col.meaning")">@v.Label @if (v.Financial) { <span class="badge stage-onhold" title="@Texts.Get("contracts.templates.financialHint")">@Texts.Get("contracts.templates.financial")</span> }</td>
-                                    <td data-label="@Texts.Get("contracts.templates.col.group")">@v.Group</td>
-                                    <td data-label="@Texts.Get("common.add")">
-                                        @if (CanEditSelected)
-                                        {
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Insert(v)">@Texts.Get("contracts.templates.insert")</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </details>
-                    </TabPanel>
-                </fieldset>
-
-                <div class="form-actions">
-                    @if (CanEditSelected)
-                    {
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@(selected is null ? Texts.Get("contracts.templates.createDraft") : Texts.Get("common.save"))</button>
-                    }
-                    @if (selected is not null && CanPublish && selected.Status != "Archived")
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@(busy || dirty)" title="@(dirty ? Texts.Get("contracts.templates.saveFirst") : null)" @onclick='() => StartAsync("publish")'>@TemplateLabels.Action("publish")</button>
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick='() => StartAsync("archive")'>@TemplateLabels.Action("archive")</button>
-                    }
-                    @if (selected is { Status: "Archived" } && CanPublish)
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick='() => StartAsync("restore")'>@TemplateLabels.Action("restore")</button>
-                    }
-                    <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
-                    @if (dirty) { <span class="text-muted" role="status">@Texts.Get("crm.quoteDetail.unsaved")</span> }
-                </div>
-            </form>
-
-            @if (action is not null)
-            {
-                <form class="record-form" novalidate @onsubmit="ConfirmActionAsync" @onsubmit:preventDefault>
-                    <label class="form-label" for="t-reason">@(action == "publish" ? Texts.Get("contracts.templates.publishNote") : Texts.Get("contracts.templates.archiveReason"))</label>
-                    @if (action != "restore")
-                    {
-                        <textarea id="t-reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
-                    }
-                    <FieldError Field="reason" Errors="errors" />
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@TemplateLabels.Action(action)</button>
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => action = null">@Texts.Get("common.dismiss")</button>
-                    </div>
-                </form>
-            }
-
-            @if (selected is not null)
-            {
-                <section aria-labelledby="preview-title">
-                    <h3 id="preview-title">@Texts.Get("contracts.templates.preview")</h3>
-                    <p class="text-muted">@Texts.Get("contracts.templates.previewHelp")</p>
-                    <div class="form-grid">
-                        <div class="span-6">
-                            <label class="form-label" for="previewContract">@Texts.Get("contracts.list.col.contract")</label>
-                            <LookupPicker Id="previewContract" LookupKey="contracts.contract.previous" @bind-Value="previewContractId" Placeholder="@Texts.Get("contracts.templates.pickContract")" />
-                        </div>
-                        <div class="span-6 align-self-end">
-                            <button type="button" class="btn btn-outline-secondary" disabled="@(previewContractId is null || busy)" @onclick="PreviewAsync">@Texts.Get("contracts.templates.previewButton")</button>
-                        </div>
-                    </div>
-                    <RenderedDocumentView Preview="preview" />
-                </section>
-
-                <section aria-labelledby="versions-title">
-                    <h3 id="versions-title">@Texts.Get("contracts.templates.versions")</h3>
-                    @if (versions.Count == 0)
-                    {
-                        <EmptyState Title="@Texts.Get("contracts.templates.noVersions")" />
-                    }
-                    else
-                    {
+                    <details class="variable-catalog">
+                        <summary>@Texts.Get("contracts.templates.variables", variables.Count)</summary>
                         <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("contracts.templates.versionsCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.version")</th><th scope="col">@Texts.Get("contracts.templates.col.publishedAt")</th><th scope="col">@Texts.Get("contracts.templates.col.hash")</th><th scope="col">@Texts.Get("contracts.field.notes")</th></tr></thead>
+                            <caption class="visually-hidden">@Texts.Get("contracts.templates.variablesCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.variable")</th><th scope="col">@Texts.Get("contracts.templates.col.meaning")</th><th scope="col">@Texts.Get("contracts.templates.col.group")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.add")</span></th></tr></thead>
                             <tbody>
-                                @foreach (var v in versions)
+                                @foreach (var v in variables)
                                 {
                                     <tr>
-                                        <td data-label="@Texts.Get("contracts.templates.col.version")">@(v.IsExample ? Texts.Get("contracts.templates.versionExample", v.VersionNo) : Texts.Get("contracts.versionNo", v.VersionNo))</td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.publishedAt")">@CrmLabels.Time(v.PublishedAt) · @Lookups.MemberName(v.PublishedBy)</td>
-                                        <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
-                                        <td data-label="@Texts.Get("contracts.field.notes")">@v.Notes</td>
+                                        <td data-label="@Texts.Get("contracts.templates.col.variable")"><code>@("{{" + v.Key + "}}")</code></td>
+                                        <td data-label="@Texts.Get("contracts.templates.col.meaning")">@v.Label @if (v.Financial) { <span class="badge stage-onhold" title="@Texts.Get("contracts.templates.financialHint")">@Texts.Get("contracts.templates.financial")</span> }</td>
+                                        <td data-label="@Texts.Get("contracts.templates.col.group")">@v.Group</td>
+                                        <td data-label="@Texts.Get("common.add")">
+                                            @if (CanEditSelected)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Insert(v)">@Texts.Get("contracts.templates.insert")</button>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
                         </table>
-                    }
-                </section>
-            }
-        </section>
+                    </details>
+                        </TabPanel>
+                    </fieldset>
+
+                    <div class="form-actions">
+                        @if (CanEditSelected)
+                        {
+                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@(selected is null ? Texts.Get("contracts.templates.createDraft") : Texts.Get("common.save"))</button>
+                        }
+                        @if (selected is not null && CanPublish && selected.Status != "Archived")
+                        {
+                            <button type="button" class="btn btn-outline-primary" disabled="@(busy || dirty)" title="@(dirty ? Texts.Get("contracts.templates.saveFirst") : null)" @onclick='() => StartAsync("publish")'>@TemplateLabels.Action("publish")</button>
+                            <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick='() => StartAsync("archive")'>@TemplateLabels.Action("archive")</button>
+                        }
+                        @if (selected is { Status: "Archived" } && CanPublish)
+                        {
+                            <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick='() => StartAsync("restore")'>@TemplateLabels.Action("restore")</button>
+                        }
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.close")</button>
+                        @if (dirty) { <span class="text-muted" role="status">@Texts.Get("crm.quoteDetail.unsaved")</span> }
+                    </div>
+                </form>
+
+                @if (action is not null)
+                {
+                    <form class="record-form" novalidate @onsubmit="ConfirmActionAsync" @onsubmit:preventDefault>
+                        <label class="form-label" for="t-reason">@(action == "publish" ? Texts.Get("contracts.templates.publishNote") : Texts.Get("contracts.templates.archiveReason"))</label>
+                        @if (action != "restore")
+                        {
+                            <textarea id="t-reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
+                        }
+                        <FieldError Field="reason" Errors="errors" />
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@TemplateLabels.Action(action)</button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => action = null">@Texts.Get("common.dismiss")</button>
+                        </div>
+                    </form>
+                }
+
+                @if (selected is not null)
+                {
+                    <section aria-labelledby="preview-title">
+                        <h3 id="preview-title">@Texts.Get("contracts.templates.preview")</h3>
+                        <p class="text-muted">@Texts.Get("contracts.templates.previewHelp")</p>
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="previewContract">@Texts.Get("contracts.list.col.contract")</label>
+                                <LookupPicker Id="previewContract" LookupKey="contracts.contract.previous" @bind-Value="previewContractId" Placeholder="@Texts.Get("contracts.templates.pickContract")" />
+                            </div>
+                            <div class="span-6 align-self-end">
+                                <button type="button" class="btn btn-outline-secondary" disabled="@(previewContractId is null || busy)" @onclick="PreviewAsync">@Texts.Get("contracts.templates.previewButton")</button>
+                            </div>
+                        </div>
+                        <RenderedDocumentView Preview="preview" />
+                    </section>
+
+                    <section aria-labelledby="versions-title">
+                        <h3 id="versions-title">@Texts.Get("contracts.templates.versions")</h3>
+                        @if (versions.Count == 0)
+                        {
+                            <EmptyState Title="@Texts.Get("contracts.templates.noVersions")" />
+                        }
+                        else
+                        {
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("contracts.templates.versionsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.templates.col.version")</th><th scope="col">@Texts.Get("contracts.templates.col.publishedAt")</th><th scope="col">@Texts.Get("contracts.templates.col.hash")</th><th scope="col">@Texts.Get("contracts.field.notes")</th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in versions)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("contracts.templates.col.version")">@(v.IsExample ? Texts.Get("contracts.templates.versionExample", v.VersionNo) : Texts.Get("contracts.versionNo", v.VersionNo))</td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.publishedAt")">@CrmLabels.Time(v.PublishedAt) · @Lookups.MemberName(v.PublishedBy)</td>
+                                            <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
+                                            <td data-label="@Texts.Get("contracts.field.notes")">@v.Notes</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </section>
+                }
+            </section>
+        </RecordDialog>
     }
 </AuthGate>
 

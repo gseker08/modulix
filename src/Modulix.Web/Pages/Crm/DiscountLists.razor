@@ -477,7 +477,7 @@
         }
         <div>
             <label class="form-label" for="@($"dlActive{existing}")">@Texts.Get("crm.discountLists.field.active")</label>
-            <select id="@($"dlActive{existing}")" class="form-select" @bind="f.IsActive">
+            <select id="@($"dlActive{existing}")" class="form-select" value="@(f.IsActive ? "True" : "False")" @onchange="e => f.IsActive = bool.Parse((string)e.Value!)">
                 <option value="True">@Texts.Get("common.yes")</option>
                 <option value="False">@Texts.Get("common.no")</option>
             </select>

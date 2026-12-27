@@ -590,6 +590,7 @@
   "common.sort.desc": "{0}: azalan sırada",
   "common.tab.invalid": "{0} hatalı alan",
   "common.tab.dirty": "Kaydedilmemiş değişiklik",
+  "common.recordForm": "Kayıt formu",
   "common.tab.record": "Kayıt bilgileri",
   "common.view": "Görünüm",
   "common.view.add": "Görünüm",

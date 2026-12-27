@@ -238,7 +238,7 @@
                                             break;
                                         case "priceIncludesTax":
                                             <label class="@f.LabelClass()" for="c-tax">@f.Label</label>
-                                            <select id="c-tax" class="form-select" @bind="form.PriceIncludesTax">
+                                            <select id="c-tax" class="form-select" value="@(form.PriceIncludesTax ? "True" : "False")" @onchange="e => form.PriceIncludesTax = bool.Parse((string)e.Value!)">
                                                 <option value="False">@Texts.Get("crm.quoteDetail.taxExcluded")</option>
                                                 <option value="True">@Texts.Get("crm.quoteDetail.taxIncluded")</option>
                                             </select>

@@ -73,9 +73,9 @@
                 </div>
                 <div>
                     <label class="form-label" for="featAllow">@Texts.Get("platform.features.col.override")</label>
-                    <select id="featAllow" class="form-select" @bind="allow">
-                        <option value="true">@Texts.Get("platform.features.override.allow")</option>
-                        <option value="false">@Texts.Get("platform.features.override.deny")</option>
+                    <select id="featAllow" class="form-select" value="@(allow ? "True" : "False")" @onchange="e => allow = bool.Parse((string)e.Value!)">
+                        <option value="True">@Texts.Get("platform.features.override.allow")</option>
+                        <option value="False">@Texts.Get("platform.features.override.deny")</option>
                     </select>
                 </div>
                 <div>

@@ -24,149 +24,151 @@
 
     @if (form is not null)
     {
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault aria-labelledby="st-form-title">
-            <h2 id="st-form-title">@(form.Id is null ? Texts.Get("crm.salesTargets.new") : Texts.Get(FormReadOnly ? "crm.salesTargets.details" : "crm.salesTargets.edit"))</h2>
-            <ErrorSummary Errors="errors" />
-            @if (formMessage is not null)
-            {
-                <div class="alert alert-danger" role="alert">@formMessage</div>
-            }
+        <RecordDialog>
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault aria-labelledby="st-form-title">
+                <h2 id="st-form-title">@(form.Id is null ? Texts.Get("crm.salesTargets.new") : Texts.Get(FormReadOnly ? "crm.salesTargets.details" : "crm.salesTargets.edit"))</h2>
+                <ErrorSummary Errors="errors" />
+                @if (formMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@formMessage</div>
+                }
 
-            <fieldset disabled="@FormReadOnly">
-            <FormTabs Title="@Texts.Get("crm.salesTargets.info")" Label="@Texts.Get("crm.salesTargets.formSections")">
-            @if (form.Id is null)
-            {
-                <fieldset class="mb-3">
-                    <legend class="h6">@Texts.Get("crm.salesTargets.quickFill")</legend>
-                    <div class="form-grid">
+                <fieldset disabled="@FormReadOnly">
+                <FormTabs Title="@Texts.Get("crm.salesTargets.info")" Label="@Texts.Get("crm.salesTargets.formSections")">
+                @if (form.Id is null)
+                {
+                    <fieldset class="mb-3">
+                        <legend class="h6">@Texts.Get("crm.salesTargets.quickFill")</legend>
+                        <div class="form-grid">
+                            <div class="span-3">
+                                <label class="form-label" for="st-fill-kind">@Texts.Get("crm.sales.periodKind")</label>
+                                <select id="st-fill-kind" class="form-select" @bind="fillKind">
+                                    @foreach (var (key, label) in SalesLabels.PeriodKinds) { <option value="@key">@label</option> }
+                                </select>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="st-fill-date">@Texts.Get("crm.sales.anchorDay")</label>
+                                <input id="st-fill-date" class="form-control" type="date" @bind="fillDate" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="st-fill-go">&nbsp;</label>
+                                <button id="st-fill-go" type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="FillPeriodAsync">@Texts.Get("crm.salesTargets.fillPeriod")</button>
+                            </div>
+                        </div>
+                        <p class="form-text mb-0">@Texts.Get("crm.salesTargets.fillHelp")</p>
+                    </fieldset>
+                }
+
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="st-metric">@Texts.Get("crm.salesTargets.metric")</label>
+                        <select id="st-metric" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Metric" @bind:after="MetricChanged">
+                            @foreach (var (key, label) in SalesLabels.Metrics) { <option value="@key">@label</option> }
+                        </select>
+                        <FieldError Field="metric" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="st-scope">@Texts.Get("crm.salesForecasts.scope")</label>
+                        <select id="st-scope" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Scope" @bind:after="ScopeChanged">
+                            @foreach (var (key, label) in SalesLabels.Scopes) { <option value="@key">@label</option> }
+                        </select>
+                        <FieldError Field="scopeType" Errors="errors" />
+                    </div>
+                    @if (SalesTargetTreeRows.NeedsTeam(form.Scope))
+                    {
                         <div class="span-3">
-                            <label class="form-label" for="st-fill-kind">@Texts.Get("crm.sales.periodKind")</label>
-                            <select id="st-fill-kind" class="form-select" @bind="fillKind">
-                                @foreach (var (key, label) in SalesLabels.PeriodKinds) { <option value="@key">@label</option> }
+                            <label class="form-label required" for="st-team">@Texts.Get("crm.salesTargets.team")</label>
+                            <select id="st-team" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.TeamId">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var team in teams) { <option value="@team.Id">@team.Name</option> }
                             </select>
+                            @if (teamsFailed)
+                            {
+                                <div class="form-text" role="status">@Texts.Get("crm.salesTargets.teamsFailed")</div>
+                            }
+                            <FieldError Field="scopeTeamId" Errors="errors" />
                         </div>
+                    }
+                    @if (SalesTargetTreeRows.NeedsUser(form.Scope))
+                    {
                         <div class="span-3">
-                            <label class="form-label" for="st-fill-date">@Texts.Get("crm.sales.anchorDay")</label>
-                            <input id="st-fill-date" class="form-control" type="date" @bind="fillDate" />
+                            <label class="form-label required" for="st-user">@Texts.Get("crm.sales-scope.user")</label>
+                            <select id="st-user" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.UserId">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var member in Lookups.Members) { <option value="@member.UserId">@member.DisplayName</option> }
+                            </select>
+                            <FieldError Field="scopeUserId" Errors="errors" />
                         </div>
+                    }
+                    @if (SalesTargetMetrics.IsAmount(form.Metric))
+                    {
                         <div class="span-3">
-                            <label class="form-label" for="st-fill-go">&nbsp;</label>
-                            <button id="st-fill-go" type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="FillPeriodAsync">@Texts.Get("crm.salesTargets.fillPeriod")</button>
+                            <label class="form-label required" for="st-currency">@Texts.Get("crm.sales.currency")</label>
+                            <input id="st-currency" class="form-control" list="st-currencies" maxlength="3" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Currency" />
+                            <datalist id="st-currencies">
+                                @foreach (var iso in SalesTargetTreeRows.CurrencyOptions(Regional.Currency)) { <option value="@iso"></option> }
+                            </datalist>
+                            <FieldError Field="currency" Errors="errors" />
                         </div>
-                    </div>
-                    <p class="form-text mb-0">@Texts.Get("crm.salesTargets.fillHelp")</p>
-                </fieldset>
-            }
-
-            <div class="form-grid">
-                <div class="span-3">
-                    <label class="form-label required" for="st-metric">@Texts.Get("crm.salesTargets.metric")</label>
-                    <select id="st-metric" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Metric" @bind:after="MetricChanged">
-                        @foreach (var (key, label) in SalesLabels.Metrics) { <option value="@key">@label</option> }
-                    </select>
-                    <FieldError Field="metric" Errors="errors" />
-                </div>
-                <div class="span-3">
-                    <label class="form-label required" for="st-scope">@Texts.Get("crm.salesForecasts.scope")</label>
-                    <select id="st-scope" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Scope" @bind:after="ScopeChanged">
-                        @foreach (var (key, label) in SalesLabels.Scopes) { <option value="@key">@label</option> }
-                    </select>
-                    <FieldError Field="scopeType" Errors="errors" />
-                </div>
-                @if (SalesTargetTreeRows.NeedsTeam(form.Scope))
-                {
+                    }
                     <div class="span-3">
-                        <label class="form-label required" for="st-team">@Texts.Get("crm.salesTargets.team")</label>
-                        <select id="st-team" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.TeamId">
-                            <option value="">@Texts.Get("common.choose")</option>
-                            @foreach (var team in teams) { <option value="@team.Id">@team.Name</option> }
-                        </select>
-                        @if (teamsFailed)
-                        {
-                            <div class="form-text" role="status">@Texts.Get("crm.salesTargets.teamsFailed")</div>
-                        }
-                        <FieldError Field="scopeTeamId" Errors="errors" />
+                        <label class="form-label required" for="st-start">@Texts.Get("crm.salesTargets.periodStart")</label>
+                        <input id="st-start" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodStart" />
+                        <FieldError Field="periodStart" Errors="errors" />
                     </div>
-                }
-                @if (SalesTargetTreeRows.NeedsUser(form.Scope))
-                {
                     <div class="span-3">
-                        <label class="form-label required" for="st-user">@Texts.Get("crm.sales-scope.user")</label>
-                        <select id="st-user" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.UserId">
-                            <option value="">@Texts.Get("common.choose")</option>
-                            @foreach (var member in Lookups.Members) { <option value="@member.UserId">@member.DisplayName</option> }
-                        </select>
-                        <FieldError Field="scopeUserId" Errors="errors" />
+                        <label class="form-label required" for="st-end">@Texts.Get("crm.salesTargets.periodEnd")</label>
+                        <input id="st-end" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodEnd" />
+                        <FieldError Field="periodEnd" Errors="errors" />
                     </div>
-                }
-                @if (SalesTargetMetrics.IsAmount(form.Metric))
-                {
                     <div class="span-3">
-                        <label class="form-label required" for="st-currency">@Texts.Get("crm.sales.currency")</label>
-                        <input id="st-currency" class="form-control" list="st-currencies" maxlength="3" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Currency" />
-                        <datalist id="st-currencies">
-                            @foreach (var iso in SalesTargetTreeRows.CurrencyOptions(Regional.Currency)) { <option value="@iso"></option> }
-                        </datalist>
-                        <FieldError Field="currency" Errors="errors" />
+                        <label class="form-label required" for="st-value">@(SalesTargetMetrics.IsAmount(form.Metric) ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
+                        <input id="st-value" class="form-control" type="number" min="0" step="@(SalesTargetMetrics.IsAmount(form.Metric) ? "any" : "1")" inputmode="@(SalesTargetMetrics.IsAmount(form.Metric) ? "decimal" : "numeric")"
+                               required aria-required="true" @bind="form.Value" />
+                        <FieldError Field="value" Errors="errors" />
                     </div>
-                }
-                <div class="span-3">
-                    <label class="form-label required" for="st-start">@Texts.Get("crm.salesTargets.periodStart")</label>
-                    <input id="st-start" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodStart" />
-                    <FieldError Field="periodStart" Errors="errors" />
-                </div>
-                <div class="span-3">
-                    <label class="form-label required" for="st-end">@Texts.Get("crm.salesTargets.periodEnd")</label>
-                    <input id="st-end" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodEnd" />
-                    <FieldError Field="periodEnd" Errors="errors" />
-                </div>
-                <div class="span-3">
-                    <label class="form-label required" for="st-value">@(SalesTargetMetrics.IsAmount(form.Metric) ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
-                    <input id="st-value" class="form-control" type="number" min="0" step="@(SalesTargetMetrics.IsAmount(form.Metric) ? "any" : "1")" inputmode="@(SalesTargetMetrics.IsAmount(form.Metric) ? "decimal" : "numeric")"
-                           required aria-required="true" @bind="form.Value" />
-                    <FieldError Field="value" Errors="errors" />
-                </div>
-                @if (form.Id is not null && ValueEdited)
-                {
+                    @if (form.Id is not null && ValueEdited)
+                    {
+                        <div class="span-12">
+                            <label class="form-label required" for="st-reason">@Texts.Get("crm.salesTargets.reason")</label>
+                            <input id="st-reason" class="form-control" maxlength="500" required aria-required="true" aria-describedby="st-reason-help" @bind="form.Reason" />
+                            <div id="st-reason-help" class="form-text">@Texts.Get("crm.salesTargets.reasonHelp")</div>
+                            <FieldError Field="changeReason" Errors="errors" />
+                        </div>
+                    }
                     <div class="span-12">
-                        <label class="form-label required" for="st-reason">@Texts.Get("crm.salesTargets.reason")</label>
-                        <input id="st-reason" class="form-control" maxlength="500" required aria-required="true" aria-describedby="st-reason-help" @bind="form.Reason" />
-                        <div id="st-reason-help" class="form-text">@Texts.Get("crm.salesTargets.reasonHelp")</div>
-                        <FieldError Field="changeReason" Errors="errors" />
+                        <label class="form-label" for="st-note">@Texts.Get("crm.salesTargets.note")</label>
+                        <textarea id="st-note" class="form-control" rows="2" maxlength="1000" @bind="form.Note"></textarea>
+                        <FieldError Field="note" Errors="errors" />
                     </div>
-                }
-                <div class="span-12">
-                    <label class="form-label" for="st-note">@Texts.Get("crm.salesTargets.note")</label>
-                    <textarea id="st-note" class="form-control" rows="2" maxlength="1000" @bind="form.Note"></textarea>
-                    <FieldError Field="note" Errors="errors" />
                 </div>
-            </div>
-            </FormTabs>
-            </fieldset>
+                </FormTabs>
+                </fieldset>
 
-            <div class="form-actions">
-                @if (!FormReadOnly)
-                {
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-                        @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
-                        @Texts.Get("common.save")
-                    </button>
-                }
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@(FormReadOnly ? Texts.Get("common.close") : Texts.Get("common.dismiss"))</button>
-                @if (form.Id is not null && confirmDelete)
-                {
-                    <span class="confirm ms-auto" role="alert">
-                        <span>@Texts.Get("crm.salesTargets.deleteConfirm")</span>
-                        <button type="button" class="btn btn-danger btn-sm" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.view.deleteYes")</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => confirmDelete = false">@Texts.Get("common.dismiss")</button>
-                    </span>
-                }
-                else if (form.Id is { } deletable && RecordAllowed.CanDelete(flags, deletable))
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="() => confirmDelete = true">@Texts.Get("common.delete")</button>
-                }
-            </div>
-        </form>
+                <div class="form-actions">
+                    @if (!FormReadOnly)
+                    {
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                            @if (busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                            @Texts.Get("common.save")
+                        </button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CancelForm">@(FormReadOnly ? Texts.Get("common.close") : Texts.Get("common.dismiss"))</button>
+                    @if (form.Id is not null && confirmDelete)
+                    {
+                        <span class="confirm ms-auto" role="alert">
+                            <span>@Texts.Get("crm.salesTargets.deleteConfirm")</span>
+                            <button type="button" class="btn btn-danger btn-sm" disabled="@busy" @onclick="DeleteAsync">@Texts.Get("common.view.deleteYes")</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => confirmDelete = false">@Texts.Get("common.dismiss")</button>
+                        </span>
+                    }
+                    else if (form.Id is { } deletable && RecordAllowed.CanDelete(flags, deletable))
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="() => confirmDelete = true">@Texts.Get("common.delete")</button>
+                    }
+                </div>
+            </form>
+        </RecordDialog>
     }
 
     @if (view == ViewTree)
