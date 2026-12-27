@@ -616,9 +616,19 @@
 
         if (result.IsSuccess)
         {
-            form = null;
-            errors = null;
-            message = null;
+            Toasts.Success(Texts.Get("common.saved"));
+            if (f.Id is null)
+            {
+                // Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.
+                await Edit(result.Value!);
+            }
+            else
+            {
+                form = null;
+                errors = null;
+                message = null;
+            }
+
             await LoadAsync(page?.Page ?? 1);
             return;
         }

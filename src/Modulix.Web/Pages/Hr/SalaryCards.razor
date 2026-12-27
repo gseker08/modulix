@@ -277,8 +277,17 @@
         if (result.IsSuccess)
         {
             dirty = false;
-            editing = false;
             Toasts.Success(Texts.Get("common.saved"));
+            if (form.Id is null)
+            {
+                // Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.
+                await Open(result.Value!);
+            }
+            else
+            {
+                editing = false;
+            }
+
             await LoadAsync(page?.Page ?? 1);
             return;
         }

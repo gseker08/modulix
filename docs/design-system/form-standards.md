@@ -100,6 +100,7 @@ Durum yalnızca renkle anlatılmaz: hata iletisi metin olarak görünür, zorunl
 ## Kaydetme davranışı
 
 - Aksiyon sırası: **Kaydet** (birincil), gerekiyorsa **Kaydet ve Kapat / Kaydet ve Yeni**, **İptal**; yıkıcı işlem (**Sil**) en sonda `btn-outline-danger`. Üst araç çubuğunda İptal solda, Kaydet sağda ve en sonda.
+- **Yeni kayıtta Kaydet listeye döndürmez** (kullanıcı kararı, 27.12.2026): kaydın kendi ekranı varsa o açılır (`Navigation.NavigateTo`), yoksa form kaydedilen kayıtla düzenleme hâlinde açık kalır (`selected = saved`); sonuç toast ile bildirilir. Var olan kaydı düzenleyip kaydetmek listeye döner. `NewRecordStaysOpenTests` denetler.
 - Kaydetme sürerken düğme `disabled` olur (çift kayıt önlenir) ve spinner gösterilir.
 - Sunucu doğrulama hataları alan anahtarıyla `FieldError`'a, genel hata `Notice`'e yazılır.
 - Kaydedilmemiş değişiklik: `<form … @oninput="() => dirty = true">` ve `form-toolbar-actions` içinde ilk öğe `<UnsavedChanges IsDirty="() => dirty" />`. Çubukta durum yazısı görünür, sayfadan ayrılırken onay istenir. `await Saved/Deleted.InvokeAsync(…)` satırından hemen önce `dirty = false;` yazılır; yoksa kayıttan sonra yanlış onay çıkar. `LookupPicker` seçim ve temizlemede de forma `input` olayı yayar. Sayfa içinde kapanan formda (İptal) onay istenmez.

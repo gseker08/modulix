@@ -32,7 +32,7 @@
 
     @if (editing)
     {
-        <LeadEditor Lookups="Lookups" Saved="SavedAsync" Cancelled="() => editing = false" />
+        <LeadEditor Lookups="Lookups" Saved="Saved" Cancelled="() => editing = false" />
     }
 
     @if (showReport)
@@ -452,10 +452,11 @@
         return Task.CompletedTask;
     }
 
-    private async Task SavedAsync(LeadDto lead)
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez, kaydın kendi ekranı açılır.</summary>
+    private void Saved(LeadDto lead)
     {
         editing = false;
-        await LoadAsync(1);
+        Navigation.NavigateTo($"crm/leadler/{lead.Id}");
     }
 
     private RenderFragment Cell(GridColumnDef column, LeadDto lead) => @<td data-label="@column.Label" class="@(column.Key == "subject" ? "primary" : null)">@CellContent(column.Key, lead)</td>;
