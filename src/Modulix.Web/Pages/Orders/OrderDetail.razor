@@ -35,289 +35,309 @@
 
         <OrderActionsPanel Order="order" Changed="OnActionAsync" />
 
-        <section aria-labelledby="summary-title">
-            <h2 id="summary-title">@Texts.Get("orders.detail.summary")</h2>
-            <dl class="detail-list">
-                <dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(order.CustomerName ?? "—")</dd>
-                <dt>@Texts.Get("orders.detail.owner")</dt><dd>@(Lookups.MemberName(order.OwnerId) is { Length: > 0 } owner ? owner : "—")</dd>
-                <dt>@Texts.Get("orders.col.amount")</dt>
-                <dd>
-                    @Texts.Get("orders.detail.totals", OrderLabels.Money(order.NetTotal, order.Currency), OrderLabels.Money(order.TaxTotal, order.Currency), OrderLabels.Money(order.GrossTotal, order.Currency))
-                    <small class="text-muted">@Texts.Get("orders.detail.amount-note")</small>
-                </dd>
-                <dt>@Texts.Get("orders.detail.planned")</dt><dd>@OrderLabels.Date(order.PlannedStartDate) – @OrderLabels.Date(order.PlannedDeliveryDate)</dd>
-                <dt>@Texts.Get("orders.header-field.location")</dt><dd>@(order.Location ?? "—")</dd>
-                <dt>@Texts.Get("orders.header-field.deliveryaddress")</dt><dd>@(order.DeliveryAddress ?? "—")</dd>
-                <dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd>
-                <dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd>
-            </dl>
-        </section>
+        <TabBar Tabs="OrderTabs" State="tabs" Label="@Texts.Get("orders.detail.tabs")" />
 
-        <section aria-labelledby="source-title">
-            <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
-            <dl class="detail-list">
-                <dt>@Texts.Get("orders.list.col.quote")</dt>
-                <dd>
-                    @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
-                    {
-                        <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
-                    }
-                    else
-                    {
-                        @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
-                    }
-                </dd>
-                @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
-                {
-                    <dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd>
-                }
-                <dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd>
-                <dt>@Texts.Get("orders.detail.acceptance")</dt>
-                <dd>
-                    @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
-                    @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
-                    else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
-                </dd>
-                @if (order.AcceptanceMethod == "Manual")
-                {
-                    <dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd>
-                }
-                @if (order.SourceQuoteSha256 is { Length: > 12 } sha)
-                {
-                    <dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd>
-                }
-                <dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd>
-                @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd> }
-            </dl>
-        </section>
-
-        <section aria-labelledby="lines-title">
-            <h2 id="lines-title">@Texts.Get("orders.detail.lines")</h2>
-            @if (lines is null)
-            {
-                <LoadingState Kind="LoadingKind.Table" />
-            }
-            else if (lines.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("orders.detail.lines-empty")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("orders.detail.lines-caption")</caption>
-                    <thead><tr>
-                        <th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col">@Texts.Get("orders.jobs.col.kind")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.unit-price")</th>
-                        <th scope="col" class="text-end">@Texts.Get("orders.detail.col.net")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.total")</th>
-                        <th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th>
-                    </tr></thead>
-                    <tbody>
-                        @{ HashSet<Guid> components = OrderPackageLines.Components(lines); }
-                        @foreach (var line in OrderPackageLines.Arrange(lines, components))
+        <TabPanel State="tabs" Key="@TabGeneral">
+            <div class="form-grid">
+                <section class="span-6" aria-labelledby="summary-title">
+                    <h2 id="summary-title">@Texts.Get("orders.detail.summary")</h2>
+                    <dl class="detail-list">
+                        <dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(order.CustomerName ?? "—")</dd>
+                        <dt>@Texts.Get("orders.detail.owner")</dt><dd>@(Lookups.MemberName(order.OwnerId) is { Length: > 0 } owner ? owner : "—")</dd>
+                        <dt>@Texts.Get("orders.col.amount")</dt>
+                        <dd>
+                            @Texts.Get("orders.detail.totals", OrderLabels.Money(order.NetTotal, order.Currency), OrderLabels.Money(order.TaxTotal, order.Currency), OrderLabels.Money(order.GrossTotal, order.Currency))
+                            <small class="text-muted">@Texts.Get("orders.detail.amount-note")</small>
+                        </dd>
+                        <dt>@Texts.Get("orders.detail.planned")</dt><dd>@OrderLabels.Date(order.PlannedStartDate) – @OrderLabels.Date(order.PlannedDeliveryDate)</dd>
+                        <dt>@Texts.Get("orders.header-field.location")</dt><dd>@(order.Location ?? "—")</dd>
+                        <dt>@Texts.Get("orders.header-field.deliveryaddress")</dt><dd>@(order.DeliveryAddress ?? "—")</dd>
+                        <dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd>
+                        <dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd>
+                    </dl>
+                </section>
+                <section class="span-6" aria-labelledby="source-title">
+                    <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
+                    <dl class="detail-list">
+                        <dt>@Texts.Get("orders.list.col.quote")</dt>
+                        <dd>
+                            @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
+                            {
+                                <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
+                            }
+                            else
+                            {
+                                @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
+                            }
+                        </dd>
+                        @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
                         {
-                            bool component = components.Contains(line.Id);
-                            <tr>
-                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
-                                    @if (component) { <span aria-hidden="true">↳ </span> }
-                                    @line.Name
-                                    @if (component) { <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span> }
-                                    @if (line.ProductCode is not null) { <small class="text-muted">@line.ProductCode</small> }
-                                    @if (line.IsCancelled) { <span class="badge stage-cancelled">@Texts.Get("orders.detail.cancelled-badge")</span> }
-                                    <LinePropertyList Items="LinePropertySnapshot.Parse(line.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
-                                </td>
-                                <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
-                                <td data-label="@Texts.Get("orders.detail.col.quantity")" class="text-end">
-                                    @OrderLabels.Quantity(line.Quantity, line.UnitName)
-                                    @if (line.AcceptedQuantity != line.Quantity) { <small class="text-muted d-block">@Texts.Get("orders.detail.in-quote", OrderLabels.Quantity(line.AcceptedQuantity, line.UnitName))</small> }
-                                    @if (line.CancelledQuantity > 0) { <small class="text-muted d-block">@Texts.Get("orders.detail.reduced", OrderLabels.Quantity(line.CancelledQuantity, line.UnitName), OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName))</small> }
-                                </td>
-                                <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">@(component ? "—" : OrderLabels.Money(line.UnitPrice, order.Currency))</td>
-                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Net, order.Currency))</td>
-                                <td data-label="@Texts.Get("orders.detail.col.tax")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Tax, order.Currency))</td>
-                                <td data-label="@Texts.Get("orders.detail.col.total")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Gross, order.Currency))</td>
-                                <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@(line.Kind == "Product" ? OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName) : "—")</td>
-                            </tr>
+                            <dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd>
                         }
-                    </tbody>
-                </table>
-            }
-        </section>
+                        <dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd>
+                        <dt>@Texts.Get("orders.detail.acceptance")</dt>
+                        <dd>
+                            @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
+                            @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
+                            else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
+                        </dd>
+                        @if (order.AcceptanceMethod == "Manual")
+                        {
+                            <dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd>
+                        }
+                        @if (order.SourceQuoteSha256 is { Length: > 12 } sha)
+                        {
+                            <dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd>
+                        }
+                        <dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd>
+                        @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd> }
+                    </dl>
+                </section>
+            </div>
+        </TabPanel>
 
-        <section aria-labelledby="terms-title">
-            <h2 id="terms-title">@Texts.Get("orders.detail.terms")</h2>
-            @* Taslak siparişte düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); değilse salt okunur. *@
-            @if (!CanEdit)
-            {
-                <dl class="detail-list">
-                    <dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(order.PaymentTerms ?? "—")</dd>
-                    <dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(order.DeliveryTerms ?? "—")</dd>
-                    <dt>@Texts.Get("orders.header-field.commercialterms")</dt><dd>@(order.CommercialTerms ?? "—")</dd>
-                    <dt>@Texts.Get("orders.header-field.commitments")</dt><dd>@(order.Commitments ?? "—")</dd>
-                    <dt>@Texts.Get("orders.header-field.operationsnotes")</dt><dd>@(order.OperationsNotes ?? "—")</dd>
-                </dl>
-                @if (Session.Can(OrdersAccess.OrdersWrite) && order.Status != "Draft")
+        <TabPanel State="tabs" Key="@TabLines">
+            <section aria-labelledby="lines-title">
+                <h2 id="lines-title">@Texts.Get("orders.detail.lines")</h2>
+                @if (lines is null)
                 {
-                    <p class="text-muted">@Texts.Get("orders.detail.edit-locked")</p>
+                    <LoadingState Kind="LoadingKind.Table" />
                 }
-            }
-            else
-            {
-                <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
-                    <fieldset disabled="@busy">
-                        <legend class="visually-hidden">@Texts.Get("orders.detail.edit-legend")</legend>
-                        <FormTabs Title="@Texts.Get("orders.detail.terms-short")" Label="@Texts.Get("orders.detail.form-sections")">
-                        <div class="form-grid">
-                            <div class="span-12">
-                                <label class="form-label" for="e-title">@Texts.Get("orders.detail.field.title")</label>
-                                <input id="e-title" class="form-control" maxlength="200" @bind="form.Title" />
-                                <FieldError Field="title" Errors="errors" />
-                            </div>
-                            <div class="span-6">
-                                <label class="form-label" for="e-start">@Texts.Get("orders.jobs.field.start")</label>
-                                <input id="e-start" type="date" class="form-control" @bind="form.PlannedStartDate" />
-                                <FieldError Field="plannedStartDate" Errors="errors" />
-                            </div>
-                            <div class="span-6">
-                                <label class="form-label" for="e-delivery">@Texts.Get("orders.header-field.planneddeliverydate")</label>
-                                <input id="e-delivery" type="date" class="form-control" @bind="form.PlannedDeliveryDate" />
-                                <FieldError Field="plannedDeliveryDate" Errors="errors" />
-                            </div>
-                            <div class="span-6">
-                                <label class="form-label" for="e-owner">@Texts.Get("orders.detail.owner")</label>
-                                <LookupPicker Id="e-owner" LookupKey="orders.order.owner" @bind-Value="form.OwnerId" Placeholder="—" />
-                                <FieldError Field="ownerId" Errors="errors" />
-                            </div>
-                            <div class="span-6">
-                                <label class="form-label" for="e-location">@Texts.Get("orders.header-field.location")</label>
-                                <input id="e-location" class="form-control" maxlength="1000" @bind="form.Location" />
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-address">@Texts.Get("orders.header-field.deliveryaddress")</label>
-                                <textarea id="e-address" class="form-control" rows="2" maxlength="1000" @bind="form.DeliveryAddress"></textarea>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-payment">@Texts.Get("orders.header-field.paymentterms")</label>
-                                <textarea id="e-payment" class="form-control" rows="2" maxlength="4000" @bind="form.PaymentTerms"></textarea>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-delivery-terms">@Texts.Get("orders.header-field.deliveryterms")</label>
-                                <textarea id="e-delivery-terms" class="form-control" rows="2" maxlength="4000" @bind="form.DeliveryTerms"></textarea>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-commercial">@Texts.Get("orders.header-field.commercialterms")</label>
-                                <textarea id="e-commercial" class="form-control" rows="2" maxlength="4000" @bind="form.CommercialTerms"></textarea>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-commitments">@Texts.Get("orders.header-field.commitments")</label>
-                                <textarea id="e-commitments" class="form-control" rows="2" maxlength="4000" @bind="form.Commitments"></textarea>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="e-notes">@Texts.Get("orders.header-field.operationsnotes")</label>
-                                <textarea id="e-notes" class="form-control" rows="2" maxlength="4000" @bind="form.OperationsNotes"></textarea>
-                            </div>
-                        </div>
-                        </FormTabs>
-                    </fieldset>
-                    <div class="form-actions">
-                        <UnsavedChanges IsDirty="() => dirty" />
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Revert">@Texts.Get("common.view.discard")</button>
-                        <button type="submit" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@busy">@Texts.Get("common.save")</button>
-                    </div>
-                </form>
-            }
-        </section>
-
-        <OrderInvoicePanel Order="order" />
-
-        <section aria-labelledby="handover-title">
-            <h2 id="handover-title">@Texts.Get("orders.detail.handover")</h2>
-            <p>
-                <span class="badge stage-@OrderLabels.HandoverBadge(order.HandoverStatus)">@OrderLabels.Label(OrderLabels.Handovers, order.HandoverStatus)</span>
-                <span class="text-muted">@Texts.Get("orders.detail.handover-note")</span>
-            </p>
-            <a class="btn btn-outline-primary" href="siparisler/@order.Id/devir">@Texts.Get(order.HandoverStatus == "NotStarted" ? "orders.detail.handover-prepare" : "orders.detail.handover-open")</a>
-        </section>
-
-        <section aria-labelledby="fulfillment-title">
-            <h2 id="fulfillment-title">@Texts.Get("orders.detail.fulfillment")</h2>
-            <p>
-                <span class="badge stage-@OrderLabels.FulfillmentBadge(order.FulfillmentStatus)">@OrderLabels.Label(OrderLabels.Fulfillments, order.FulfillmentStatus)</span>
-                <span class="text-muted">@Texts.Get("orders.detail.fulfillment-note")</span>
-            </p>
-            @if (fulfillment is not null)
-            {
-                <ul class="small">
-                    @if (fulfillment.Products.Count > 0)
-                    {
-                        <li>@Texts.Get("orders.detail.fulfillment-products", OrderLabels.Quantity(fulfillment.Products.Sum(p => p.Delivered), null), OrderLabels.Quantity(fulfillment.Products.Sum(p => p.Effective), null), fulfillment.Deliveries.Count(d => d.Status == "Planned"), fulfillment.Deliveries.Any(d => d.IsOverdue) ? Texts.Get("orders.detail.fulfillment-overdue") : string.Empty)</li>
-                    }
-                    @if (fulfillment.Services.Count > 0)
-                    {
-                        <li>@Texts.Get("orders.detail.fulfillment-services", fulfillment.Services.Count(s => s.Start?.Status == "Completed"), fulfillment.Services.Count(s => s.Start?.Status == "Started"), fulfillment.Services.Count(s => s.Start is null or { Status: "Planned" }))</li>
-                    }
-                </ul>
-            }
-            <a class="btn btn-outline-primary" href="siparisler/@order.Id/teslimat">@Texts.Get("orders.detail.fulfillment-open")</a>
-        </section>
-
-        <OrderJobsPanel Order="order" Lines="lines ?? []" />
-
-        <OrderChangeRequestsPanel Order="order" Lines="lines ?? []" Changed="LoadAsync" />
-
-        @if (Session.IsModuleEnabled(CrmAccess.ModuleKey) && Session.Can(CrmAccess.ActivitiesRead))
-        {
-            <section aria-labelledby="activities-title">
-                <h2 id="activities-title">@Texts.Get("orders.detail.activities")</h2>
-                @if (activities is null)
+                else if (lines.Count == 0)
                 {
-                    <LoadingState />
-                }
-                else if (activities.Count == 0)
-                {
-                    <p class="text-muted">@Texts.Get("orders.detail.activities-empty")</p>
+                    <EmptyState Title="@Texts.Get("orders.detail.lines-empty")" />
                 }
                 else
                 {
-                    <ul>
-                        @foreach (var a in activities)
-                        {
-                            <li><strong>@a.Subject</strong> <span class="text-muted">· @(a.Status == "Completed" ? Texts.Get("orders.detail.activity-done") : a.DueAt is { } due ? Texts.Get("orders.detail.activity-due", CrmLabels.Time(due)) : Texts.Get("orders.detail.activity-open"))@(a.OwnerId is null ? null : " · " + Lookups.MemberName(a.OwnerId))</span></li>
-                        }
-                    </ul>
-                    <a href="crm/aktiviteler">@Texts.Get("orders.detail.activities-list")</a>
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("orders.detail.lines-caption")</caption>
+                        <thead><tr>
+                            <th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col">@Texts.Get("orders.jobs.col.kind")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.unit-price")</th>
+                            <th scope="col" class="text-end">@Texts.Get("orders.detail.col.net")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("orders.detail.col.total")</th>
+                            <th scope="col" class="text-end">@Texts.Get("orders.change.col.delivered")</th>
+                        </tr></thead>
+                        <tbody>
+                            @{ HashSet<Guid> components = OrderPackageLines.Components(lines); }
+                            @foreach (var line in OrderPackageLines.Arrange(lines, components))
+                            {
+                                bool component = components.Contains(line.Id);
+                                <tr>
+                                    <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                        @if (component) { <span aria-hidden="true">↳ </span> }
+                                        @line.Name
+                                        @if (component) { <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span> }
+                                        @if (line.ProductCode is not null) { <small class="text-muted">@line.ProductCode</small> }
+                                        @if (line.IsCancelled) { <span class="badge stage-cancelled">@Texts.Get("orders.detail.cancelled-badge")</span> }
+                                        <LinePropertyList Items="LinePropertySnapshot.Parse(line.PropertiesJson)" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
+                                    </td>
+                                    <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
+                                    <td data-label="@Texts.Get("orders.detail.col.quantity")" class="text-end">
+                                        @OrderLabels.Quantity(line.Quantity, line.UnitName)
+                                        @if (line.AcceptedQuantity != line.Quantity) { <small class="text-muted d-block">@Texts.Get("orders.detail.in-quote", OrderLabels.Quantity(line.AcceptedQuantity, line.UnitName))</small> }
+                                        @if (line.CancelledQuantity > 0) { <small class="text-muted d-block">@Texts.Get("orders.detail.reduced", OrderLabels.Quantity(line.CancelledQuantity, line.UnitName), OrderLabels.Quantity(line.Quantity - line.CancelledQuantity, line.UnitName))</small> }
+                                    </td>
+                                    <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">@(component ? "—" : OrderLabels.Money(line.UnitPrice, order.Currency))</td>
+                                    <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Net, order.Currency))</td>
+                                    <td data-label="@Texts.Get("orders.detail.col.tax")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Tax, order.Currency))</td>
+                                    <td data-label="@Texts.Get("orders.detail.col.total")" class="text-end">@(component ? "—" : OrderLabels.Money(line.Gross, order.Currency))</td>
+                                    <td data-label="@Texts.Get("orders.change.col.delivered")" class="text-end">@(line.Kind == "Product" ? OrderLabels.Quantity(line.DeliveredQuantity, line.UnitName) : "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 }
             </section>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabTerms">
+            <section aria-labelledby="terms-title">
+                <h2 id="terms-title">@Texts.Get("orders.detail.terms")</h2>
+                @* Taslak siparişte düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); değilse salt okunur. *@
+                @if (!CanEdit)
+                {
+                    <dl class="detail-list">
+                        <dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(order.PaymentTerms ?? "—")</dd>
+                        <dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(order.DeliveryTerms ?? "—")</dd>
+                        <dt>@Texts.Get("orders.header-field.commercialterms")</dt><dd>@(order.CommercialTerms ?? "—")</dd>
+                        <dt>@Texts.Get("orders.header-field.commitments")</dt><dd>@(order.Commitments ?? "—")</dd>
+                        <dt>@Texts.Get("orders.header-field.operationsnotes")</dt><dd>@(order.OperationsNotes ?? "—")</dd>
+                    </dl>
+                    @if (Session.Can(OrdersAccess.OrdersWrite) && order.Status != "Draft")
+                    {
+                        <p class="text-muted">@Texts.Get("orders.detail.edit-locked")</p>
+                    }
+                }
+                else
+                {
+                    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="MarkDirty">
+                        <fieldset disabled="@busy">
+                            <legend class="visually-hidden">@Texts.Get("orders.detail.edit-legend")</legend>
+                            <div class="form-grid">
+                                <div class="span-12">
+                                    <label class="form-label" for="e-title">@Texts.Get("orders.detail.field.title")</label>
+                                    <input id="e-title" class="form-control" maxlength="200" @bind="form.Title" />
+                                    <FieldError Field="title" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-start">@Texts.Get("orders.jobs.field.start")</label>
+                                    <input id="e-start" type="date" class="form-control" @bind="form.PlannedStartDate" />
+                                    <FieldError Field="plannedStartDate" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-delivery">@Texts.Get("orders.header-field.planneddeliverydate")</label>
+                                    <input id="e-delivery" type="date" class="form-control" @bind="form.PlannedDeliveryDate" />
+                                    <FieldError Field="plannedDeliveryDate" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-owner">@Texts.Get("orders.detail.owner")</label>
+                                    <LookupPicker Id="e-owner" LookupKey="orders.order.owner" @bind-Value="form.OwnerId" Placeholder="—" />
+                                    <FieldError Field="ownerId" Errors="errors" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-location">@Texts.Get("orders.header-field.location")</label>
+                                    <input id="e-location" class="form-control" maxlength="1000" @bind="form.Location" />
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-address">@Texts.Get("orders.header-field.deliveryaddress")</label>
+                                    <textarea id="e-address" class="form-control" rows="2" maxlength="1000" @bind="form.DeliveryAddress"></textarea>
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-payment">@Texts.Get("orders.header-field.paymentterms")</label>
+                                    <textarea id="e-payment" class="form-control" rows="2" maxlength="4000" @bind="form.PaymentTerms"></textarea>
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-delivery-terms">@Texts.Get("orders.header-field.deliveryterms")</label>
+                                    <textarea id="e-delivery-terms" class="form-control" rows="2" maxlength="4000" @bind="form.DeliveryTerms"></textarea>
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-commercial">@Texts.Get("orders.header-field.commercialterms")</label>
+                                    <textarea id="e-commercial" class="form-control" rows="2" maxlength="4000" @bind="form.CommercialTerms"></textarea>
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-commitments">@Texts.Get("orders.header-field.commitments")</label>
+                                    <textarea id="e-commitments" class="form-control" rows="2" maxlength="4000" @bind="form.Commitments"></textarea>
+                                </div>
+                                <div class="span-6">
+                                    <label class="form-label" for="e-notes">@Texts.Get("orders.header-field.operationsnotes")</label>
+                                    <textarea id="e-notes" class="form-control" rows="2" maxlength="4000" @bind="form.OperationsNotes"></textarea>
+                                </div>
+                            </div>
+                        </fieldset>
+                        <div class="form-actions">
+                            <UnsavedChanges IsDirty="() => dirty" />
+                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Revert">@Texts.Get("common.view.discard")</button>
+                            <button type="submit" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@busy">@Texts.Get("common.save")</button>
+                        </div>
+                    </form>
+                }
+            </section>
+
+            <OrderChangeRequestsPanel Order="order" Lines="lines ?? []" Changed="LoadAsync" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabDelivery">
+            <div class="form-grid">
+                <section class="span-6" aria-labelledby="handover-title">
+                    <h2 id="handover-title">@Texts.Get("orders.detail.handover")</h2>
+                    <p>
+                        <span class="badge stage-@OrderLabels.HandoverBadge(order.HandoverStatus)">@OrderLabels.Label(OrderLabels.Handovers, order.HandoverStatus)</span>
+                        <span class="text-muted">@Texts.Get("orders.detail.handover-note")</span>
+                    </p>
+                    <a class="btn btn-outline-primary" href="siparisler/@order.Id/devir">@Texts.Get(order.HandoverStatus == "NotStarted" ? "orders.detail.handover-prepare" : "orders.detail.handover-open")</a>
+                </section>
+                <section class="span-6" aria-labelledby="fulfillment-title">
+                    <h2 id="fulfillment-title">@Texts.Get("orders.detail.fulfillment")</h2>
+                    <p>
+                        <span class="badge stage-@OrderLabels.FulfillmentBadge(order.FulfillmentStatus)">@OrderLabels.Label(OrderLabels.Fulfillments, order.FulfillmentStatus)</span>
+                        <span class="text-muted">@Texts.Get("orders.detail.fulfillment-note")</span>
+                    </p>
+                    @if (fulfillment is not null)
+                    {
+                        <ul class="small">
+                            @if (fulfillment.Products.Count > 0)
+                            {
+                                <li>@Texts.Get("orders.detail.fulfillment-products", OrderLabels.Quantity(fulfillment.Products.Sum(p => p.Delivered), null), OrderLabels.Quantity(fulfillment.Products.Sum(p => p.Effective), null), fulfillment.Deliveries.Count(d => d.Status == "Planned"), fulfillment.Deliveries.Any(d => d.IsOverdue) ? Texts.Get("orders.detail.fulfillment-overdue") : string.Empty)</li>
+                            }
+                            @if (fulfillment.Services.Count > 0)
+                            {
+                                <li>@Texts.Get("orders.detail.fulfillment-services", fulfillment.Services.Count(s => s.Start?.Status == "Completed"), fulfillment.Services.Count(s => s.Start?.Status == "Started"), fulfillment.Services.Count(s => s.Start is null or { Status: "Planned" }))</li>
+                            }
+                        </ul>
+                    }
+                    <a class="btn btn-outline-primary" href="siparisler/@order.Id/teslimat">@Texts.Get("orders.detail.fulfillment-open")</a>
+                </section>
+            </div>
+
+            <OrderJobsPanel Order="order" Lines="lines ?? []" />
+        </TabPanel>
+
+        @if (OrderInvoicePanel.IsVisible(Session, order))
+        {
+            <TabPanel State="tabs" Key="@TabInvoice">
+                <OrderInvoicePanel Order="order" />
+            </TabPanel>
         }
 
-        @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-        <NotesPanel ParentEntityKey="orders.order" ParentId="order.Id" CanWrite="Session.Can(OrdersAccess.OrdersWrite)" />
-        <RelatedTickets Title="@Texts.Get("orders.detail.tickets")" LinkedEntityKey="orders.order" LinkedRecordId="order.Id" />
-
-        <section aria-labelledby="history-title">
-            <h2 id="history-title">@Texts.Get("orders.detail.history")</h2>
-            @if (history is null)
+        <TabPanel State="tabs" Key="@TabActivity">
+            @if (Session.IsModuleEnabled(CrmAccess.ModuleKey) && Session.Can(CrmAccess.ActivitiesRead))
             {
-                <LoadingState />
-            }
-            else if (history.Count == 0)
-            {
-                <EmptyState Compact="true" />
-            }
-            else
-            {
-                <ol class="history-list">
-                    @foreach (var item in history)
+                <section aria-labelledby="activities-title">
+                    <h2 id="activities-title">@Texts.Get("orders.detail.activities")</h2>
+                    @if (activities is null)
                     {
-                        <li>
-                            <strong>@OrderLabels.History(item.Kind)</strong>
-                            <span class="text-muted"> · @CrmLabels.Time(item.At) · @(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is not null ? "orders.notice.actor" : item.StockIssue is not null ? "orders.notice.stock-actor" : "orders.change.system"))</span>
-                            @if (!string.IsNullOrEmpty(item.Reason)) { <div>@item.Reason</div> }
-                            @if (item.ShipmentNotice is { } notice) { <div>@notice.DeliveryNumber: @OrderLabels.ShipmentNotice(notice)</div> }
-                            @if (item.StockIssue is { } issue) { <div>@OrderLabels.StockIssue(issue)</div> }
-                        </li>
+                        <LoadingState />
                     }
-                </ol>
+                    else if (activities.Count == 0)
+                    {
+                        <p class="text-muted">@Texts.Get("orders.detail.activities-empty")</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var a in activities)
+                            {
+                                <li><strong>@a.Subject</strong> <span class="text-muted">· @(a.Status == "Completed" ? Texts.Get("orders.detail.activity-done") : a.DueAt is { } due ? Texts.Get("orders.detail.activity-due", CrmLabels.Time(due)) : Texts.Get("orders.detail.activity-open"))@(a.OwnerId is null ? null : " · " + Lookups.MemberName(a.OwnerId))</span></li>
+                            }
+                        </ul>
+                        <a href="crm/aktiviteler">@Texts.Get("orders.detail.activities-list")</a>
+                    }
+                </section>
             }
-        </section>
+
+            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+            <NotesPanel ParentEntityKey="orders.order" ParentId="order.Id" CanWrite="Session.Can(OrdersAccess.OrdersWrite)" />
+
+            <RelatedTickets Title="@Texts.Get("orders.detail.tickets")" LinkedEntityKey="orders.order" LinkedRecordId="order.Id" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabHistory">
+            <section aria-labelledby="history-title">
+                <h2 id="history-title">@Texts.Get("orders.detail.history")</h2>
+                @if (history is null)
+                {
+                    <LoadingState />
+                }
+                else if (history.Count == 0)
+                {
+                    <EmptyState Compact="true" />
+                }
+                else
+                {
+                    <ol class="history-list">
+                        @foreach (var item in history)
+                        {
+                            <li>
+                                <strong>@OrderLabels.History(item.Kind)</strong>
+                                <span class="text-muted"> · @CrmLabels.Time(item.At) · @(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is not null ? "orders.notice.actor" : item.StockIssue is not null ? "orders.notice.stock-actor" : "orders.change.system"))</span>
+                                @if (!string.IsNullOrEmpty(item.Reason)) { <div>@item.Reason</div> }
+                                @if (item.ShipmentNotice is { } notice) { <div>@notice.DeliveryNumber: @OrderLabels.ShipmentNotice(notice)</div> }
+                                @if (item.StockIssue is { } issue) { <div>@OrderLabels.StockIssue(issue)</div> }
+                            </li>
+                        }
+                    </ol>
+                }
+            </section>
+        </TabPanel>
     }
 </AuthGate>
 
@@ -325,6 +345,7 @@
     [Parameter] public Guid Id { get; set; }
 
     private OrderDto? order;
+    private Guid loadedId;
     private List<OrderLineDto>? lines;
     private FulfillmentDto? fulfillment;
     private List<ActivityDto>? activities;
@@ -336,6 +357,28 @@
     private bool busy;
     private bool dirty;
     private EditForm form = new();
+
+    private const string TabGeneral = "genel";
+    private const string TabLines = "kalemler";
+    private const string TabTerms = "kosullar";
+    private const string TabDelivery = "teslimat";
+    private const string TabInvoice = "fatura";
+    private const string TabActivity = "aktivite";
+    private const string TabHistory = "gecmis";
+
+    private readonly TabState tabs = new(TabGeneral);
+
+    /// <summary>Sayfa sekmeleri: fatura sekmesi yalnızca siparişten fatura açılabiliyorsa vardır.</summary>
+    private IReadOnlyList<TabItem> OrderTabs =>
+    [
+        new(TabGeneral, Texts.Get("orders.detail.tab.general")),
+        new(TabLines, Texts.Get("orders.detail.lines"), lines?.Count),
+        new(TabTerms, Texts.Get("orders.detail.tab.terms"), Errors: errors?.Count ?? 0, Dirty: dirty),
+        new(TabDelivery, Texts.Get("orders.detail.tab.delivery")),
+        .. (order is not null && OrderInvoicePanel.IsVisible(Session, order) ? [new TabItem(TabInvoice, Texts.Get("orders.detail.tab.invoice"))] : Array.Empty<TabItem>()),
+        new(TabActivity, Texts.Get("orders.detail.tab.activity")),
+        new(TabHistory, Texts.Get("orders.detail.history"), history?.Count),
+    ];
 
     private bool CanEdit => order is { Status: "Draft" } && Session.Can(OrdersAccess.OrdersWrite);
 
@@ -362,6 +405,15 @@
             return;
         }
 
+        // Başka bir siparişe geçildi: önceki siparişin kaydedilmemiş alanları taşınmaz.
+        if (loadedId != Id)
+        {
+            loadedId = Id;
+            dirty = false;
+            notFound = false;
+            tabs.Select(TabGeneral);
+        }
+
         await Lookups.LoadAsync();
         await LoadAsync();
     }
@@ -376,6 +428,12 @@
         }
 
         order = result.Value;
+        // Durum değişince Fatura sekmesi kalkabilir; ekran seçili sekmesiz kalmaz.
+        if (OrderTabs.All(t => t.Key != tabs.Active))
+        {
+            tabs.Select(TabGeneral);
+        }
+
         // Durum eylemleri siparişi yeniler: yazılmış ama kaydedilmemiş alanlar korunur.
         if (!dirty)
         {
@@ -399,6 +457,8 @@
         order = updated;
         await LoadAsync();
     }
+
+    private void MarkDirty() => dirty = true;
 
     /// <summary>Kaydedilmemiş değişiklikleri atar, formu siparişteki değerlere döndürür.</summary>
     private void Revert()
@@ -435,6 +495,7 @@
             errors = result.FieldErrors;
             notice = result.Error;
             noticeFailed = true;
+            tabs.RevealFirstFailing(OrderTabs);
             return;
         }
 

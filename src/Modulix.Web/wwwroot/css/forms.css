@@ -556,6 +556,39 @@
     line-height: 1.3;
 }
 
+/* Açılır/kapanır bölüm (Collapsible): başlık satırının tamamı düğmedir; ok en soldadır. */
+.section-card-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--mx-space-3);
+    width: calc(100% + 2 * var(--mx-space-2));
+    min-height: 1.75rem;
+    margin: 0 calc(-1 * var(--mx-space-2));
+    padding: var(--mx-space-1) var(--mx-space-2);
+    border: 0;
+    border-radius: var(--mx-radius-button);
+    background: transparent;
+    color: var(--mx-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .section-card-toggle:hover {
+        background: var(--mx-surface-hover);
+    }
+
+    .section-card-toggle > .app-icon {
+        flex: none;
+        color: var(--mx-text-secondary);
+    }
+
+@media (pointer: coarse) {
+    .section-card-toggle {
+        min-height: var(--mx-control-height);
+    }
+}
+
 .section-card-description {
     margin: 0;
     font-size: var(--mx-fs-helper);
@@ -568,6 +601,17 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--mx-space-2);
+}
+
+/* Telefonda durum hapları başlığı sıkıştırmaz, altına iner. */
+@media (max-width: 575.98px) {
+    .section-card-head {
+        flex-wrap: wrap;
+    }
+
+    .section-card-heading {
+        flex-basis: 60%;
+    }
 }
 
 /* Kart içindeki ızgaralar kendi çerçevesini tekrarlamaz. */
@@ -605,11 +649,18 @@
 }
 
 /* ---- Bölümlü kayıt formu: çerçeveyi bölüm kartları taşır; üstte başlık + İptal / Kaydet araç çubuğu ---- */
-.record-form.sectioned {
+.record-form.sectioned,
+.mx-modal .record-form {
     padding: 0;
     border: 0;
     background: transparent;
     box-shadow: none;
+}
+
+/* Pencere gövdesi zaten yüzeydir; form ikinci bir kart çizmez. */
+.mx-modal .record-form {
+    max-width: none;
+    margin: 0;
 }
 
 /* Üst kayıt çubuğu: sayfa kayarken üstte kalır, İptal / Kaydet her zaman erişilebilir. Açılır listeler (1050) üstünden geçer. */

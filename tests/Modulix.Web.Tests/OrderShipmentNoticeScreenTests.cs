@@ -36,7 +36,7 @@ public class OrderShipmentNoticeScreenTests
 
         Assert.Contains("OrderLabels.ShipmentNotice(notice)", card);
         Assert.Contains("CrmLabels.Time(notice.ReceivedAt)", card);
-        string confirm = Between(card, "@if (d.Status == \"Planned\" && notice.Outcome != \"failed\")", "</div>\n                        }");
+        string confirm = Between(card, "@if (d.Status == \"Planned\" && notice.Outcome != \"failed\")", "</div>\n                                }");
         Assert.Contains("orders.notice.confirm", confirm);
         Assert.Contains("@if (NeedsQuantityCheck(notice))", confirm);
         Assert.Contains("orders.notice.check-quantities", confirm);

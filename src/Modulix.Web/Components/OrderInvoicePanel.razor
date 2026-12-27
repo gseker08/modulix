@@ -5,7 +5,7 @@
 @inject ToastService Toasts
 @inject NavigationManager Navigation
 
-@if (Visible)
+@if (IsVisible(Session, Order))
 {
     <section aria-labelledby="order-invoice-title">
         <h2 id="order-invoice-title">@Texts.Get("orders.invoice.title")</h2>
@@ -132,10 +132,11 @@
     // Kullanıcının girdiği miktarlar; yoksa sunucunun önerdiği (kalan) miktar kullanılır.
     private readonly Dictionary<Guid, decimal> chosen = [];
 
-    private bool Visible => Order.Status is "Approved" or "Closed"
-        && Session.IsModuleEnabled(AccountingAccess.ModuleKey)
-        && Session.Can(AccountingAccess.SalesInvoicesWrite)
-        && Session.Can(OrdersAccess.FinancialsRead);
+    /// <summary>Siparişten fatura açılabilir mi; sipariş ekranı "Fatura" sekmesini de buna göre gösterir.</summary>
+    public static bool IsVisible(SessionState session, OrderDto order) => order.Status is "Approved" or "Closed"
+        && session.IsModuleEnabled(AccountingAccess.ModuleKey)
+        && session.Can(AccountingAccess.SalesInvoicesWrite)
+        && session.Can(OrdersAccess.FinancialsRead);
 
     private string QuantityText(FromOrderPreviewLineDto line) => line.Quantity.ToString("G29", Regional.Numbers);
 

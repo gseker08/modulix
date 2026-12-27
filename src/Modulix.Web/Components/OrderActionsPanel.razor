@@ -1,7 +1,7 @@
 @* Sipariş durum işlemleri: kural sunucuda uygulanır; bu bileşen yalnızca sunucunun eylem listesini (izin, ön koşul, gerekçe) gösterir. *@
 @inject ApiClient Api
 
-<section aria-labelledby="order-actions-title">
+<section class="mb-3" aria-labelledby="order-actions-title">
     <h2 id="order-actions-title">@Texts.Get("orders.actions.title")</h2>
     <Notice Text="@message" Failed="@failed" />
     @if (actions is null)
@@ -22,28 +22,38 @@
                         @onclick="() => Choose(action)">@OrderLabels.Action(action.Action)</button>
             }
         </div>
-        <ul class="small text-muted mt-2">
-            @foreach (var blocked in actions.Where(a => !a.Allowed))
-            {
-                <li id="why-@blocked.Action"><strong>@OrderLabels.Action(blocked.Action):</strong> @blocked.Message</li>
-            }
-        </ul>
+        @if (actions.Any(a => !a.Allowed))
+        {
+            <details class="small text-muted mt-2">
+                <summary>@Texts.Get("common.blockedActions", actions.Count(a => !a.Allowed))</summary>
+                <ul>
+                    @foreach (var blocked in actions.Where(a => !a.Allowed))
+                    {
+                        <li id="why-@blocked.Action"><strong>@OrderLabels.Action(blocked.Action):</strong> @blocked.Message</li>
+                    }
+                </ul>
+            </details>
+        }
 
         @if (selectedAction is { RequiresReason: true })
         {
-            <form class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
-                <label class="form-label" for="action-reason">@Texts.Get("orders.actions.reason", OrderLabels.Action(selectedAction.Action))</label>
-                <textarea id="action-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
-                @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
-                @if (selectedAction.Action is "cancel")
-                {
-                    <p class="small text-muted mt-1">@Texts.Get("orders.actions.cancel-note")</p>
-                }
-                <div class="form-actions">
-                    <button type="submit" class="btn @(OrderLabels.IsDanger(selectedAction.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.actions.confirm", OrderLabels.Action(selectedAction.Action))</button>
+            <Modal KeepOpen="true" Open="true" Title="@OrderLabels.Action(selectedAction.Action)" Subtitle="@Order.Number" OnClose="Cancel">
+                <ChildContent>
+                    <form id="order-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
+                        <label class="form-label" for="action-reason">@Texts.Get("orders.actions.reason", OrderLabels.Action(selectedAction.Action))</label>
+                        <textarea id="action-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
+                        @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
+                        @if (selectedAction.Action is "cancel")
+                        {
+                            <p class="small text-muted mt-1">@Texts.Get("orders.actions.cancel-note")</p>
+                        }
+                    </form>
+                </ChildContent>
+                <Footer>
                     <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                </div>
-            </form>
+                    <button type="submit" form="order-action-form" class="btn @(OrderLabels.IsDanger(selectedAction.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.actions.confirm", OrderLabels.Action(selectedAction.Action))</button>
+                </Footer>
+            </Modal>
         }
     }
 </section>

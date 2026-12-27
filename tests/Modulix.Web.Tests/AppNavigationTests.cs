@@ -521,20 +521,20 @@ public class AppNavigationTests
         // Yalnızca alan izni olan kişi yalnızca alanlar ekranını görür.
         var zonesOnly = Nav([WarehouseAccess.ModuleKey], [WarehouseAccess.ZonesRead]);
         Assert.Equal([AppCatalog.Warehouse], zonesOnly.Roots().Select(r => r.Id));
-        Assert.Equal(["Alanlar"], zonesOnly.MenuEntries(AppCatalog.Warehouse).Select(e => e.Name));
+        Assert.Equal(["Alanlar"], zonesOnly.Screens(AppCatalog.Warehouse).Select(e => e.Name));
 
         // Beyannameler ekranı yalnızca beyanname okuma iznine bağlıdır (K15: warehouse.customs.*); vekâlet ya da stok izni onu açmaz.
         var declarationsOnly = Nav([WarehouseAccess.ModuleKey], [WarehouseAccess.DeclarationsRead]);
-        Assert.Equal(["Beyannameler"], declarationsOnly.MenuEntries(AppCatalog.Warehouse).Select(e => e.Name));
+        Assert.Equal(["Beyannameler"], declarationsOnly.Screens(AppCatalog.Warehouse).Select(e => e.Name));
         Assert.Equal("depo/beyannameler", declarationsOnly.Find("warehouse.customs-declarations")!.Route);
         Assert.DoesNotContain("Beyannameler", Nav([WarehouseAccess.ModuleKey], [WarehouseAccess.AttorneysRead, WarehouseAccess.StockItemsRead])
-            .MenuEntries(AppCatalog.Warehouse).Select(e => e.Name));
+            .Screens(AppCatalog.Warehouse).Select(e => e.Name));
 
         // Rejim profilleri (bağlama) ekranı ayrı izne bağlıdır: beyanname izni onu açmaz, bağlama izni beyannameyi açmaz.
         var regimesOnly = Nav([WarehouseAccess.ModuleKey], [WarehouseAccess.RegimesRead]);
-        Assert.Equal(["Rejim profilleri"], regimesOnly.MenuEntries(AppCatalog.Warehouse).Select(e => e.Name));
+        Assert.Equal(["Rejim profilleri"], regimesOnly.Screens(AppCatalog.Warehouse).Select(e => e.Name));
         Assert.Equal("depo/rejim-profilleri", regimesOnly.Find("warehouse.regime-bindings")!.Route);
-        Assert.DoesNotContain("Rejim profilleri", declarationsOnly.MenuEntries(AppCatalog.Warehouse).Select(e => e.Name));
+        Assert.DoesNotContain("Rejim profilleri", declarationsOnly.Screens(AppCatalog.Warehouse).Select(e => e.Name));
     }
 
     [Fact]
@@ -544,20 +544,20 @@ public class AppNavigationTests
 
         var root = Assert.Single(nav.Roots());
         Assert.Equal((AppCatalog.Hr, "İnsan Kaynakları"), (root.Id, root.Name));
-        Assert.Equal(["Çalışanlar", "Rehber", "Organizasyon şeması"], nav.MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Çalışanlar", "Rehber", "Organizasyon şeması"], nav.Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal("ik/calisanlar", nav.Find("hr.employees")!.Route);
         Assert.Equal(AppCatalog.Hr, nav.Context("ik/rehber")!.Root.Id);
         Assert.Equal(AppCatalog.Hr, nav.Context("ik/organizasyon-semasi")!.Root.Id);
 
         // İzin ekranları kendi izinlerine bağlıdır: çalışan "İzinlerim"i, yönetici talepleri, İK hakları ve tatilleri görür.
         Assert.Equal(["Çalışanlar", "Rehber", "Organizasyon şeması", "İzinlerim"],
-            Nav([HrAccess.ModuleKey], [HrAccess.EmployeesRead, HrAccess.LeavesRead, HrAccess.LeavesRequest]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
-        Assert.Contains("İzin talepleri", Nav([HrAccess.ModuleKey], [HrAccess.LeavesApprove]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
-        Assert.Equal(["İzin talepleri", "İzin hakları"], Nav([HrAccess.ModuleKey], [HrAccess.LeavesManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.EmployeesRead, HrAccess.LeavesRead, HrAccess.LeavesRequest]).Screens(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Contains("İzin talepleri", Nav([HrAccess.ModuleKey], [HrAccess.LeavesApprove]).Screens(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["İzin talepleri", "İzin hakları"], Nav([HrAccess.ModuleKey], [HrAccess.LeavesManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         // Tatil listesi Core'dadır (ADR-0049 dilim 6a): İK menüsünde ve Yönetim'de çekirdeğin tatil izniyle görünür; İK izni yetmez.
         Assert.Equal(["İzin talepleri", "İzin hakları", "Resmî tatiller"],
-            Nav([HrAccess.ModuleKey], [HrAccess.LeavesManage, CoreAccess.ManageHolidays]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.LeavesManage, CoreAccess.ManageHolidays]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal("yonetim/resmi-tatiller", Nav([], [CoreAccess.ManageHolidays]).Find("admin.holidays")!.Route);
 
         // Belge numaraları ekranı (ADR-0049 dilim 2b) yalnızca numaralama izniyle görünür; kuruluş ayarları izni yetmez.
@@ -566,33 +566,33 @@ public class AppNavigationTests
         Assert.DoesNotContain("Belge numaraları", Nav([], [CoreAccess.ManageSettings]).MenuEntries(AppCatalog.Admin).Select(e => e.Name));
 
         // Masraf: çalışan "Masraflarım"ı, onaylayan/İK/finans "Masraf beyanları"nı görür.
-        Assert.Equal(["Masraflarım"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesRequest]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
-        Assert.Equal(["Masraf beyanları"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesPay]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Masraflarım"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesRequest]).Screens(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Masraf beyanları"], Nav([HrAccess.ModuleKey], [HrAccess.ExpensesRead, HrAccess.ExpensesPay]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal("ik/masraf-beyanlari", Nav([HrAccess.ModuleKey], [HrAccess.ExpensesManage]).Find("hr.expense-claims")!.Route);
 
         // Zimmet: okuma izni "Zimmetlerim"i, yönetim izni "Demirbaşlar"ı açar.
-        Assert.Equal(["Zimmetlerim"], Nav([HrAccess.ModuleKey], [HrAccess.AssetsRead]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
-        Assert.Equal(["Zimmetlerim", "Demirbaşlar"], Nav([HrAccess.ModuleKey], [HrAccess.AssetsRead, HrAccess.AssetsManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Zimmetlerim"], Nav([HrAccess.ModuleKey], [HrAccess.AssetsRead]).Screens(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Zimmetlerim", "Demirbaşlar"], Nav([HrAccess.ModuleKey], [HrAccess.AssetsRead, HrAccess.AssetsManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         // İşe giriş/çıkış: okuma "Görevlerim"i, yönetim süreç ve şablon ekranlarını açar.
-        Assert.Equal(["Görevlerim"], Nav([HrAccess.ModuleKey], [HrAccess.ChecklistsRead]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Görevlerim"], Nav([HrAccess.ModuleKey], [HrAccess.ChecklistsRead]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal(["Görevlerim", "İşe giriş ve çıkış", "Süreç şablonları"],
-            Nav([HrAccess.ModuleKey], [HrAccess.ChecklistsRead, HrAccess.ChecklistsManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.ChecklistsRead, HrAccess.ChecklistsManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         // Duyurular: okuma akışı en üstte; yönetim ayrı ekran.
-        Assert.Equal(["Duyurular"], Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Duyurular"], Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal(["Duyurular", "Duyuru yönetimi"],
-            Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead, HrAccess.AnnouncementsManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead, HrAccess.AnnouncementsManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         // Anketler: yanıtlama ekranı duyuruların ardından; yönetim ayrı ekran.
-        Assert.Equal(["Duyurular", "Anketler"], Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead, HrAccess.SurveysRespond]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Duyurular", "Anketler"], Nav([HrAccess.ModuleKey], [HrAccess.AnnouncementsRead, HrAccess.SurveysRespond]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal(["Anketler", "Anket yönetimi"],
-            Nav([HrAccess.ModuleKey], [HrAccess.SurveysRespond, HrAccess.SurveysManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.SurveysRespond, HrAccess.SurveysManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         // Blog ve galeri: okuma ekranları iletişim ekranlarının ardından; yönetim ekranları en sonda.
-        Assert.Equal(["Blog", "Galeri"], Nav([HrAccess.ModuleKey], [HrAccess.BlogRead, HrAccess.GalleryRead]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+        Assert.Equal(["Blog", "Galeri"], Nav([HrAccess.ModuleKey], [HrAccess.BlogRead, HrAccess.GalleryRead]).Screens(AppCatalog.Hr).Select(e => e.Name));
         Assert.Equal(["Blog", "Galeri", "Blog yönetimi", "Galeri yönetimi"],
-            Nav([HrAccess.ModuleKey], [HrAccess.BlogRead, HrAccess.GalleryRead, HrAccess.BlogManage, HrAccess.GalleryManage]).MenuEntries(AppCatalog.Hr).Select(e => e.Name));
+            Nav([HrAccess.ModuleKey], [HrAccess.BlogRead, HrAccess.GalleryRead, HrAccess.BlogManage, HrAccess.GalleryManage]).Screens(AppCatalog.Hr).Select(e => e.Name));
 
         Assert.Empty(Nav([], [HrAccess.EmployeesRead]).Roots());
         Assert.Empty(Nav([HrAccess.ModuleKey], []).Roots());

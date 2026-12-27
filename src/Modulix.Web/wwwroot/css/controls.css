@@ -316,6 +316,20 @@ div:has(> :is(.form-control, .form-select, input, select, textarea)) > .form-tex
     border-top-color: var(--mx-text-primary);
 }
 
+/* Üstte yer yoksa balon alta açılır (js/field-tip.js tip-below sınıfını verir); ok yukarı bakar. */
+div:has(> :is(.form-control, .form-select, input, select, textarea)) > .form-text.tip-below:not(.text-danger) {
+    top: calc(100% + 0.5rem);
+    bottom: auto;
+    transform: translateY(-4px);
+}
+
+div:has(> :is(.form-control, .form-select, input, select, textarea)) > .form-text.tip-below:not(.text-danger)::after {
+    top: auto;
+    bottom: 100%;
+    border-top-color: transparent;
+    border-bottom-color: var(--mx-text-primary);
+}
+
 div:has(> :is(.form-control, .form-select, input, select, textarea)):hover > .form-text:not(.text-danger),
 div:has(> :is(.form-control, .form-select, input, select, textarea)):focus-within > .form-text:not(.text-danger) {
     opacity: 1;

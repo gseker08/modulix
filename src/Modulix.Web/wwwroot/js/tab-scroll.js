@@ -17,7 +17,7 @@
             return;
         }
 
-        const active = bar.querySelector('[aria-selected="true"]');
+        const active = bar.querySelector('[aria-selected="true"], [aria-current="page"]');
         if (!active) {
             return;
         }
@@ -67,7 +67,7 @@
         if (bars.size > 0) {
             refresh(bars);
         }
-    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'aria-current'] });
 
     // Kaydırma olayı kabarmaz; yakalama aşamasında dinlenir.
     document.addEventListener('scroll', event => {

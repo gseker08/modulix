@@ -206,7 +206,7 @@
                 <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">@Texts.Get("admin.automationEditor.saveDraft")</button>
             </div>
 
-            <Modal Open="@(dialog == EditorDialog.Trigger)" Title="@Texts.Get("admin.automationEditor.when")" Subtitle="@name" Class="form-dialog" OnClose="CancelDialog">
+            <Modal KeepOpen="true" Open="@(dialog == EditorDialog.Trigger)" Title="@Texts.Get("admin.automationEditor.when")" Subtitle="@name" Class="form-dialog" OnClose="CancelDialog">
                 <ChildContent>
                 <p class="text-muted small">@Texts.Get("admin.automationEditor.whenHelp")</p>
                 @if (definition.Trigger.IsLocked)
@@ -363,7 +363,7 @@
                 <Footer>@DialogFooter(true)</Footer>
             </Modal>
 
-            <Modal Open="@(dialog == EditorDialog.Condition)" Title="@Texts.Get("admin.automationEditor.condition")" Subtitle="@name" Class="form-dialog" OnClose="CancelDialog">
+            <Modal KeepOpen="true" Open="@(dialog == EditorDialog.Condition)" Title="@Texts.Get("admin.automationEditor.condition")" Subtitle="@name" Class="form-dialog" OnClose="CancelDialog">
                 <ChildContent>
                     <p class="text-muted small">@Texts.Get("admin.automationEditor.conditionHelp")</p>
                     @if (definition.Condition.IsLocked)
@@ -393,7 +393,7 @@
             {
                 var number = stepIndex + 1;
                 var def = catalog.Actions.FirstOrDefault(a => a.Key == step.Action);
-                <Modal Open="true" Title="@Texts.Get("admin.automationEditor.step", number)" Subtitle="@(def?.DisplayName ?? name)" Class="form-dialog" OnClose="CancelDialog">
+                <Modal KeepOpen="true" Open="true" Title="@Texts.Get("admin.automationEditor.step", number)" Subtitle="@(def?.DisplayName ?? name)" Class="form-dialog" OnClose="CancelDialog">
                     <ChildContent>
                         <TabBar Tabs="StepTabs(step)" State="stepTabs" Label="@Texts.Get("admin.automationEditor.step", number)" />
                         <TabPanel State="stepTabs" Key="adim-aksiyon">
