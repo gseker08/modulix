@@ -81,7 +81,7 @@
                             @Cell(column, contact)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", $"{contact.FirstName} {contact.LastName}")">
+                            <RowMenu RowOpen="@(Session.Can(CrmAccess.ContactsWrite) ? EventCallback.Factory.Create(this, () => Open(contact)) : default)" Label="@Texts.Get("common.rowActionsOf", $"{contact.FirstName} {contact.LastName}")">
                                 <a class="view-menu-item" role="menuitem" href="crm/kisiler/@contact.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
                                 @if (Session.Can(CrmAccess.ContactsWrite))
                                 {

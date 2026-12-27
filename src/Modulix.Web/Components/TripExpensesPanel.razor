@@ -151,7 +151,7 @@
                         <td class="row-menu-cell actions">
                             @if (CanWrite && LogisticsAccess.ExpenseEditable(status, WarehouseLabels.Flag(expense, "tripCancelled")))
                             {
-                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => Edit(expense)">@Texts.Get("common.edit")</button>
+                                <button type="button" data-row-open class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => Edit(expense)">@Texts.Get("common.edit")</button>
                             }
                             <button type="button" class="btn btn-ghost btn-sm" aria-expanded="@(receipts == expense.Id ? "true" : "false")" @onclick="() => ToggleReceipts(expense.Id)">@Texts.Get("logistics.trip-expenses.receipts")</button>
                         </td>

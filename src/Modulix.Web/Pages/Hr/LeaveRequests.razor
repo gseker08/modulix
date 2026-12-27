@@ -87,7 +87,7 @@
                             @Cell(column, request)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@($"{WarehouseLabels.Text(request, "employeeName")} talebi eylemleri")">
+                            <RowMenu RowOpen="() => Open(request)" Label="@($"{WarehouseLabels.Text(request, "employeeName")} talebi eylemleri")">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(request)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("hr.leave-requests.open-decide")</span></button>
                             </RowMenu>
                         </td>

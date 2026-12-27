@@ -187,7 +187,7 @@
                             <td data-label="@Texts.Get("crm.quoteRules.col.conditions")">@Conditions(rule)</td>
                             <td data-label="@Texts.Get("contracts.approvalRules.col.approver")">@(rule.ApproverId is null ? Texts.Get("crm.quoteRules.anyApprover") : Lookups.MemberName(rule.ApproverId))</td>
                             <td data-label="@Texts.Get("common.field.status")">@(rule.IsActive ? Texts.Get("crm.quoteRules.active") : Texts.Get("common.inactive"))</td>
-                            <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button></td>
+                            <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button></td>
                         </tr>
                     }
                 </tbody>
@@ -218,7 +218,7 @@
                             <td data-label="@Texts.Get("crm.quoteDelegations.col.to")">@Lookups.MemberName(item.ToUserId)</td>
                             <td data-label="@Texts.Get("contracts.approvalRules.col.period")">@CrmLabels.Time(item.StartsAt) – @(item.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("crm.quoteDelegations.openEnded"))</td>
                             <td data-label="@Texts.Get("common.field.status")">@DelegationState(item)</td>
-                            <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditDelegation(item)">@Texts.Get("common.edit")</button></td>
+                            <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditDelegation(item)">@Texts.Get("common.edit")</button></td>
                         </tr>
                     }
                 </tbody>

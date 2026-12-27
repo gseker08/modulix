@@ -172,7 +172,7 @@
                             @Cell(column, opportunity)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", opportunity.Title)">
+                            <RowMenu RowOpen="@(Session.Can(CrmAccess.OpportunitiesWrite) ? EventCallback.Factory.Create(this, () => Open(opportunity)) : default)" Label="@Texts.Get("common.rowActionsOf", opportunity.Title)">
                                 <a class="view-menu-item" role="menuitem" href="crm/firsatlar/@opportunity.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
                                 @if (Session.Can(CrmAccess.OpportunitiesWrite))
                                 {

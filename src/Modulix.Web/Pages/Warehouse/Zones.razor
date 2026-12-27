@@ -90,7 +90,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(WarehouseAccess.ZonesWrite))
                             {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(zone, "code"))">
+                                <RowMenu RowOpen="() => Open(zone)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(zone, "code"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(zone)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                 </RowMenu>
                             }

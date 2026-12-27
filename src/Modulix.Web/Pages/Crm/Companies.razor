@@ -107,7 +107,7 @@
                             @Cell(column, company)
                         }
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", company.Name)">
+                            <RowMenu RowOpen="@(Session.Can(CrmAccess.CompaniesWrite) ? EventCallback.Factory.Create(this, () => Edit(company)) : default)" Label="@Texts.Get("common.rowActionsOf", company.Name)">
                                 <a class="view-menu-item" role="menuitem" href="crm/firmalar/@company.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
                                 @if (Session.Can(CrmAccess.CompaniesWrite))
                                 {

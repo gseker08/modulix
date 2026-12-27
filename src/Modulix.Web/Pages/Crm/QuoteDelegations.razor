@@ -91,7 +91,7 @@
                         <td data-label="@Texts.Get("crm.quoteDelegations.col.to")">@Lookups.MemberName(item.ToUserId)</td>
                         <td data-label="@Texts.Get("crm.quoteDelegations.col.period")">@CrmLabels.Time(item.StartsAt) → @(item.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("crm.quoteDelegations.openEnded"))</td>
                         <td data-label="@Texts.Get("common.field.status")">@(item.IsActive ? (item.EndsAt is { } e && e <= DateTimeOffset.UtcNow ? Texts.Get("crm.quoteDelegations.expired") : Texts.Get("crm.quoteDelegations.active")) : Texts.Get("common.inactive"))</td>
-                        <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button></td>
+                        <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => Edit(item)">@Texts.Get("common.edit")</button></td>
                     </tr>
                 }
             </tbody>

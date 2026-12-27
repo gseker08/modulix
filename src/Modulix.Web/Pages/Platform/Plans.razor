@@ -117,7 +117,7 @@
                         <td data-label="@Texts.Get("platform.plans.col.subscribers")">@plan.SubscriberCount</td>
                         <td data-label="@Texts.Get("common.field.status")"><span class="badge @(plan.IsActive ? "user-active" : "user-disabled")">@(plan.IsActive ? Texts.Get("platform.plans.status.active") : Texts.Get("platform.plans.status.closed"))</span></td>
                         <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", plan.Name)">
+                            <RowMenu RowOpen="() => Edit(plan)" Label="@Texts.Get("common.rowActionsOf", plan.Name)">
                                 <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(plan)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                             </RowMenu>
                         </td>

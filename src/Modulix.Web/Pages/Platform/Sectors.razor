@@ -140,7 +140,7 @@
                                     <span class="badge @(row.Node.IsActive ? "success" : "category")">@WarehouseLabels.ActiveText(row.Node.IsActive)</span>
                                 </td>
                                 <td class="actions">
-                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Edit(row.Node)">@Texts.Get("common.edit")</button>
+                                    <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => Edit(row.Node)">@Texts.Get("common.edit")</button>
                                     <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => NewNode(row.Node)">@Texts.Get("platform.sectors.addChild")</button>
                                     <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick="() => SetActiveAsync(row.Node)">
                                         @(row.Node.IsActive ? Texts.Get("admin.subProfiles.deactivate") : Texts.Get("admin.subProfiles.activate"))

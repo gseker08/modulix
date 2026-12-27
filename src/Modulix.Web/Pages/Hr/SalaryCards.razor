@@ -123,7 +123,7 @@
                         <td class="row-menu-cell">
                             @if (Session.Can(HrAccess.PayrollManage) && WarehouseLabels.Text(card, "status") != "cancelled")
                             {
-                                <RowMenu Label="@Texts.Get("hr.payroll.cards.row-actions", WarehouseLabels.Text(card, "employeeName"))">
+                                <RowMenu RowOpen="() => Open(card)" Label="@Texts.Get("hr.payroll.cards.row-actions", WarehouseLabels.Text(card, "employeeName"))">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(card)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => AskCancel(card)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("hr.payroll.card-cancel.action")</span></button>
                                 </RowMenu>

@@ -1,9 +1,15 @@
 @* Satır eylem menüsü ("⋯"): satırın eylemlerini açılır menüde toplar. Yetkisi olmayan eylem ChildContent'e hiç konmaz;
    menü boşsa düğme de çizilmez. Menü öğeleri düz düğme/bağlantıdır (class="view-menu-item", role="menuitem").
-   Esc, menü dışına tıklama ve menü içindeki bir öğeye tıklama menüyü kapatır. *@
+   Esc, menü dışına tıklama ve menü içindeki bir öğeye tıklama menüyü kapatır.
+   RowOpen verilirse satıra çift tıklama (js/row-open.js) bu eylemi çalıştırır; menü kapalıyken öğeler DOM'da olmadığından
+   görünmez bir işaret düğmesi çizilir. Yetki koşuluna bağlı eylemde RowOpen da aynı koşula bağlanır. *@
 @if (ChildContent is not null)
 {
     <div class="row-menu" @onkeydown="OnKeyDown">
+        @if (RowOpen.HasDelegate)
+        {
+            <button type="button" hidden tabindex="-1" aria-hidden="true" data-row-open @onclick="RowOpen"></button>
+        }
         @if (ButtonText is not null)
         {
             @* Metinli açıcı ("Adres ekle ▾"): satır menüsü değil, bölüm başlığındaki seçenekli eylem içindir. *@
@@ -43,6 +49,9 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     [Parameter] public string? Label { get; set; }
+
+    /// <summary>Satıra çift tıklanınca çalışacak eylem (menüdeki "Düzenle" ile aynı).</summary>
+    [Parameter] public EventCallback RowOpen { get; set; }
 
     /// <summary>Doluysa "⋯" yerine bu metinli düğme çizilir (ör. "Adres ekle ▾").</summary>
     [Parameter] public string? ButtonText { get; set; }

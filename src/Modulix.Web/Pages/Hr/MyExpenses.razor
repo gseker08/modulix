@@ -66,7 +66,7 @@
                             <td data-label="@Texts.Get("hr.expense.col.total")" class="text-end">@HrLabels.Money(HrLabels.Decimal(claim, "totalAmount"), WarehouseLabels.Text(claim, "currency"))</td>
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @HrLabels.ExpenseStatusBadge(WarehouseLabels.Text(claim, "status"))">@HrLabels.ExpenseStatus(WarehouseLabels.Text(claim, "status"))</span></td>
                             <td class="row-menu-cell">
-                                <RowMenu Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
+                                <RowMenu RowOpen="() => Open(claim)" Label="@($"{WarehouseLabels.Text(claim, "title")} eylemleri")">
                                     <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(claim)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
                                 </RowMenu>
                             </td>

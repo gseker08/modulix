@@ -96,7 +96,7 @@
                             <td class="actions">
                                 @if (Session.Can(CrmAccess.PricesWrite))
                                 {
-                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => EditTax(tax)">@Texts.Get("common.edit")</button>
+                                    <button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditTax(tax)">@Texts.Get("common.edit")</button>
                                 }
                             </td>
                         </tr>

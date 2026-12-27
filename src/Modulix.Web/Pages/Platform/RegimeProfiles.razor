@@ -69,7 +69,7 @@
                         </td>
                         <td data-label="@Texts.Get("platform.regimeProfiles.draft")">@(profile.HasDraft ? Texts.Get("platform.regimeProfiles.hasDraft") : "—")</td>
                         <td data-label="@Texts.Get("common.field.status")"><span class="badge @WarehouseLabels.ActiveBadge(profile.IsActive)">@WarehouseLabels.ActiveText(profile.IsActive)</span></td>
-                        <td class="actions"><button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => OpenAsync(profile.Id)">@Texts.Get("common.open")</button></td>
+                        <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => OpenAsync(profile.Id)">@Texts.Get("common.open")</button></td>
                     </tr>
                 }
             </tbody>
