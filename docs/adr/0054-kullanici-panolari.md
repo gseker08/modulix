@@ -142,6 +142,19 @@ bekler. İş birimi hedefinde **alt birimler dahildir**.
   50 sınırı), tenant izolasyonu (başka firmanın rol/ekip/birimi hedef olamaz), yetki (paylaşım izni olmayan ya da sahibi olmayan
   hedef yazamaz; hedef grubunun dışındaki kullanıcı 404 alır). Testler `ReportCenterTests.TargetedSharing.cs` içindedir.
 
+### Ek: devralınan rol (27 Aralık 2026)
+
+- Rol hedefi artık yalnız doğrudan atanan üyeyi değil, rolü **departmandan** (üst departmanda "alt departmanlara da uygula" işaretliyse alt
+  departman dahil), **ekipten** ya da **departman ekibinden** alan etkin üyeyi de kapsar. Devralma kuralı yetkiyle ortaktır
+  (`MembershipPermissions.GetEffectiveRoleIdsAsync`, tersi `GetActiveRoleHolderUserIdsAsync`; ADR-0027 eki), ikinci kez yazılmaz.
+- Sistem rolü (Yönetici) yalnız doğrudan atamayla sayılır. Destek üyeliği ve etkin olmayan üyelik devralınan rolle paylaşım almaz;
+  doğrudan atamayla paylaşımda davranış değişmez. İzinler de değişmez: rapor okuma izni olmayan yine göremez, paylaşım yalnız görmeyi açar.
+- Aynı küme rapor listesi, ayrıntısı, çalıştırma, dışa aktarma, zamanlanmış gönderim (sahip ve alıcı kendi yetkisiyle) ve panolarda
+  geçerlidir; pano paylaşımı değişince devralan üyenin varsayılan pano işareti korunur.
+- Devralınan roller yetki önbelleğinden gelir (ADR-0048): aynı sunucuda değişiklik hemen, başka sunucu örneğinde en geç 30 saniyede görünür.
+- **Yükseltme notu:** migration yoktur. Daha önce bir role paylaşılmış raporlar ve panolar, güncellemeden sonra rolü departmandan ya da
+  ekipten alan üyelere de **kendiliğinden görünür**. İstenmiyorsa paylaşım sahibi rol hedefini kaldırıp kişi ya da ekip seçmelidir.
+
 ## Ekran (dilim 1b)
 
 - `/raporlar/panolar`: çağıranın panoları (kutu listesi) ve "Pano oluştur" formu. Rapor merkezinin başlığındaki "Panolar" düğmesiyle açılır;

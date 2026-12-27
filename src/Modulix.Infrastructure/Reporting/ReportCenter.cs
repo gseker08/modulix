@@ -7,6 +7,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Core.Reporting;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Reporting;
@@ -18,6 +19,7 @@ namespace Modulix.Infrastructure.Reporting;
 /// </summary>
 internal sealed class ReportCenter(
     ModulixDbContext db,
+    MembershipPermissions permissions,
     ITenantContextAccessor tenantAccessor,
     IAuditWriter audit,
     ModuleCatalog catalog,
@@ -32,7 +34,7 @@ internal sealed class ReportCenter(
         var page = Math.Clamp(query.Page, 1, 100_000);
         var pageSize = Math.Clamp(query.PageSize, 1, ReportListQuery.MaxPageSize);
 
-        var reports = Visible(me);
+        var reports = await VisibleAsync(me, cancellationToken);
         reports = query.Scope switch
         {
             ReportListScope.Mine => reports.Where(r => r.OwnerUserId == me),
@@ -56,7 +58,7 @@ internal sealed class ReportCenter(
     public async Task<ReportDetail?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var me = RequireTenant().UserId;
-        var report = await Visible(me).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var report = await (await VisibleAsync(me, cancellationToken)).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         return report is null ? null : await DetailAsync(report, me, cancellationToken);
     }
 
@@ -83,7 +85,7 @@ internal sealed class ReportCenter(
     public async Task<ReportDetail?> UpdateAsync(Guid id, ReportInput input, long? expectedVersion, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var report = await Visible(tenant.UserId).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var report = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (report is null)
         {
             return null;
@@ -107,7 +109,7 @@ internal sealed class ReportCenter(
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var report = await Visible(tenant.UserId).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var report = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (report is null)
         {
             return false;
@@ -125,7 +127,7 @@ internal sealed class ReportCenter(
         Guid id, ReportVisibility visibility, IReadOnlyList<Guid> users, IReadOnlyList<ShareGroup> groups, long? expectedVersion, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var report = await Visible(tenant.UserId).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var report = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (report is null)
         {
             return null;
@@ -180,7 +182,7 @@ internal sealed class ReportCenter(
     public async Task<bool?> SetFavoriteAsync(Guid id, bool favorite, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        if (!await Visible(tenant.UserId).AnyAsync(r => r.Id == id, cancellationToken))
+        if (!await (await VisibleAsync(tenant.UserId, cancellationToken)).AnyAsync(r => r.Id == id, cancellationToken))
         {
             return null;
         }
@@ -203,7 +205,7 @@ internal sealed class ReportCenter(
     public async Task<ReportResult?> RunAsync(Guid id, ReportDrill? drill, int page, int pageSize, CancellationToken cancellationToken)
     {
         var me = RequireTenant().UserId;
-        var report = await Visible(me).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
+        var report = await (await VisibleAsync(me, cancellationToken)).AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (report is null)
         {
             return null;
@@ -221,11 +223,12 @@ internal sealed class ReportCenter(
     // ---- Görünürlük
 
     /// <summary>Çağıranın görebildiği raporlar: kendisinin, firmaya açık olanlar, kendisiyle ve üyesi olduğu rol, ekip ya da iş birimiyle paylaşılanlar.</summary>
-    private IQueryable<ReportDefinition> Visible(Guid me)
+    private async Task<IQueryable<ReportDefinition>> VisibleAsync(Guid me, CancellationToken cancellationToken)
     {
         // Grup paylaşımları (rol, ekip, iş birimi) çağıranın üyeliğinden her sorguda yeniden hesaplanır (ADR-0054 dilim 4a).
-        var membershipId = RequireTenant().MembershipId;
-        var roles = ShareAudience.RoleIds(db, membershipId);
+        var tenant = RequireTenant();
+        var membershipId = tenant.MembershipId;
+        var roles = await ShareAudience.RoleIdsAsync(db, permissions, tenant.TenantId, membershipId, cancellationToken);
         var teams = ShareAudience.TeamIds(db, membershipId);
         var units = ShareAudience.UnitIds(db, membershipId);
         return db.Reports.Where(r =>

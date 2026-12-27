@@ -1,21 +1,39 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Platform;
 using Modulix.Core.Reporting;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Reporting;
 
 /// <summary>
 /// Rapor ve pano paylaşımının grup hedeflerini (rol, ekip, iş birimi) çözen ortak yardımcı (ADR-0054 dilim 4a). Kural tek yerdedir: rapor
-/// ve pano görünürlüğü aynı sorguları kullanır. Hiçbiri önbelleğe alınmaz; üyelik değişince erişim bir sonraki istekte değişir.
+/// ve pano görünürlüğü aynı sorguları kullanır. Üyelik değişince erişim bir sonraki istekte değişir; devralınan roller yetkiyle aynı
+/// hesaptan gelir (<see cref="MembershipPermissions"/>, kısa süreli ve her yazmada geçersizleşen önbellek, ADR-0048).
 /// </summary>
 internal static class ShareAudience
 {
     /// <summary>Bir paylaşımdaki en fazla grup hedefi sayısı.</summary>
     public const int MaxGroups = 50;
 
-    /// <summary>Üyeliğin rolleri.</summary>
-    public static IQueryable<Guid> RoleIds(ModulixDbContext db, Guid membershipId) =>
-        db.MembershipRoles.Where(x => x.MembershipId == membershipId).Select(x => x.RoleId);
+    /// <summary>
+    /// Üyeliğin rolleri: doğrudan atananlar ve etkin üyelikte departmandan, ekipten, departman ekibinden devralınanlar. Devralma kuralı
+    /// yetkiyle ortaktır (sistem rolü yalnız doğrudan atamayla sayılır); destek ve etkin olmayan üyelik devralınan rolle paylaşım almaz.
+    /// </summary>
+    public static async Task<List<Guid>> RoleIdsAsync(
+        ModulixDbContext db, MembershipPermissions permissions, Guid tenantId, Guid membershipId, CancellationToken cancellationToken)
+    {
+        var direct = await db.MembershipRoles.Where(x => x.MembershipId == membershipId).Select(x => x.RoleId).ToListAsync(cancellationToken);
+
+        // Üyelikler platform tablosudur (RLS dışı): firma süzgeci zorunludur.
+        if (!await db.Memberships.AnyAsync(
+            m => m.Id == membershipId && m.TenantId == tenantId && m.Status == MembershipStatus.Active, cancellationToken))
+        {
+            return direct;
+        }
+
+        return [.. direct.Union(await permissions.GetEffectiveRoleIdsAsync(membershipId, cancellationToken))];
+    }
 
     /// <summary>Üyeliğin ekipleri.</summary>
     public static IQueryable<Guid> TeamIds(ModulixDbContext db, Guid membershipId) =>
@@ -87,16 +105,23 @@ internal static class ShareAudience
         return wanted;
     }
 
-    /// <summary>Grup hedeflerinden birine üye olan etkin kullanıcıların kimlikleri (varsayılan pano temizliği için).</summary>
-    public static async Task<HashSet<Guid>> UserIdsAsync(ModulixDbContext db, IReadOnlyList<ShareGroup> groups, CancellationToken cancellationToken)
+    /// <summary>Grup hedeflerinden birine üye olan kullanıcıların kimlikleri (varsayılan pano temizliği için).</summary>
+    public static async Task<HashSet<Guid>> UserIdsAsync(
+        ModulixDbContext db, MembershipPermissions permissions, Guid tenantId, IReadOnlyList<ShareGroup> groups,
+        CancellationToken cancellationToken)
     {
         var membershipIds = new HashSet<Guid>();
+        var inherited = new List<Guid>();
         var roleIds = groups.Where(g => g.Kind == ShareTargetKind.Role).Select(g => g.Id).ToList();
         var teamIds = groups.Where(g => g.Kind == ShareTargetKind.Team).Select(g => g.Id).ToList();
         var unitIds = groups.Where(g => g.Kind == ShareTargetKind.BusinessUnit).Select(g => g.Id).ToList();
         if (roleIds.Count > 0)
         {
             membershipIds.UnionWith(await db.MembershipRoles.Where(x => roleIds.Contains(x.RoleId)).Select(x => x.MembershipId).ToListAsync(cancellationToken));
+
+            // Departmandan ya da ekipten rol alan etkin üyeler de erişimini korur (RoleIdsAsync ile aynı küme).
+            var holders = await permissions.GetActiveRoleHolderUserIdsAsync(tenantId, roleIds, cancellationToken);
+            inherited.AddRange(holders.SelectMany(g => g));
         }
 
         if (teamIds.Count > 0)
@@ -115,12 +140,14 @@ internal static class ShareAudience
             }
         }
 
-        if (membershipIds.Count == 0)
+        var userIds = inherited.ToHashSet();
+        if (membershipIds.Count > 0)
         {
-            return [];
+            userIds.UnionWith(await db.Memberships.Where(m => m.TenantId == tenantId && membershipIds.Contains(m.Id))
+                .Select(m => m.UserId).ToListAsync(cancellationToken));
         }
 
-        return (await db.Memberships.Where(m => membershipIds.Contains(m.Id)).Select(m => m.UserId).ToListAsync(cancellationToken)).ToHashSet();
+        return userIds;
     }
 
     /// <summary>Paylaşım panelinin seçebileceği roller, ekipler ve açık iş birimleri; tür sonra ada göre.</summary>
