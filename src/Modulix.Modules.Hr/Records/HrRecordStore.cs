@@ -40,6 +40,17 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
     /// </summary>
     protected virtual Task<ServerMessage?> FileWriteDeniedAsync(TEntity entity, CancellationToken cancellationToken) => Task.FromResult<ServerMessage?>(null);
 
+    /// <summary>Kayıt paylaşılabilir mi (ADR-0069); paylaşılamayan tür bunu kapatır.</summary>
+    public virtual bool SupportsSharing => true;
+
+    /// <summary>Kapsamın çözüldüğü kayıt türü; kapsamı ana kayda bağlı tür ana türün anahtarını verir (ADR-0030).</summary>
+    public virtual string ScopeEntityKey => EntityKey;
+
+    /// <summary>Veri kapsamı uygulanır mı? Varsayılan: sorumlu alanı varsa.</summary>
+    protected virtual bool UsesScope => OwnerFieldName is not null;
+
+    bool IRecordStore.UsesOwnerScope => UsesScope;
+
     /// <summary>Lisans kontrolü modül düzeyindedir: modül tenant için açıksa tüm kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
 
@@ -89,6 +100,10 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
     string? IRecordStore.OwnerField => OwnerFieldName;
 
     Task<bool> IRecordStore.IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        IsInScopeAsync(record, owners, cancellationToken);
+
+    /// <summary>Kapsamı başka kayıttan okunan depo (ör. görev geçmişi) bunu verir; varsayılan <see cref="IsInScope"/>.</summary>
+    protected virtual Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
         Task.FromResult(IsInScope(record, owners));
 
     /// <summary>Kayıt kapsamda mı? Varsayılan: sorumlu alanı kapsamdaki kullanıcılardan biri. Liste süzgeci (<see cref="ScopeToOwners"/>) aynı kuralı uygulamalıdır.</summary>
@@ -158,9 +173,10 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
 
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
+        await BeforeQueryAsync(query, cancellationToken);
         var (queryFilters, sort) = SplitSort(query.Filters);
         var source = ApplyFilters(await RestrictAsync(Data.Set<TEntity>().AsNoTracking(), cancellationToken), queryFilters);
-        if (query.Owners is { } owners && OwnerFieldName is not null)
+        if (query.Owners is { } owners && UsesScope)
         {
             source = ScopeToOwners(source, owners);
         }
@@ -181,6 +197,9 @@ internal abstract class HrRecordStore<TEntity>(HrStoreContext context) : IRecord
         await PrepareAsync(items, cancellationToken);
         return new RecordPage([.. items.Select(ToData)], query.Page, query.PageSize, total);
     }
+
+    /// <summary>Liste sorgusu kurulmadan önce: süzgeç ve aramanın ihtiyaç duyduğu, sorguya özel durum (ör. gizli alanlar) burada okunur.</summary>
+    protected virtual Task BeforeQueryAsync(RecordQuery query, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public async Task<RecordData> CreateAsync(JsonObject values, CancellationToken cancellationToken)
     {

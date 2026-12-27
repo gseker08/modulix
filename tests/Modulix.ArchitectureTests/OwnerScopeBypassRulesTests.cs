@@ -2,19 +2,25 @@ using System.Text.RegularExpressions;
 
 namespace Modulix.ArchitectureTests;
 
-/// <summary>Sorumlu kapsamını atlayan okuma (ADR-0080) yalnız lookup servisinden istenir.</summary>
+/// <summary>Sorumlu kapsamını atlayan okuma (ADR-0080) yalnız listedeki yerlerden istenir.</summary>
 public partial class OwnerScopeBypassRulesTests
 {
-    /// <summary>Sözleşmenin tanımı ve uygulaması dışında tek çağıran.</summary>
+    /// <summary>Sözleşmenin tanımı ve uygulaması dışındaki çağıranlar.</summary>
     private static readonly HashSet<string> Allowed =
     [
         "src/Modulix.Core.Contracts/Records/RecordContracts.cs",
         "src/Modulix.Core/Records/RecordPipeline.cs",
         "src/Modulix.Infrastructure/Lookups/LookupService.cs",
+
+        // İK rehberi ve organizasyon şeması (ADR-0082): dar alanlı DTO, sicille eşleşmeyen arama; çalışan kartı kapsamı orada uygulanmaz.
+        "src/Modulix.Modules.Hr/Endpoints/HrEndpoints.cs",
+
+        // Zimmet tutanağındaki sicil ve unvan (ADR-0082): çağıran zimmeti boru hattından görmüş olmalıdır.
+        "src/Modulix.Modules.Hr/Endpoints/AssetAssignmentPdf.cs",
     ];
 
     [Fact]
-    public void Only_lookups_may_bypass_the_owner_scope()
+    public void Only_the_listed_callers_may_bypass_the_owner_scope()
     {
         string root = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(root, "src")))
@@ -40,6 +46,9 @@ public partial class OwnerScopeBypassRulesTests
     public void Only_the_listed_lookups_ignore_the_owner_scope()
     {
         const string logistics = "src/Modulix.Modules.Logistics/LogisticsLookupDefinitions.cs";
+
+        // Yönetici seçicisi (ADR-0082): yönetici, kartı yazanın kayıt kapsamı dışında olabilir.
+        const string hr = "src/Modulix.Modules.Hr/HrLookupDefinitions.cs";
         string root = RepositoryLayout.Root.FullName;
         List<string> exempt = [];
         foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
@@ -60,7 +69,9 @@ public partial class OwnerScopeBypassRulesTests
             }
         }
 
-        Assert.Equal([$"{logistics}:TripVehicle", $"{logistics}:TripTrailer", $"{logistics}:DriverVehicle"], exempt);
+        Assert.Equal(
+            [$"{hr}:EmployeeManager", $"{logistics}:DriverVehicle", $"{logistics}:TripTrailer", $"{logistics}:TripVehicle"],
+            exempt.Order(StringComparer.Ordinal));
     }
 
     [GeneratedRegex(@"\bIgnoresOwnerScope\s*=(?!=)")]

@@ -15276,6 +15276,7 @@
   "hr.server.employee.person-taken": "This person already has an employee card.",
   "hr.server.employee.number-taken": "This employee number is registered to another employee.",
   "hr.server.employee.user-taken": "This user is linked to another employee card.",
+  "hr.server.employee.user-link-scope": "Linking or changing the user account requires the \"All\" update scope on employee cards.",
   "hr.server.employee.national-id-invalid": "The national id must have 11 digits and valid check digits.",
   "hr.server.employee.national-id-taken": "This national id is registered to another employee.",
   "hr.server.employee.iban-invalid": "The IBAN must be 26 characters starting with TR and have valid check digits.",

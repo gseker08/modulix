@@ -37,8 +37,14 @@ public static class HrLookupDefinitions
         new(EmployeeManager, HrModule.Entities.Employee, "managerEmployeeId", "Yönetici", LookupTargetKind.Record, HrModule.Entities.Employee)
         {
             LabelFields = EmployeeLabel,
-            SecondaryFields = EmployeeSecondary,
-            SearchDescription = "Ad, soyad, e-posta, telefon, sicil numarası ve unvan",
+            SecondaryFields = ["jobTitle"],
+            SearchDescription = "Ad, soyad, e-posta, telefon ve unvan (yalnızca güncel çalışanlar)",
+
+            // Yönetici, yazanın kart kapsamı dışında olabilir (ADR-0082); muafiyet yalnız çalışan kartını yazabilene açılır. Muaf olduğu için
+            // sicil göstermez ve sicille aramaz; ayrılanlar listelenmez (kayıttaki yöneticinin adı kimlikle yine çözülür).
+            IgnoresOwnerScope = true,
+            FixedFilterName = "current",
+            FixedFilterValue = "true",
         },
         new(EmployeeUser, HrModule.Entities.Employee, "userId", "Kullanıcı hesabı", LookupTargetKind.Member),
         Employee(LeaveRequestEmployee, HrModule.Entities.LeaveRequest),

@@ -285,8 +285,8 @@
         message = result.Error;
         if (page is not null)
         {
-            // Yöneticinin adı seçim kutusunun çözümleme ucuyla gelir (izin yoksa "—").
-            await WarehouseLabels.ResolveNamesAsync(Api, HrAccess.EmployeeManagerLookup, page.Items.Select(e => WarehouseLabels.Id(e, "managerEmployeeId")).OfType<Guid>(), managerNames);
+            // Yöneticinin adı rehberden gelir: kartı kullanıcının kayıt kapsamında olmayabilir (ADR-0082).
+            await HrLabels.ResolveEmployeeNamesAsync(Api, page.Items.Select(e => WarehouseLabels.Id(e, "managerEmployeeId")).OfType<Guid>(), managerNames);
         }
     }
 

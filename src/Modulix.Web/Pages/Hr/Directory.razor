@@ -1,12 +1,11 @@
 @page "/ik/rehber"
 @inject ApiClient Api
 @inject SessionState Session
-@inject CrmLookups Lookups
 
 <PageTitle>@Texts.Get("nav.app.hr.directory") · Modulix</PageTitle>
 
-@* Rehber (ADR-0042 dilim 1): ayrılmamış çalışanların kartları; ad, unvan, departman, iş e-postası ve iş telefonu kişi kaydından gelir.
-   Özlük bilgileri gösterilmez (hassas alanlar zaten sunucudan gelmez). Arama ve departman süzgeci sunucuda uygulanır. *@
+@* Rehber (ADR-0042 dilim 1, ADR-0082): ayrılmamış çalışanlar; ad, unvan, departman, iş e-postası ve iş telefonu. Rehber ucu çalışan kartı kayıt
+   kapsamına bağlı değildir ve yalnızca bu alanları verir. Arama ve departman süzgeci sunucuda uygulanır. *@
 <AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.EmployeesRead">
     <PageHeader Title="@Texts.Get("nav.app.hr.directory")" Icon="phone" Subtitle="@(page is null ? Texts.Get("hr.directory.intro") : Texts.Get("hr.directory.count", page.TotalCount))" />
 
@@ -43,24 +42,21 @@
         <ul class="profile-cards list-unstyled" aria-label="@Texts.Get("nav.app.hr.employees")">
             @foreach (var employee in page.Items)
             {
-                var email = WarehouseLabels.Text(employee, "email");
-                var phone = WarehouseLabels.Text(employee, "phone");
-                var department = WarehouseLabels.Text(employee, "businessUnitName");
                 <li class="profile-card">
                     <span class="owner-cell">
-                        <span class="avatar avatar-tone-@(Math.Abs(employee.Id.GetHashCode()) % 5)" aria-hidden="true">@HrLabels.Initials(employee)</span>
-                        <strong>@HrLabels.Name(employee)</strong>
+                        <span class="avatar avatar-tone-@(Math.Abs(employee.Id.GetHashCode()) % 5)" aria-hidden="true">@HrLabels.Initials(employee.FullName)</span>
+                        <strong>@employee.FullName</strong>
                     </span>
-                    <span>@(string.IsNullOrWhiteSpace(WarehouseLabels.Text(employee, "jobTitle")) ? HrLabels.NoJobTitle : WarehouseLabels.Text(employee, "jobTitle"))@(department.Length > 0 ? $" · {department}" : "")</span>
-                    @if (email.Length > 0)
+                    <span>@(string.IsNullOrWhiteSpace(employee.JobTitle) ? HrLabels.NoJobTitle : employee.JobTitle)@(string.IsNullOrEmpty(employee.BusinessUnitName) ? "" : $" · {employee.BusinessUnitName}")</span>
+                    @if (employee.Email is { Length: > 0 } email)
                     {
                         <a href="mailto:@email" class="owner-cell"><AppIcon Name="mail" Size="16" /> @email</a>
                     }
-                    @if (phone.Length > 0)
+                    @if (employee.Phone is { Length: > 0 } phone)
                     {
                         <a href="tel:@phone" class="owner-cell"><AppIcon Name="phone" Size="16" /> @phone</a>
                     }
-                    @if (WarehouseLabels.Text(employee, "status") == "onLeave")
+                    @if (employee.OnLeave)
                     {
                         <span class="badge @HrLabels.StatusBadge("onLeave")">@HrLabels.Status("onLeave")</span>
                     }
@@ -72,9 +68,7 @@
 </AuthGate>
 
 @code {
-    private static readonly string Url = "/api/records/" + HrAccess.EmployeeEntityKey;
-
-    private RecordPageResponse? page;
+    private HrDirectoryPageDto? page;
     private string? message;
     private string? search;
     private Guid? businessUnitId;
@@ -85,7 +79,6 @@
         await Session.EnsureLoadedAsync();
         if (Session.Can(HrAccess.EmployeesRead))
         {
-            await Lookups.LoadAsync();
             await LoadAsync(1);
         }
     }
@@ -99,13 +92,13 @@
     private async Task LoadAsync(int pageNumber)
     {
         // Rehber yalnızca ayrılmamış çalışanları ada göre gösterir.
-        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&current=true&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        var url = $"{HrLabels.DirectoryUrl}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
         if (businessUnitId is { } unit)
         {
             url += $"&businessUnitId={unit}";
         }
 
-        var result = await Api.GetAsync<RecordPageResponse>(url);
+        var result = await Api.GetAsync<HrDirectoryPageDto>(url);
         page = result.Value;
         message = result.Error;
     }

@@ -15276,6 +15276,7 @@
   "hr.server.employee.person-taken": "Bu kişinin zaten bir çalışan kartı var.",
   "hr.server.employee.number-taken": "Bu sicil numarası başka bir çalışanda kayıtlı.",
   "hr.server.employee.user-taken": "Bu kullanıcı başka bir çalışan kartına bağlı.",
+  "hr.server.employee.user-link-scope": "Kullanıcı hesabını bağlamak ya da değiştirmek için çalışan kartlarında \"Tümü\" güncelleme kapsamı gerekir.",
   "hr.server.employee.national-id-invalid": "T.C. kimlik numarası 11 haneli olmalı ve denetim haneleri tutmalıdır.",
   "hr.server.employee.national-id-taken": "Bu T.C. kimlik numarası başka bir çalışanda kayıtlı.",
   "hr.server.employee.iban-invalid": "IBAN TR ile başlayan 26 karakter olmalı ve denetim haneleri tutmalıdır.",

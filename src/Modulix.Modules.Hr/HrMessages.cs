@@ -89,6 +89,9 @@ internal static class HrMessages
         public static ServerMessage UserTaken =>
             ServerMessage.Of("hr.server.employee.user-taken", "Bu kullanıcı başka bir çalışan kartına bağlı.");
 
+        public static ServerMessage UserLinkScope =>
+            ServerMessage.Of("hr.server.employee.user-link-scope", "Kullanıcı hesabını bağlamak ya da değiştirmek için çalışan kartlarında \"Tümü\" güncelleme kapsamı gerekir.");
+
         public static ServerMessage NationalIdInvalid =>
             ServerMessage.Of("hr.server.employee.national-id-invalid", "T.C. kimlik numarası 11 haneli olmalı ve denetim haneleri tutmalıdır.");
 

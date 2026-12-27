@@ -15276,6 +15276,7 @@
   "hr.server.employee.person-taken": "Bu şəxsin artıq işçi kartı var.",
   "hr.server.employee.number-taken": "Bu sicil nömrəsi başqa işçidə qeydiyyatdadır.",
   "hr.server.employee.user-taken": "Bu istifadəçi başqa işçi kartına bağlıdır.",
+  "hr.server.employee.user-link-scope": "İstifadəçi hesabını bağlamaq və ya dəyişmək üçün işçi kartlarında \"Hamısı\" yeniləmə əhatəsi tələb olunur.",
   "hr.server.employee.national-id-invalid": "T.C. kimlik nömrəsi 11 rəqəmli olmalı və yoxlama rəqəmləri düzgün olmalıdır.",
   "hr.server.employee.national-id-taken": "Bu T.C. kimlik nömrəsi başqa işçidə qeydiyyatdadır.",
   "hr.server.employee.iban-invalid": "IBAN TR ilə başlayan 26 simvol olmalı və yoxlama rəqəmləri düzgün olmalıdır.",

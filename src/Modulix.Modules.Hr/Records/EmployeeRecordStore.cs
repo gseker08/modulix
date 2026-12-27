@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Credentials;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
@@ -18,6 +19,9 @@ namespace Modulix.Modules.Hr.Records;
 /// kullanıcı ve T.C. kimlik numarası verilirse tenant içinde benzersizdir. Yönetici başka bir çalışandır, kendisi ya da astı olamaz.
 /// "Ayrıldı" durumunda ayrılış tarihi zorunludur ve işe giriş tarihinden önce olamaz. Kart silinmez (K9). Unvan, departman, yönetici ve çalışma şekli
 /// değişiklikleri görev geçmişine dönem olarak yazılır (<see cref="EmployeePositions"/>, bölüm 20).
+/// <para>Kayıt kapsamı (ADR-0082): kartın sahibi bağlı kullanıcı hesabıdır (<c>userId</c>); hesabı olmayan kart yalnız "Tümü" kapsamında görünür.
+/// Kart paylaşılamaz. Hesap bağlamak ya da değiştirmek güncelleme kapsamının "Tümü" olmasını ister (yoksa kart başkasının kapsamına taşınabilir).
+/// Rehber ve organizasyon şeması ayrı, dar alanlı uçlardan okur. Bütünlük okumaları (tekillik, yönetici döngüsü, diğer İK depoları) kapsamsızdır.</para>
 /// </summary>
 internal sealed partial class EmployeeRecordStore(HrStoreContext context)
     : HrRecordStore<Employee>(context), IRecordLabelProvider, ICredentialOwnerAccess
@@ -25,7 +29,12 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
     /// <summary>Yönetici zincirinde en çok bu kadar basamak izlenir (döngü denetimi; gerçek şemalarda derinlik çok daha azdır).</summary>
     private const int MaxChainDepth = 100;
 
+    /// <summary>Alan yetkisiyle gizlenebilecek, aramada kullanılan alanlar.</summary>
+    private static readonly IReadOnlySet<string> SearchableContactFields = new HashSet<string> { "email", "phone", "jobTitle" };
+
     private readonly Dictionary<Guid, PersonInfo> people = [];
+    private IReadOnlySet<string> hiddenFields = SearchableContactFields;
+    private bool searchesBeyondScope;
     private Dictionary<Guid, BusinessUnitInfo> units = [];
     private DateOnly? positionEffectiveDate;
     private string? requestedUnitName;
@@ -37,6 +46,29 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
 
     protected override string WritePermission => HrModule.Permissions.EmployeesWrite;
 
+    protected override string? OwnerFieldName => "userId";
+
+    public override bool SupportsSharing => false;
+
+    protected override IQueryable<Employee> ScopeToOwners(IQueryable<Employee> source, IReadOnlySet<Guid> owners) => Restrict(source, owners);
+
+    /// <summary>Kartı sahip kümesindeki kullanıcılardan birine bağlı olan çalışanlar.</summary>
+    internal static IQueryable<Employee> Restrict(IQueryable<Employee> source, IReadOnlySet<Guid> owners)
+    {
+        List<Guid?> ids = [.. owners.Select(id => (Guid?)id)];
+        return source.Where(e => ids.Contains(e.UserId));
+    }
+
+    /// <summary>Kart güncelleme kapsamının sahip kümesi; <c>null</c> "Tümü" demektir.</summary>
+    internal static Task<IReadOnlySet<Guid>?> UpdateOwnersAsync(HrStoreContext context, CancellationToken cancellationToken) =>
+        context.Records.GetOwnersAsync(HrModule.Entities.Employee, RecordScopeOperation.Update, cancellationToken);
+
+    /// <summary>Karta dosya ve not yazmak kartı güncelleme kapsamı ister (yönetici hiyerarşisi yalnız okutur, ADR-0070).</summary>
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(Employee entity, CancellationToken cancellationToken) =>
+        await UpdateOwnersAsync(Context, cancellationToken) is not { } owners || (entity.UserId is { } user && owners.Contains(user))
+            ? null
+            : ServerMessages.Record.PermissionDenied;
+
     /// <summary>Çalışanı başka listelerde (süreli belge, izin, zimmet) kişinin adı soyadıyla tanıtır.</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> LabelsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
@@ -47,23 +79,27 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
     }
 
     /// <summary>
-    /// Özlük belgeleri (ADR-0079): özlük izni olan hepsini okur ve yazar. Olmayan yalnızca kendi kartının (kullanıcısına bağlı, etkin üyelik;
-    /// destek erişimi sayılmaz) belgelerini okur, hiçbirini yazamaz. Kural ve arka plan (sistem) kimliğinde kullanıcı yoktur
-    /// (<see cref="Guid.Empty"/>): okuma sınırlanmaz, yoksa belge süresi işi özlük belgelerini atlar. Sorguda AsNoTracking yoktur: alt sorgudaki ayar belge sorgusunun tümüne geçer.
+    /// Özlük belgeleri (ADR-0079, ADR-0082): özlük izni olan, çalışan kartını kendi kayıt kapsamında gördüğü (yazmada güncelleyebildiği) kişilerin
+    /// belgelerini okur ve yazar. Olmayan yalnızca kendi kartının (kullanıcısına bağlı, etkin üyelik; destek erişimi sayılmaz) belgelerini okur,
+    /// hiçbirini yazamaz. Kural ve arka plan (sistem) kimliğinde kullanıcı yoktur (<see cref="Guid.Empty"/>): okuma sınırlanmaz, yoksa belge süresi
+    /// işi özlük belgelerini atlar. Sorguda AsNoTracking yoktur: alt sorgudaki ayar belge sorgusunun tümüne geçer.
     /// </summary>
     public async Task<IQueryable<Guid>?> OwnerIdsAsync(RecordOperation operation, CancellationToken cancellationToken)
     {
-        if (await Context.Access.HasPermissionAsync(HrModule.Permissions.EmployeesPersonal, cancellationToken))
-        {
-            return null;
-        }
-
         if (operation == RecordOperation.Read && Context.CurrentUserId == Guid.Empty)
         {
             return null;
         }
 
-        var cards = Context.Data.Set<Employee>();
+        IQueryable<Employee> cards = Context.Data.Set<Employee>();
+        if (await Context.Access.HasPermissionAsync(HrModule.Permissions.EmployeesPersonal, cancellationToken))
+        {
+            var scope = operation == RecordOperation.Read ? RecordScopeOperation.Read : RecordScopeOperation.Update;
+            return await Context.Records.GetOwnersAsync(EntityKey, scope, cancellationToken) is { } owners
+                ? Restrict(cards, owners).Select(e => e.Id)
+                : null;
+        }
+
         return operation == RecordOperation.Read && Context.CurrentUserId is { } user
             && await Context.Members.IsActiveMemberAsync(user, cancellationToken)
                 ? cards.Where(e => e.UserId == user).Select(e => e.Id)
@@ -111,8 +147,15 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
 
     private IReadOnlyList<RecordField<Employee>>? fields;
 
-    protected override IReadOnlyDictionary<string, RecordFilter<Employee>> Filters { get; } = new Dictionary<string, RecordFilter<Employee>>
+    private IReadOnlyDictionary<string, RecordFilter<Employee>>? filters;
+
+    protected override IReadOnlyDictionary<string, RecordFilter<Employee>> Filters => filters ??= new Dictionary<string, RecordFilter<Employee>>
     {
+        // Kimlik listesi (virgülle): rehberin ad çözümlemesi (ADR-0082).
+        ["ids"] = (q, v) => Ids(v) is { } ids ? q.Where(e => ids.Contains(e.Id)) : null,
+
+        // Sicil numarasıyla eşleşmeyen arama: rehber sicili göstermez, sicille sınanmasına da izin vermez (ADR-0082).
+        ["q"] = (q, v) => v.Trim() is { Length: > 0 and <= RecordQuery.MaxSearchLength } term ? Match(q, term, number: null) : null,
         ["status"] = (q, v) => Employee.Statuses.All.Contains(v) ? q.Where(e => e.Status == v) : null,
         ["employmentType"] = (q, v) => Employee.EmploymentTypes.All.Contains(v) ? q.Where(e => e.EmploymentType == v) : null,
         ["departmentKey"] = (q, v) => v.Length is > 0 and <= 100 ? q.Where(e => e.DepartmentKey == v) : null,
@@ -157,14 +200,50 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
         };
     }
 
-    /// <summary>Ad, soyad, iş e-postası, iş telefonu, sicil numarası ve unvanla arar (hassas alanlarla aranmaz).</summary>
-    protected override IQueryable<Employee> Search(IQueryable<Employee> source, string term)
+    protected override async Task BeforeQueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
+        // Gizli alanla arama değerini sezdirir; sorumlu kapsamı dışını arayan sorgu (yönetici seçicisi) sicille de eşleşmez (ADR-0082).
+        hiddenFields = await Context.Records.GetHiddenFieldsAsync(EntityKey, SearchableContactFields, cancellationToken);
+        searchesBeyondScope = query.IgnoreOwnerScope;
+    }
+
+    /// <summary>Ad, soyad, iş e-postası, iş telefonu, sicil numarası ve unvanla arar (hassas alanlarla aranmaz).</summary>
+    protected override IQueryable<Employee> Search(IQueryable<Employee> source, string term) =>
+        Match(source, term, searchesBeyondScope ? null : term.Trim().ToUpperInvariant());
+
+    /// <summary>Ad, soyad ve görülebilen iletişim alanlarıyla unvanda, <paramref name="number"/> verilirse sicil numarasında da arar.</summary>
+    private IQueryable<Employee> Match(IQueryable<Employee> source, string term, string? number)
+    {
+        var byEmail = !hiddenFields.Contains("email");
+        var byPhone = !hiddenFields.Contains("phone");
+        var byTitle = !hiddenFields.Contains("jobTitle");
         var matches = People.Where(p => p.FirstName.Contains(term) || p.LastName.Contains(term) || (p.FirstName + " " + p.LastName).Contains(term)
-            || (p.Phone != null && p.Phone.Contains(term)) || (p.Email != null && p.Email.Contains(term))).Select(p => p.Id);
-        var number = term.Trim().ToUpperInvariant();
-        return source.Where(e => matches.Contains(e.PersonId) || (e.EmployeeNumber != null && e.EmployeeNumber.Contains(number))
-            || (e.JobTitle != null && e.JobTitle.Contains(term)));
+            || (byPhone && p.Phone != null && p.Phone.Contains(term)) || (byEmail && p.Email != null && p.Email.Contains(term))).Select(p => p.Id);
+        return source.Where(e => matches.Contains(e.PersonId) || (number != null && e.EmployeeNumber != null && e.EmployeeNumber.Contains(number))
+            || (byTitle && e.JobTitle != null && e.JobTitle.Contains(term)));
+    }
+
+    /// <summary>Virgülle ayrılmış en çok 200 kimlik; biri geçersizse null.</summary>
+    private static List<Guid>? Ids(string value)
+    {
+        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length is 0 or > RecordQuery.MaxPageSize)
+        {
+            return null;
+        }
+
+        var ids = new List<Guid>(parts.Length);
+        foreach (var part in parts)
+        {
+            if (!Guid.TryParse(part, out var id))
+            {
+                return null;
+            }
+
+            ids.Add(id);
+        }
+
+        return ids;
     }
 
     protected override async Task PrepareAsync(IReadOnlyCollection<Employee> entities, CancellationToken cancellationToken)
@@ -205,6 +284,13 @@ internal sealed partial class EmployeeRecordStore(HrStoreContext context)
         if (entity.UserId is { } user && await employees.AnyAsync(e => e.UserId == user && e.Id != entity.Id, cancellationToken))
         {
             errors.Add(new RecordFieldError("userId", HrMessages.Employee.UserTaken));
+        }
+
+        // Hesap bağlantısı kartın sahibidir: bağlamak ya da değiştirmek "Tümü" güncelleme kapsamı ister (ADR-0082).
+        var previousUser = isNew ? null : await employees.Where(e => e.Id == entity.Id).Select(e => e.UserId).SingleOrDefaultAsync(cancellationToken);
+        if (entity.UserId != previousUser && await UpdateOwnersAsync(Context, cancellationToken) is not null)
+        {
+            errors.Add(new RecordFieldError("userId", HrMessages.Employee.UserLinkScope));
         }
 
         if (entity.NationalId is { } nationalId)

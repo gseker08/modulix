@@ -64,13 +64,7 @@
         positions = result.Value?.Items.ToList() ?? [];
         message = result.Error;
 
-        // Yönetici adları: çalışan kartlarından (görünürlük çalışan okuma iznidir).
-        foreach (var id in positions.Select(p => WarehouseLabels.Id(p, "managerEmployeeId")).OfType<Guid>().Distinct())
-        {
-            if ((await Api.GetAsync<RecordResponse>($"/api/records/{HrAccess.EmployeeEntityKey}/{id}")).Value is { } manager)
-            {
-                managers[id] = HrLabels.Name(manager);
-            }
-        }
+        // Yönetici adları rehberden gelir: yöneticinin kartı bu kişinin kayıt kapsamında olmayabilir (ADR-0082).
+        await HrLabels.ResolveEmployeeNamesAsync(Api, positions.Select(p => WarehouseLabels.Id(p, "managerEmployeeId")).OfType<Guid>(), managers);
     }
 }
