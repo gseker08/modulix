@@ -6,7 +6,7 @@
 <PageTitle>@Texts.Get("nav.app.hr.announcements") · Modulix</PageTitle>
 
 @* Duyuru akışı (ADR-0042 dilim 6): kullanıcıya hedeflenen, yayında ve süresi dolmamış duyurular; sabitlenmiş olanlar üstte, okunmamışlar "Yeni"
-   işaretli. Duyuru açılınca okundu yazılır ve ekleri (görsel, belge; ADR-0040 dosyaları, bölüm 23a) listelenir. Hangi duyurunun görüneceğine sunucu karar verir.
+   işaretli. Duyuru pencerede okunur; açılınca okundu yazılır ve ekleri (görsel, belge; ADR-0040 dosyaları, bölüm 23a) listelenir. Hangi duyurunun görüneceğine sunucu karar verir.
    Metin düz metindir (HTML yorumlanmaz). *@
 <AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.AnnouncementsRead">
     <PageHeader Title="@Texts.Get("nav.app.hr.announcements")" Icon="bell" Subtitle="@(page is null ? Texts.Get("hr.announcements.intro") : Texts.Get("hr.announcements.count-unread", page.TotalCount, Unread))" />
@@ -32,10 +32,10 @@
     }
     else
     {
-        <ul class="list-unstyled" aria-label="@Texts.Get("nav.app.hr.announcements")">
+        <div class="scroll-frame" data-label="@Texts.Get("nav.app.hr.announcements")">
+        <ul class="list-unstyled mb-0" aria-label="@Texts.Get("nav.app.hr.announcements")">
             @foreach (var announcement in page.Items)
             {
-                var open = expanded.Contains(announcement.Id);
                 <li class="summary-card mb-3">
                     <div class="list-toolbar mb-1">
                         <h2 class="h6 mb-0 me-auto">@WarehouseLabels.Text(announcement, "title")</h2>
@@ -48,29 +48,29 @@
                             <span class="badge stage-negotiation">@Texts.Get("home.announcements.new")</span>
                         }
                     </div>
-                    <p class="text-muted mb-2">
-                        @HrLabels.Date(WarehouseLabels.Text(announcement, "publishOn"))@(HrLabels.Audience(announcement, Lookups) is var audience && audience != HrLabels.Everyone ? $" · {audience}" : "")
-                    </p>
-                    @if (open)
-                    {
-                        <p class="preline mb-2">@WarehouseLabels.Text(announcement, "body")</p>
-                        <AttachmentPanel EntityKey="@HrAccess.AnnouncementEntityKey" RecordId="announcement.Id" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.announcements.attachments-empty")" />
-                        <ContentDiscussion Route="announcements" CommentEntityKey="@HrAccess.AnnouncementCommentEntityKey" Content="announcement" Lookups="Lookups"
-                                           CanModerate="@Session.Can(HrAccess.AnnouncementsManage)" />
-                    }
-                    <button type="button" class="btn btn-ghost" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleAsync(announcement)">
-                        <AppIcon Name="@(open ? "chevron-down" : "chevron-right")" Size="16" /> @(open ? Texts.Get("common.close") : Texts.Get("hr.announcements.read"))
-                    </button>
+                    <p class="text-muted mb-2">@Info(announcement)</p>
+                    <button type="button" class="btn btn-ghost" @onclick="() => OpenAsync(announcement)"><AppIcon Name="message-square" Size="16" /> @Texts.Get("hr.announcements.read")</button>
                 </li>
             }
         </ul>
+        </div>
         <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+
+    @if (reading is { } shown)
+    {
+        <Modal Open="true" OnClose="() => reading = null" Title="@WarehouseLabels.Text(shown, "title")" Subtitle="@Info(shown)" KeepOpen="true" Class="wide">
+            <p class="preline">@WarehouseLabels.Text(shown, "body")</p>
+            <AttachmentPanel @key="shown.Id" EntityKey="@HrAccess.AnnouncementEntityKey" RecordId="shown.Id" Title="@Texts.Get("hr.content.attachments")" EmptyText="@Texts.Get("hr.announcements.attachments-empty")" />
+            <ContentDiscussion Route="announcements" CommentEntityKey="@HrAccess.AnnouncementCommentEntityKey" Content="shown" Lookups="Lookups"
+                               CanModerate="@Session.Can(HrAccess.AnnouncementsManage)" />
+        </Modal>
     }
 </AuthGate>
 
 @code {
     private RecordPageResponse? page;
-    private readonly HashSet<Guid> expanded = [];
+    private RecordResponse? reading;
     private string? message;
     private string? search;
 
@@ -95,14 +95,15 @@
         message = result.Error;
     }
 
-    private async Task ToggleAsync(RecordResponse announcement)
+    private string Info(RecordResponse announcement)
     {
-        if (!expanded.Add(announcement.Id))
-        {
-            expanded.Remove(announcement.Id);
-            return;
-        }
+        string audience = HrLabels.Audience(announcement, Lookups);
+        return HrLabels.Date(WarehouseLabels.Text(announcement, "publishOn")) + (audience != HrLabels.Everyone ? $" · {audience}" : "");
+    }
 
+    private async Task OpenAsync(RecordResponse announcement)
+    {
+        reading = announcement;
         if (!WarehouseLabels.Flag(announcement, "readByMe"))
         {
             var result = await Api.PostAsync<RecordResponse>($"/api/hr/announcements/{announcement.Id}/read", new { });

@@ -115,8 +115,10 @@
                 </aside>
 
                 <div class="record-main">
+                    <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("accounting.payment.tabs")" Changed="_ => StateHasChanged()" />
                     @if (payment is null)
                     {
+                        <TabPanel State="tabs" Key="bilgi">
                         <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.payment.tabs")">
                             <Field Context="f">
                                 @switch (f.Key)
@@ -166,7 +168,9 @@
                                 }
                             </Field>
                         </LayoutForm>
+                        </TabPanel>
 
+                        <TabPanel State="tabs" Key="esleme">
                         <FormSection Title="@Texts.Get(Kind.IsRefund ? "accounting.refund.allocation" : "accounting.payment.allocation")" Icon="file-text">
                             @if (!Kind.IsRefund)
                             {
@@ -195,6 +199,7 @@
                             }
                             else
                             {
+                                <div class="table-frame">
                                 <table class="table record-table">
                                     <caption class="visually-hidden">@Texts.Get(Kind.IsRefund ? "accounting.refund.returns" : "accounting.payment.open-invoices")</caption>
                                     <thead>
@@ -235,6 +240,7 @@
                                         }
                                     </tbody>
                                 </table>
+                                </div>
                                 <p class="text-muted">
                                     @(Kind.IsRefund
                                         ? Texts.Get("accounting.refund.total-hint", AccountingLabels.Money(PlannedAllocation, Currency))
@@ -242,9 +248,11 @@
                                 </p>
                             }
                         </FormSection>
+                        </TabPanel>
                     }
                     else
                     {
+                        <TabPanel State="tabs" Key="bilgi">
                         <FormSection Title="@Texts.Get("accounting.invoice.document")" Icon="wallet">
                             <dl class="summary-facts">
                                 <div><dt>@Texts.Get("accounting.invoice.account")</dt><dd>@Value("accountName")</dd></div>
@@ -272,7 +280,9 @@
                                 </div>
                             </div>
                         </FormSection>
+                        </TabPanel>
 
+                        <TabPanel State="tabs" Key="esleme">
                         <FormSection Title="@AllocatedTitle" Icon="file-text">
                             @if (Allocations.Count == 0)
                             {
@@ -280,6 +290,7 @@
                             }
                             else
                             {
+                                <div class="table-frame">
                                 <table class="table record-table">
                                     <caption class="visually-hidden">@AllocatedTitle</caption>
                                     <thead>
@@ -313,12 +324,14 @@
                                         }
                                     </tbody>
                                 </table>
+                                </div>
                                 @if (Status == AccountingLabels.Cancelled)
                                 {
                                     <p class="text-muted">@Texts.Get("accounting.payment.cancelled-allocations")</p>
                                 }
                             }
                         </FormSection>
+                        </TabPanel>
                     }
 
                     @if (CanSave)
@@ -357,6 +370,14 @@
     private bool saving;
     private bool dirty;
     private bool cancelling;
+    private TabState tabs = new("bilgi");
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new("bilgi", Texts.Get("common.tab.record"), Errors: errors?.Keys.Count(k => k is not "allocations" and not "reason") ?? 0),
+        new("esleme", payment is null ? Texts.Get(Kind.IsRefund ? "accounting.refund.allocation" : "accounting.payment.allocation") : AllocatedTitle,
+            payment is null ? null : Allocations.Count, errors?.ContainsKey("allocations") == true ? 1 : 0),
+    ];
     private bool manual;
 
     private string Status => payment is null ? AccountingLabels.Recorded : WarehouseLabels.Text(payment, "status");
@@ -576,6 +597,7 @@
         if (!result.IsSuccess)
         {
             errors = result.FieldErrors;
+            tabs.RevealFirstFailing(Tabs);
             message = result.Error;
             return;
         }
