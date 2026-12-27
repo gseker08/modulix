@@ -22,6 +22,8 @@
     }
     else
     {
+        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="building" Size="24" /></span>
@@ -133,7 +135,7 @@
                         @* Yazma izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa salt okunur özet. *@
                         @if (Session.Can(CrmAccess.CompaniesWrite))
                         {
-                            <CompanyEditor Embedded="true" Company="company" Lookups="Lookups" Saved="CompanySaved" Deleted="CompanyDeleted" ContactsChanged="ReloadCompanyAsync" />
+                            <CompanyEditor Embedded="true" DirtyChanged="d => editorDirty = d" Company="company" Lookups="Lookups" Saved="CompanySaved" Deleted="CompanyDeleted" ContactsChanged="ReloadCompanyAsync" />
                         }
                         else
                         {
@@ -442,6 +444,9 @@
 
     private readonly TabState tabs = new(TabGeneral);
 
+    /// <summary>Kayıt formunda kaydedilmemiş değişiklik var; sekme başlığında işaretlenir.</summary>
+    private bool editorDirty;
+
     private CompanySummaryDto? summary;
     private int contactPage = 1, contactTotal, opportunityPage = 1, opportunityTotal, activityPage = 1, activityTotal;
     private int? noteTotal;
@@ -505,7 +510,7 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty), new(TabRelations, Texts.Get("crm.company.tab.relations"), Session.Can(CrmAccess.ContactsRead) ? (int?)contactTotal : null)];
             if (Session.Can(CrmAccess.OpportunitiesRead) || Session.Can(CrmAccess.LeadsRead))
             {
                 list.Add(new(TabSales, Texts.Get("crm.company.tab.sales"), Session.Can(CrmAccess.OpportunitiesRead) ? (int?)opportunityTotal : null));

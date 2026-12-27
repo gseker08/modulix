@@ -1186,3 +1186,75 @@
             background-image: none;
             box-shadow: none;
         }
+
+/* Kayıt işlemleri yuvası (27.12.2026): gömülü kayıt formunun Geri al / Kaydet ikonları sayfa başlığının sağında durur, ayrı satır kaplamaz.
+   Yuva sağa yaslı ve yapışkandır: başlık onun soluna sığar, sayfa kayınca ikonlar üst çubuğun altında kalır. İçi boşken (form çizilmedi) yer tutmaz. */
+.record-actions-dock {
+    position: sticky;
+    top: calc(var(--mx-header-height) + var(--mx-space-2));
+    z-index: 10;
+    float: right;
+    margin: 0 0 var(--mx-space-2) var(--mx-space-3);
+}
+
+    .record-actions-dock:not(:has(*)) {
+        display: none;
+    }
+
+.record-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mx-space-2);
+    padding: var(--mx-space-1);
+    border: 1px solid var(--mx-border);
+    border-radius: calc(var(--mx-radius-button) + var(--mx-space-1));
+    background: var(--mx-surface);
+    box-shadow: var(--mx-shadow-card);
+}
+
+    .record-actions .form-dirty-state {
+        margin: 0 var(--mx-space-1) 0 var(--mx-space-2);
+        white-space: nowrap;
+    }
+
+    .record-actions .record-action {
+        border: 1px solid var(--mx-border);
+        background: var(--mx-surface);
+        color: var(--mx-text-primary);
+    }
+
+        .record-actions .record-action:hover:not(:disabled) {
+            background: var(--mx-surface-muted);
+        }
+
+/* İşlemleri başlıktaki yuvada duran formda Kaydet / İptal altta yinelenmez; yıkıcı Sil altta kalır (üst çubuklu formdaki kuralın eşi). */
+.record-form.sectioned.actions-in-header .form-actions > .btn:not(.btn-outline-danger) {
+    display: none;
+}
+
+.record-form.sectioned.actions-in-header .form-actions:not(:has(.btn-outline-danger, .confirm-inline)) {
+    display: none;
+}
+
+/* Telefonda yuva başlığı sıkıştırmaz: başlığın üstünde, solda kendi satırında durur (yine yapışkan). */
+@media (max-width: 767.98px) {
+    .record-actions-dock {
+        float: none;
+        width: fit-content;
+        margin: 0 0 var(--mx-space-3);
+    }
+}
+
+/* Dar ekranda durum yazısı sığmaz; nokta kalır, metin ekran okuyucuya açıktır. */
+@media (max-width: 575.98px) {
+    .record-actions .form-dirty-state {
+        width: 8px;
+        overflow: hidden;
+        color: transparent;
+    }
+
+        .record-actions .form-dirty-state::before {
+            flex: none;
+            background: var(--mx-tone-warning-fg);
+        }
+}

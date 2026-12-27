@@ -40,6 +40,8 @@
     }
     else
     {
+        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="target" Size="24" /></span>
@@ -85,7 +87,7 @@
                                         CanAttach="Session.Can(CrmAccess.OpportunitiesWrite)" OnAttached="() => filesVersion++" />
                 @if (Session.Can(CrmAccess.QuotesWrite) && opportunity.Status == OpportunityStatus.Open)
                 {
-                    <a class="btn btn-primary" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>
+                    <a class="btn btn-tonal" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>
                 }
             </div>
         </div>
@@ -141,7 +143,7 @@
                Formda düzenlenen alanlar form açıkken aşağıdaki bölümde yinelenmez; orada yalnızca izleme bilgileri kalır. *@
             @if (CanEdit)
             {
-                <OpportunityEditor Embedded="true" Opportunity="opportunity" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" />
+                <OpportunityEditor Embedded="true" DirtyChanged="d => editorDirty = d" Opportunity="opportunity" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" />
             }
 
             <FormSection Title="@Texts.Get("crm.opp.section.basic")" Icon="target">
@@ -998,12 +1000,15 @@
     private const string TabHistory = "gecmis";
     private readonly TabState tabs = new(TabGeneral);
 
+    /// <summary>Kayıt formunda kaydedilmemiş değişiklik var; sekme başlığında işaretlenir.</summary>
+    private bool editorDirty;
+
     /// <summary>Teklif izni yoksa Teklifler sekmesi hiç eklenmez (sunucu yine denetler); sayılar yüklenen listelerden gelir.</summary>
     private IReadOnlyList<TabItem> OpportunityTabs
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
             if (Session.Can(CrmAccess.QuotesRead))
             {
                 list.Add(new(TabQuotes, Texts.Get("crm.quotes.title"), quotes?.Count));

@@ -14282,6 +14282,8 @@
   "chart.donut": "Distribution chart",
   "chart.bar": "Bar chart",
   "breadcrumb.label": "Location",
+  "form.actions.aria": "Record actions",
+  "form.revert": "Undo changes",
   "form.unsaved": "Unsaved changes",
   "form.sections": "Form sections",
   "form.general": "General information",

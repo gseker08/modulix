@@ -14282,6 +14282,8 @@
   "chart.donut": "Dağılım grafiği",
   "chart.bar": "Çubuk grafik",
   "breadcrumb.label": "Konum",
+  "form.actions.aria": "Kayıt işlemleri",
+  "form.revert": "Değişiklikleri geri al",
   "form.unsaved": "Kaydedilmemiş değişiklik",
   "form.sections": "Form bölümleri",
   "form.general": "Genel bilgiler",

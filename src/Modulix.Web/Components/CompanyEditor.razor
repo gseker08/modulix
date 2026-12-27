@@ -8,37 +8,37 @@
 @inject ToastService Toasts
 
 @* Kök öğe form değil div: adres/telefon/lokasyon bölümleri kendi form'larını taşır ve kendi uçlarına kaydeder (iç içe form olmaz). *@
-<div class="record-form sectioned" role="form" @oninput="() => dirty = true">
-    <div class="form-toolbar">
-        <div>
-            @if (!Embedded)
-            {
+<div class="record-form sectioned @(Embedded ? "actions-in-header" : null)" role="form" @oninput="() => dirty = true">
+    @* Gömülü kipte Geri al / Kaydet ayrı satır kaplamaz: detay sayfasının başlığındaki yuvada ikon olarak durur (RecordActions). *@
+    @if (Embedded)
+    {
+        <SectionContent SectionName="@RecordActions.Section">
+            <RecordActions IsDirty="() => dirty" Busy="busy" Disabled="layout is null" OnSave="SaveAsync" OnRevert="Revert" />
+        </SectionContent>
+    }
+    else
+    {
+        <div class="form-toolbar">
+            <div>
                 <h2>@Texts.Get(Company is null ? "crm.companies.new" : "crm.company.editor.card")</h2>
                 @if (Company is not null)
                 {
                     <p>@Company.Name</p>
                 }
-            }
-        </div>
-        <div class="form-toolbar-actions">
-            <UnsavedChanges IsDirty="() => dirty" />
-            @if (Embedded)
-            {
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Revert">@Texts.Get("common.view.discard")</button>
-            }
-            else
-            {
+            </div>
+            <div class="form-toolbar-actions">
+                <UnsavedChanges IsDirty="() => dirty" />
                 <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
-            }
-            <button type="button" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@(busy || layout is null)" @onclick="SaveAsync">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("common.save")
-            </button>
+                <button type="button" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@(busy || layout is null)" @onclick="SaveAsync">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            </div>
         </div>
-    </div>
+    }
 
     @if (message is not null)
     {
@@ -292,6 +292,22 @@
 
     /// <summary>Gömülü kip: form firma detayında doğrudan açık durur (başlık, özet kartı ve İptal yok, "Geri al" var).</summary>
     [Parameter] public bool Embedded { get; set; }
+
+    /// <summary>Kaydedilmemiş değişiklik durumu değişince bildirilir; detay sayfası sekme başlığına işaret koyar.</summary>
+    [Parameter] public EventCallback<bool> DirtyChanged { get; set; }
+
+    private bool reportedDirty;
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (reportedDirty == dirty)
+        {
+            return Task.CompletedTask;
+        }
+
+        reportedDirty = dirty;
+        return DirtyChanged.InvokeAsync(dirty);
+    }
 
     /// <summary>Kaydedilmemiş değişiklikleri atar, formu kayıttaki değerlere döndürür.</summary>
     private void Revert()

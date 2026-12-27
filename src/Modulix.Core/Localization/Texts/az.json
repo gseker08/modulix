@@ -14282,6 +14282,8 @@
   "chart.donut": "Paylanma qrafiki",
   "chart.bar": "Sütun qrafiki",
   "breadcrumb.label": "Yer",
+  "form.actions.aria": "Qeyd əməliyyatları",
+  "form.revert": "Dəyişiklikləri geri qaytar",
   "form.unsaved": "Yadda saxlanmamış dəyişiklik",
   "form.sections": "Forma bölmələri",
   "form.general": "Ümumi məlumat",
