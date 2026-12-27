@@ -1,24 +1,9 @@
-@page "/yonetim/gunluk"
 @inject ApiClient Api
 @inject SessionState Session
-
-<PageTitle>@Texts.Get("nav.app.admin.import-log") · Modulix</PageTitle>
 
 @* İşlem günlüğü (ADR-0033, Dilim 1): içe aktarmalar. Firmanın tamamını görme izni olmayan kullanıcı yalnızca kendi içe
    aktarmalarını görür (sunucu uygular). Satır hatalarında ham hücre değeri yoktur. *@
 <AuthGate AnyPermission="@(new[] { CoreAccess.ReadImports, CoreAccess.RunImports })">
-    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
-
-    <div class="page-header">
-        <div>
-            <h1>@Texts.Get("nav.app.admin.import-log")</h1>
-            <p class="text-muted mb-0">
-                @Texts.Get("admin.importLog.intro")
-                @if (!Session.Can(CoreAccess.ReadImports)) { <text>@Texts.Get("admin.importLog.ownOnly")</text> }
-            </p>
-        </div>
-    </div>
-
     @if (message is not null)
     {
         <div class="alert alert-danger" role="alert">@message <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => LoadAsync(1)">@Texts.Get("admin.automation.retry")</button></div>

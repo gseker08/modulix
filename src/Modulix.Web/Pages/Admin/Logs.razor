@@ -1,0 +1,94 @@
+@page "/yonetim/gunlukler"
+@page "/yonetim/gunlukler/{Tab}"
+@using Microsoft.AspNetCore.Components.Sections
+@inject SessionState Session
+@inject NavigationManager Navigation
+
+<PageTitle>@Texts.Get("nav.app.admin.logs") · Modulix</PageTitle>
+
+@* Günlükler: denetim kaydı, içe aktarmalar ve otomasyon çalışmaları tek sayfada, sekmeli. Sekme adrestedir, bağlantıyla paylaşılır.
+   İzni olmayan sekme çizilmez; her panelin kendi AuthGate'i ayrıca durur. *@
+<AuthGate AnyPermission="LogTabs.Permissions">
+    @if (current is null)
+    {
+        <LoadingState />
+    }
+    else
+    {
+        <PageHeader Title="@Texts.Get("nav.app.admin.logs")" Icon="history" Subtitle="@Description(current)">
+            <SectionOutlet SectionId="LogTabs.ActionsSection" />
+        </PageHeader>
+
+        <TabBar Tabs="Items" State="tabs" Label="@Texts.Get("nav.app.admin.logs")" Changed="Open" />
+
+        <div role="tabpanel" id="tabpanel-@current.Key" aria-labelledby="tab-@current.Key" class="record-tabpanel">
+            @if (current == LogTabs.Audit)
+            {
+                <AuditLog />
+            }
+            else if (current == LogTabs.Imports)
+            {
+                <ImportLog />
+            }
+            else
+            {
+                <AutomationRuns RuleId="RuleId" />
+            }
+        </div>
+    }
+</AuthGate>
+
+@code {
+    /// <summary>Sekmenin adres parçası (denetim, ice-aktarmalar, otomasyon).</summary>
+    [Parameter] public string? Tab { get; set; }
+
+    /// <summary>Kural ayrıntısındaki "Çalışmaları" bağlantısı otomasyon sekmesini tek kurala süzer.</summary>
+    [SupplyParameterFromQuery(Name = "kural")] public Guid? RuleId { get; set; }
+
+    private readonly TabState tabs = new(LogTabs.Audit.Key);
+
+    // Çizilecek sekme; oturum yüklenirken ve yönlendirme beklenirken boştur.
+    private LogTab? current;
+
+    private IReadOnlyList<TabItem> Items => LogTabs.Visible(Session).Select(t => new TabItem(t.Key, Texts.Get(t.TextKey))).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+
+        // Parça yoksa, bilinmiyorsa ya da izinsizse adres izinli ilk sekmeye çevrilir (geçmişe ayrı kayıt eklenmez).
+        // Yönlendirme bitene kadar panel çizilmez; yanlış panel API çağrısı başlatmasın.
+        LogTab? resolved = LogTabs.Resolve(Tab, Session);
+        if (resolved is not null && !string.Equals(resolved.Slug, Tab, StringComparison.OrdinalIgnoreCase))
+        {
+            current = null;
+            Navigation.NavigateTo(LogTabs.Href(resolved) + new Uri(Navigation.Uri).Query, replace: true);
+            return;
+        }
+
+        current = resolved;
+        if (current is not null)
+        {
+            tabs.Select(current.Key);
+        }
+    }
+
+    private void Open(string key) => Navigation.NavigateTo(LogTabs.Href(LogTabs.All.First(t => t.Key == key)));
+
+    private string Description(LogTab tab)
+    {
+        if (tab == LogTabs.Audit)
+        {
+            return Texts.Get("admin.logs.auditIntro");
+        }
+
+        if (tab == LogTabs.Automation)
+        {
+            return Texts.Get("admin.logs.automationIntro");
+        }
+
+        // Firmanın tamamını görme izni olmayan kullanıcı yalnızca kendi içe aktarmalarını görür.
+        string intro = Texts.Get("admin.importLog.intro");
+        return Session.Can(CoreAccess.ReadImports) ? intro : $"{intro} {Texts.Get("admin.importLog.ownOnly")}";
+    }
+}

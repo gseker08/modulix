@@ -76,7 +76,7 @@ internal sealed class ImportPendingProvider(ModulixDbContext db, ITenantContextA
             if (count > 0)
             {
                 DateTimeOffset? oldest = await set.MinAsync(r => (DateTimeOffset?)r.CreatedAt, cancellationToken);
-                items.Add(new PendingWorkItem(key, $"sysjobs.pending.{key}", count, oldest, state, "/yonetim/gunluk"));
+                items.Add(new PendingWorkItem(key, $"sysjobs.pending.{key}", count, oldest, state, "/yonetim/gunlukler/ice-aktarmalar"));
             }
         }
 

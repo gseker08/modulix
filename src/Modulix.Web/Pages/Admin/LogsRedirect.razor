@@ -1,0 +1,11 @@
+@page "/yonetim/denetim"
+@page "/yonetim/gunluk"
+@page "/yonetim/otomasyon/calismalar"
+@inject NavigationManager Navigation
+
+@* "Günlükler" birleştirmesinden önceki adresler (yer imleri, eski bağlantılar): sorgu dizesi korunarak yeni sekmeye yönlenir. *@
+
+@code {
+    protected override void OnInitialized() =>
+        Navigation.NavigateTo(LogTabs.LegacyHref(Navigation.ToBaseRelativePath(Navigation.Uri)), replace: true);
+}
