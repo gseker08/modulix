@@ -269,7 +269,7 @@
             </ChildContent>
             <Footer>
                 <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditors">@Texts.Get("common.cancel")</button>
-                <button type="button" class="btn btn-primary" @onclick="() => ApplySection(sectionDraft)">@Texts.Get("admin.formDesigner.apply")</button>
+                <button type="button" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(sectionDraft.Label)" @onclick="() => ApplySection(sectionDraft)">@Texts.Get("admin.formDesigner.apply")</button>
             </Footer>
         </Modal>
     }
@@ -300,7 +300,7 @@
             </ChildContent>
             <Footer>
                 <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditors">@Texts.Get("common.cancel")</button>
-                <button type="button" class="btn btn-primary" @onclick="() => ApplyTab(tabDraft)">@Texts.Get("admin.formDesigner.apply")</button>
+                <button type="button" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(tabDraft.Label)" @onclick="() => ApplyTab(tabDraft)">@Texts.Get("admin.formDesigner.apply")</button>
             </Footer>
         </Modal>
     }
@@ -398,6 +398,7 @@
     private TabState? tabState;
     private FieldEdit? fieldEdit;
     private SectionEdit? sectionEdit;
+    private (DraftSection Section, bool WasDirty)? pendingSection;
     private TabEdit? tabEdit;
     private bool dirty;
     private bool busy;
@@ -458,6 +459,15 @@
 
     private void CloseEditors()
     {
+        if (pendingSection is { } pending)
+        {
+            pendingSection = null;
+            if (sections.Remove(pending.Section))
+            {
+                dirty = pending.WasDirty;
+            }
+        }
+
         fieldEdit = null;
         sectionEdit = null;
         tabEdit = null;
@@ -546,15 +556,27 @@
             MoveField(field, Math.Sign(delta));
         }
 
-        Touch();
         CloseEditors();
     }
 
     private void ApplySection(SectionEdit edit)
     {
         var section = edit.Target;
-        Rename(section, edit.Label);
-        SetIcon(section, edit.Icon);
+        if (string.IsNullOrWhiteSpace(edit.Label))
+        {
+            return;
+        }
+
+        pendingSection = null;
+        if (edit.Label.Trim() != section.Label)
+        {
+            Rename(section, edit.Label);
+        }
+
+        if ((string.IsNullOrEmpty(edit.Icon) ? null : edit.Icon) != section.Icon)
+        {
+            SetIcon(section, edit.Icon);
+        }
         if (edit.Tab != section.Tab)
         {
             MoveSectionToTab(section, edit.Tab);
@@ -572,7 +594,15 @@
     private void ApplyTab(TabEdit edit)
     {
         var tab = edit.Target;
-        Rename(tab, edit.Label);
+        if (string.IsNullOrWhiteSpace(edit.Label))
+        {
+            return;
+        }
+
+        if (edit.Label.Trim() != tab.Label)
+        {
+            Rename(tab, edit.Label);
+        }
         var delta = edit.Position - tabs.IndexOf(tab);
         for (var i = 0; i < Math.Abs(delta); i++)
         {
@@ -662,9 +692,12 @@
 
         var label = Texts.Get("admin.formDesigner.newSection");
         var section = new DraftSection { Key = UniqueKey(label, sections.Select(s => s.Key), "bolum"), Label = label, Tab = tabState.Active };
+        var wasDirty = dirty;
         sections.Add(section);
         Touch();
         EditSection(section);
+        // İptal ya da Esc yeni bölümü geri alır; bölüm ancak Uygula ile taslakta kalır.
+        pendingSection = (section, wasDirty);
     }
 
     private void Rename(DraftSection section, string? label)
