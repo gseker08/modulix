@@ -8,7 +8,7 @@
 @* Firma yöneticisine salt okunur kullanım ve plan ekranı: core.settings.manage ister (sunucuda denetlenir). Her sekmenin verisi
    sekme ilk açıldığında okunur. Yazma eylemi yoktur. *@
 <AuthGate AnyPermission="@AllowedPermissions">
-    <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
+    <AdminBackLink />
 
     <PageHeader Title="@Texts.Get("usage.title")" Icon="dashboard" Subtitle="@Texts.Get("usage.subtitle")" />
 
