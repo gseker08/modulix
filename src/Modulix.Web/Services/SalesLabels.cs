@@ -57,7 +57,7 @@ public static class SalesLabels
         [("MissingAmount", "Tutar yok"), ("MissingRate", "Kur yok")];
 
     private static readonly (string Key, string Label)[] ProbabilitySourceSource =
-        [("Override", "Düzeltme"), ("Manual", "Elle"), ("Stage", "Aşama varsayılanı"), ("Unknown", "Bilinmiyor")];
+        [("Override", "Düzeltme"), ("Manual", "Elle"), ("Stage", "Durum varsayılanı"), ("Unknown", "Bilinmiyor")];
 
     private static readonly (string Key, string Label)[] FlagSource =
     [

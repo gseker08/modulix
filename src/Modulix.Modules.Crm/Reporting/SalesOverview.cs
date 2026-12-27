@@ -97,7 +97,7 @@ internal sealed class SalesOverview(
         "Hedef, dönemi tam kaplayan hedef dilimlerinin toplamıdır. Tenant hedefi varken kullanıcı hedefleri ona eklenmez; yalnızca üst hedefi aşıp aşmadıkları kontrol edilir.",
         "Dönemler firmanın saat diliminde ve mali takvimde, başlangıç dahil sonraki dönem başlangıcı hariç hesaplanır.",
         "Önceki dönemle karşılaştırma: dönem sürüyorsa önceki dönemin başından aynı gün sayısıdır (ör. çeyreğin 38. günü, önceki çeyreğin ilk 38 günüyle); dönem bittiyse önceki dönemin tamamıdır.",
-        "Aşamada bekleme: açık fırsatların bulunduğu aşamaya girdiği günden bugüne geçen gün sayısının ortalaması.",
+        "Durumda bekleme: açık fırsatların bulunduğu duruma girdiği günden bugüne geçen gün sayısının ortalaması.",
         "Para birimi dönüşümü kayıtlı kurlarla yapılır: açık fırsatlar hesap gününün, kazanılmışlar kazanım gününün kuruyla. Kuru bulunamayan tutar toplama girmez ve ayrıca bildirilir (1 varsayılmaz).",
     ];
 

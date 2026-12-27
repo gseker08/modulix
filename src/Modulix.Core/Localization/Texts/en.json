@@ -1224,6 +1224,8 @@
   "crm.opportunities.col.nextAction": "Next action",
   "crm.opportunities.col.probability": "Probability",
   "crm.opportunities.col.stage": "Stage",
+  "crm.opportunities.col.recordStatus": "Status",
+  "crm.opportunities.allRecordStatuses": "All statuses",
   "crm.opportunities.col.title": "Title",
   "crm.opportunities.display": "Display",
   "crm.opportunities.editor.card": "Opportunity card",

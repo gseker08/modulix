@@ -48,7 +48,11 @@
                     </p>
                     <div class="header-meta">
                         <span>@opportunity.OpportunityNumber</span>
-                        <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
+                        @* Başlık "Açık" durumunu da gösterir; yalnız aşamayı yineleyen durum gizlenir. *@
+                        @if (!Lookups.RepeatsStage(opportunity.Stage, opportunity.Status))
+                        {
+                            <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>
+                        }
                         <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, opportunity.Stage)">@Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage)</span>
                         <span>@Texts.Get("crm.lead.priorityLine", CrmText.LeadPriorityName(opportunity.Priority))</span>
                         @if (opportunity.Status == OpportunityStatus.Open && opportunity.ExpectedCloseDate is { } due && due < Today)
@@ -1657,7 +1661,7 @@
     {
         "Created" => Texts.Get("crm.opp.history.created"),
         "Stage" => Texts.Get("crm.opportunities.col.stage"),
-        "Status" => Texts.Get("common.field.status"),
+        "Status" => Texts.Get("crm.opportunities.col.recordStatus"),
         "CloseDate" => Texts.Get("crm.opp.history.closeDate"),
         _ => kind,
     };

@@ -82,7 +82,7 @@ internal sealed class OpportunityReport(
         "Kapanış metrikleri: gerçek kapanış tarihi [Başlangıç, Bitiş] içinde olan fırsatlar; her fırsat yalnızca güncel kapanışıyla sayılır (yeniden açılıp kapanan fırsat bir kez).",
         "Kazanma oranı = Kazanılan / (Kazanılan + Kaybedilen). İptal edilen, beklemedeki ve açık fırsatlar paydaya girmez. Payda sıfırsa oran tanımsızdır.",
         "Ortalama satış döngüsü = kazanılan fırsatlarda (gerçek kapanış tarihi − fırsatın ilk oluşturulma günü), gün olarak. Günler firmanın saat dilimindedir; aynı gün kazanılan fırsat 0 gündür.",
-        "Aşamada kalma süresi: tarihçedeki aşama girişlerinden; yalnızca fırsat Açık durumdayken geçen süre sayılır (bekleme ve kapanış hariç).",
+        "Durumda kalma süresi: tarihçedeki durum girişlerinden; yalnızca fırsatın kayıt durumu Açık iken geçen süre sayılır (bekleme ve kapanış hariç).",
         "Gecikmiş: durumu Açık ve tahmini kapanış tarihi bugünden önce. Sonraki aksiyonu olmayan: Açık ve \"sonraki aksiyon tarihi\" boş. Hareketsiz: Açık ve son müşteri etkileşimi (yoksa oluşturulma) eşikten eski.",
         "Son müşteri etkileşimi gerçekleşen temastan gelir (tamamlanmış toplantı, ulaşılan arama, gönderilen e-posta); \"son güncelleme\" değildir.",
         "Kaybetme nedenleri ve rakibe kayıplar yalnızca dönemde kaybedilen fırsatlardandır; \"vazgeçti\" ve \"mevcut çözümle devam\" rakibe kayıp sayılmaz.",

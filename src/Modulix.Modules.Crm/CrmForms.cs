@@ -78,7 +78,7 @@ public static class CrmForms
             new("title", "Fırsat adı", "temel", 12, Required: true, Fixed: true),
             new("companyId", "Müşteri (firma)", "temel", 6, Required: true, Fixed: true),
             new("contactId", "İlgili kişi", "temel", 6),
-            new("stage", "Aşama", "temel", 4, Fixed: true),
+            new("stage", "Durum", "temel", 4, Fixed: true),
             new("priority", "Öncelik", "temel", 4, Fixed: true),
             new("type", "Fırsat tipi", "temel", 4),
             new("source", "Kaynak", "temel", 6),

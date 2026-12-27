@@ -233,7 +233,7 @@ public static class AppCatalog
         new("crm.price-calculator", Crm, "Fiyat hesaplama", "search", "crm/fiyat-hesapla", 40, CrmAccess.ModuleKey, CrmAccess.PricesRead, Group: CrmCatalogGroup),
 
         // Satış Raporları
-        new("crm.sales-overview", Crm, "Satış aşamaları görünümü", "dashboard", "crm/satis-gorunumu", 10, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
+        new("crm.sales-overview", Crm, "Satış durumları görünümü", "dashboard", "crm/satis-gorunumu", 10, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
         new("crm.sales-targets", Crm, "Satış hedefleri", "target", "crm/satis-hedefleri", 20, CrmAccess.ModuleKey, SalesAccess.TargetsRead, Tone: AppTone.Teal, Group: CrmReportsGroup, MenuParentId: "crm.targets-forecasts"),
         new("crm.sales-forecasts", Crm, "Satış tahmini", "trending-up", "crm/satis-tahmini", 30, CrmAccess.ModuleKey, SalesAccess.ForecastsRead, Group: CrmReportsGroup, MenuParentId: "crm.targets-forecasts"),
         new("crm.sales-analysis", Crm, "Satış analizi", "percent", "crm/satis-analizi", 40, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Tone: AppTone.Teal, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
