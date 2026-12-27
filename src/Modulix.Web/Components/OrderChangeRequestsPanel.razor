@@ -21,7 +21,7 @@
             <button type="button" class="btn btn-outline-primary mb-2" @onclick="StartCreate">@Texts.Get("orders.change.open")</button>
             @if (creating)
             {
-                <Modal Open="true" Title="@Texts.Get("orders.change.new")" Subtitle="@Order.Number" Class="form-dialog" OnClose="() => creating = false">
+                <Modal KeepOpen="true" Open="true" Title="@Texts.Get("orders.change.new")" Subtitle="@Order.Number" Class="form-dialog" OnClose="() => creating = false">
                     <ChildContent>
                         <Notice Text="@message" Failed="@failed" />
                         <form id="order-change-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>

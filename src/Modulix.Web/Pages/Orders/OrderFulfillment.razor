@@ -75,7 +75,7 @@
                         <button type="button" class="btn btn-primary" disabled="@busy" @onclick="StartPlan">@Texts.Get("orders.fulfillment-page.plan")</button>
                         @if (planning)
                         {
-                            <Modal Open="true" Title="@Texts.Get("orders.fulfillment-page.new-delivery")" Subtitle="@view.OrderNumber" Class="form-dialog" OnClose="() => planning = false">
+                            <Modal KeepOpen="true" Open="true" Title="@Texts.Get("orders.fulfillment-page.new-delivery")" Subtitle="@view.OrderNumber" Class="form-dialog" OnClose="() => planning = false">
                                 <ChildContent>
                                     <form id="plan-form" class="record-form" novalidate @onsubmit="PlanAsync" @onsubmit:preventDefault>
                                         <fieldset disabled="@busy">
@@ -202,7 +202,7 @@
                                     </div>
                                     @if (activeDelivery == d.Id && activeAction is { } act)
                                     {
-                                        <Modal Open="true" Title="@DeliveryAction(act)" Subtitle="@d.Number" OnClose="CancelForm">
+                                        <Modal KeepOpen="true" Open="true" Title="@DeliveryAction(act)" Subtitle="@d.Number" OnClose="CancelForm">
                                             <ChildContent>
                                                 <form id="delivery-action-form" class="record-form" novalidate @onsubmit="RunDeliveryAsync" @onsubmit:preventDefault>
                                                     <fieldset disabled="@busy">
@@ -311,7 +311,7 @@
                                         </ul>
                                         @if (activeService == s.LineId && activeServiceAction == "confirm")
                                         {
-                                            <Modal Open="true" Title="@Texts.Get("orders.fulfillment-page.confirm-legend")" Subtitle="@s.Name" OnClose="CancelForm">
+                                            <Modal KeepOpen="true" Open="true" Title="@Texts.Get("orders.fulfillment-page.confirm-legend")" Subtitle="@s.Name" OnClose="CancelForm">
                                                 <ChildContent>
                                                     <form id="service-confirm-form" class="record-form" novalidate @onsubmit="RunServiceAsync" @onsubmit:preventDefault>
                                                         <fieldset disabled="@busy">

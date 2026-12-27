@@ -37,7 +37,7 @@
 
         @if (selectedAction is { RequiresReason: true })
         {
-            <Modal Open="true" Title="@OrderLabels.Action(selectedAction.Action)" Subtitle="@Order.Number" OnClose="Cancel">
+            <Modal KeepOpen="true" Open="true" Title="@OrderLabels.Action(selectedAction.Action)" Subtitle="@Order.Number" OnClose="Cancel">
                 <ChildContent>
                     <form id="order-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
                         <label class="form-label" for="action-reason">@Texts.Get("orders.actions.reason", OrderLabels.Action(selectedAction.Action))</label>

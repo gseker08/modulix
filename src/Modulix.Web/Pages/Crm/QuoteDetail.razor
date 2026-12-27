@@ -88,7 +88,7 @@
                 }
                 @if (reasonAction is not null)
                 {
-                    <Modal Open="true" Title="@(reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))" Subtitle="@quote.QuoteNumber" OnClose="() => reasonAction = null">
+                    <Modal KeepOpen="true" Open="true" Title="@(reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))" Subtitle="@quote.QuoteNumber" OnClose="() => reasonAction = null">
                         <ChildContent>
                             <form id="quote-reason-form" class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
                                 <label class="form-label" for="reason">@Texts.Get("crm.quoteDetail.reasonFor", reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))</label>
@@ -285,7 +285,7 @@
 
                     @if (lineForm is not null)
                     {
-                        <Modal Open="true" Title="@(lineForm.Id is null ? Texts.Get("crm.quoteDetail.newLine") : Texts.Get("crm.quoteDetail.editLine"))" Subtitle="@quote.QuoteNumber" Class="form-dialog" OnClose="CancelLine">
+                        <Modal KeepOpen="true" Open="true" Title="@(lineForm.Id is null ? Texts.Get("crm.quoteDetail.newLine") : Texts.Get("crm.quoteDetail.editLine"))" Subtitle="@quote.QuoteNumber" Class="form-dialog" OnClose="CancelLine">
                             <ChildContent>
                                 <form id="quote-line-form" class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault>
                                     @if (lineMessage is not null) { <div class="alert alert-danger" role="alert">@lineMessage</div> }
