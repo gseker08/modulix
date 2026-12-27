@@ -1,5 +1,11 @@
 @* Standart sayfa başlığı (docs/design-system/component-catalog.md → PageHeader):
-   [ikon] başlık + isteğe bağlı açıklama | sağda aksiyonlar (birincil aksiyon en sonda). *@
+   [ikon] başlık + isteğe bağlı açıklama | sağda aksiyonlar (birincil aksiyon en sonda).
+   Sekmeli sayfada (AppNavigation.TabsFor) başlık ev sahibinin adıdır ve altında sekme çubuğu çizilir. *@
+@implements IDisposable
+@inject AppNavigation Apps
+@inject SessionState Session
+@inject NavigationManager Navigation
+
 <div class="page-header">
     <div class="page-heading">
         @if (Icon is not null)
@@ -7,7 +13,7 @@
             <span class="page-icon" aria-hidden="true"><AppIcon Name="@Icon" Size="24" /></span>
         }
         <div>
-            <h1>@Title</h1>
+            <h1>@(tabs is null ? Title : AppNames.Of(tabs.Host))</h1>
             @if (Subtitle is not null)
             {
                 <p class="page-subtitle">@Subtitle</p>
@@ -19,8 +25,14 @@
         <div class="header-actions">@ChildContent</div>
     }
 </div>
+@if (tabs is not null)
+{
+    <MenuTabs Label="@AppNames.Of(tabs.Host)" Tabs="tabs.Tabs" ActiveId="@tabs.Active.Id" />
+}
 
 @code {
+    private TabSet? tabs;
+
     [Parameter, EditorRequired]
     public string Title { get; set; } = "";
 
@@ -34,4 +46,33 @@
     /// <summary>Sağdaki aksiyon düğmeleri.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override void OnParametersSet() => Recompute();
+
+    private void Recompute() => tabs = Apps.TabsFor(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+    private void OnChanged() =>
+        InvokeAsync(() =>
+        {
+            Recompute();
+            StateHasChanged();
+        });
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        Recompute();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 }

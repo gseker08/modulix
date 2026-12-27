@@ -219,7 +219,7 @@
                 screens.Add(new ScreenLink(area, root.Route, root.Icon));
             }
 
-            screens.AddRange(Apps.MenuEntries(root.Id).Where(e => e.Link is not null).Select(e => new ScreenLink(e.Name, e.Link!, e.App.Icon, area)));
+            screens.AddRange(Apps.Screens(root.Id).Where(e => e.Link is not null).Select(e => new ScreenLink(e.Name, e.Link!, e.App.Icon, area)));
         }
 
         List<SearchItem> items = ScreenSearch.Find(screens, text, Limit)

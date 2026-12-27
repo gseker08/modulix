@@ -1,6 +1,7 @@
 @* Rolün menü düzeni (E8): her uygulamanın sol menü satırlarını sıralar ve gizler. Yalnızca görünümdür; gizlemek yetki değildir,
    ekranlar izinle korunmaya devam eder. Kullanıcının birden fazla rolü varsa bir satır, düzeni tanımlı rollerinden herhangi birinde
-   görünüyorsa görünür (MenuLayoutRules). Rol detayındaki küçük eylem formudur; kendi kaydı vardır. *@
+   görünüyorsa görünür (MenuLayoutRules). Sekme ev sahibinin sekmeleri altında girintili satırdır; yalnızca gösterilir/gizlenir.
+   Rol detayındaki küçük eylem formudur; kendi kaydı vardır. *@
 @using Modulix.Shared.Access
 @inject ApiClient Api
 @inject SessionState Session
@@ -98,7 +99,8 @@
                             @{
                                 string title = section.Group is { } group ? AppNames.Of(group) : Texts.Get("admin.roleMenu.ungrouped");
                                 bool isOpen = open.Contains(section.Key);
-                                int hiddenCount = section.Items.Count(i => i.Hidden);
+                                int rowCount = section.Rows.Count();
+                                int hiddenCount = section.Rows.Count(i => i.Hidden);
                             }
                             <th colspan="@(section.Movable ? 2 : 3)" scope="colgroup">
                                 <div class="d-flex align-items-center gap-2">
@@ -109,8 +111,8 @@
                                     <div class="d-flex flex-column flex-md-row align-items-md-baseline gap-md-2">
                                         <span>@title</span>
                                         <span class="text-muted fw-normal small">@(hiddenCount > 0
-                                            ? Texts.Get("admin.roleMenu.sectionCountHidden", section.Items.Count, hiddenCount)
-                                            : Texts.Get("admin.roleMenu.sectionCount", section.Items.Count))</span>
+                                            ? Texts.Get("admin.roleMenu.sectionCountHidden", rowCount, hiddenCount)
+                                            : Texts.Get("admin.roleMenu.sectionCount", rowCount))</span>
                                     </div>
                                 </div>
                             </th>
@@ -153,6 +155,20 @@
                                     </button>
                                 </td>
                             </tr>
+                            foreach (ItemEditor tab in item.Tabs)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("admin.roleMenu.col.item")" class="primary"><span class="ps-4">@tab.Entry.Name</span></td>
+                                    <td data-label="@Texts.Get("admin.roleMenu.col.visible")">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="@ItemId(tab)"
+                                                   checked="@(!tab.Hidden)" @onchange="e => tab.Hidden = !(bool)e.Value!" />
+                                            <label class="form-check-label visually-hidden" for="@ItemId(tab)">@tab.Entry.Name</label>
+                                        </div>
+                                    </td>
+                                    <td class="actions"></td>
+                                </tr>
+                            }
                         }
                     }
                 </tbody>
@@ -192,6 +208,12 @@
         public MenuEntry Entry { get; } = entry;
 
         public bool Hidden { get; set; }
+
+        /// <summary>Sekme satırının kayıtlı sırası; bu ekranda değiştirilmez, kayıtta korunur.</summary>
+        public int? SavedOrder { get; init; }
+
+        /// <summary>Ev sahibi satırının sekmeleri; diğer satırlarda boş.</summary>
+        public List<ItemEditor> Tabs { get; init; } = [];
     }
 
     private sealed class SectionEditor(AppGroup? group, List<ItemEditor> items)
@@ -205,6 +227,9 @@
         public bool Movable => Group is { Footer: false };
 
         public List<ItemEditor> Items { get; } = items;
+
+        /// <summary>Bölümün bütün satırları: ekranlar ve sekmeleri.</summary>
+        public IEnumerable<ItemEditor> Rows => Items.SelectMany(i => i.Tabs.Prepend(i));
 
         /// <summary>Katalogdaki (varsayılan) sıra; kullanıcı sırayı değiştirdi mi anlamak için.</summary>
         public IReadOnlyList<string> DefaultOrder { get; } = [.. items.Select(i => i.Entry.App.Id)];
@@ -249,7 +274,11 @@
                 List<ItemEditor> items = section.Entries
                     .OrderBy(e => byKey.TryGetValue(e.App.Id, out RoleMenuItemDto? row) && row.Order is { } o ? o : int.MaxValue)
                     .ThenBy(e => e.Order)
-                    .Select(e => new ItemEditor(e) { Hidden = byKey.TryGetValue(e.App.Id, out RoleMenuItemDto? row) && row.Hidden })
+                    .Select(e => new ItemEditor(e)
+                    {
+                        Hidden = byKey.TryGetValue(e.App.Id, out RoleMenuItemDto? row) && row.Hidden,
+                        Tabs = TabEditors(e.App.Id, byKey),
+                    })
                     .ToList();
                 sections.Add(new SectionEditor(section.Group, items) { Key = $"{menu.Root.Id}|{section.Group?.Id}" });
             }
@@ -273,11 +302,20 @@
         panelGroups = [.. MenuLayoutRules.OrderGroups(displayedGroups, rows)];
 
         // "Varsayılana dön" Build([]) çağırır: düzen boşaltılınca korunan satır da kalmaz.
-        preserved = RoleMenuSaveRules.Preserved(layout, menus.SelectMany(m => m.Sections).SelectMany(s => s.Items).Select(i => i.Entry.App.Id)
+        preserved = RoleMenuSaveRules.Preserved(layout, menus.SelectMany(m => m.Sections).SelectMany(s => s.Rows).Select(i => i.Entry.App.Id)
             .Concat(menus.SelectMany(m => m.Sections.Where(s => s.Movable).Select(s => MenuLayoutRules.SectionKey(m.Root.Id, s.Group!.Id))))
             .Concat(menus.Select(m => MenuLayoutRules.AppKey(m.Root.Id)))
             .Concat(panelGroups.Select(g => MenuLayoutRules.GroupKey(g.Id))));
     }
+
+    private List<ItemEditor> TabEditors(string hostId, Dictionary<string, RoleMenuItemDto> byKey) =>
+        [.. Navigation.EditableTabs(hostId)
+            .Select(e => new ItemEditor(e)
+            {
+                Hidden = byKey.TryGetValue(e.App.Id, out RoleMenuItemDto? row) && row.Hidden,
+                SavedOrder = byKey.TryGetValue(e.App.Id, out RoleMenuItemDto? saved) ? saved.Order : null,
+            })
+            .OrderBy(i => i.SavedOrder ?? int.MaxValue)];
 
     private static void Move(SectionEditor section, int index, int delta)
     {
@@ -430,6 +468,15 @@
                 {
                     items.Add(new RoleMenuItemDto(item.Entry.App.Id, reordered ? (i + 1) * 10 : null, item.Hidden));
                 }
+            }
+        }
+
+        // Sekme satırları: gizlenen ya da kayıtlı sırası olan yazılır.
+        foreach (ItemEditor tab in menus!.SelectMany(m => m.Sections).SelectMany(s => s.Items).SelectMany(i => i.Tabs))
+        {
+            if (tab.Hidden || tab.SavedOrder is not null)
+            {
+                items.Add(new RoleMenuItemDto(tab.Entry.App.Id, tab.SavedOrder, tab.Hidden));
             }
         }
 

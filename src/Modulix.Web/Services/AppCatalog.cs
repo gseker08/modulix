@@ -67,7 +67,7 @@ public sealed record AppShortcut(
 /// <param name="ParentId">Üst uygulamanın kimliği; ana uygulamada <c>null</c>.</param>
 /// <param name="Name">Kullanıcıya görünen ad.</param>
 /// <param name="Icon">İkon adı (<c>AppIcon</c>).</param>
-/// <param name="Route">Tabana göreli route; ana uygulamada yalnızca kendi giriş ekranı varsa verilir.</param>
+/// <param name="Route">Tabana göreli route; ana uygulamada yalnızca kendi giriş ekranı varsa verilir. Route'u olmayan alt uygulama "sekme ev sahibi"dir: menüde tek satırdır, ona <paramref name="MenuParentId"/> ile bağlı ekranlar sayfada sekme olur.</param>
 /// <param name="Order">Aynı düzeydeki sıralama.</param>
 /// <param name="ModuleKey">Tenant için açık olması gereken modül; alan (Yönetim, Platform) için <c>null</c>.</param>
 /// <param name="Permission">Gereken izin; <c>null</c> ise <paramref name="AnyPermission"/> ya da yalnızca modül denetlenir.</param>
@@ -79,7 +79,7 @@ public sealed record AppShortcut(
 /// <param name="HostId">Ana uygulamada: bu uygulamanın ekranlarını kendi menüsünde gösteren uygulama (ör. CRM). Ev sahibi görünürse bu uygulama panelde ayrı kart olmaz; görünmüyorsa (ör. tenant'ta CRM yok) eskisi gibi ayrı uygulama olarak kalır. Kendi route'u olan (tek ekranlı) uygulama ev sahibi görünse de paneldeki kartını korur.</param>
 /// <param name="Hosted">Ev sahibinin menüsündeki yeri: alt uygulamada o ekranın satırı, kendi route'u olan ana uygulamada ise uygulamanın kendisi tek satır olur; <c>null</c> ise ev sahibinin menüsünde görünmez.</param>
 /// <param name="Description">Ana uygulamada: paneldeki kartta adın altında görünen kısa açıklama (Türkçe kaynak metin; çevirisi <c>nav.app.{id}.desc</c>).</param>
-/// <param name="MenuParentId">Alt uygulamada: bu ekran menüde ayrı satır olmaz, belirtilen ekranın (aynı uygulamada) altında sayılır; route'u çalışmaya devam eder.</param>
+/// <param name="MenuParentId">Alt uygulamada: bu ekran menüde ayrı satır olmaz, belirtilen ekranın (aynı uygulamada) altında sayılır; route'u çalışmaya devam eder. Belirtilen tanım sekme ev sahibiyse ekran onun sekmesidir.</param>
 /// <param name="AllPermissions">Bunların hepsi gerekir (birden çok alanı birleştiren ekranlar).</param>
 /// <param name="AlsoRoutes">Route dışında bu ekranın etkin sayıldığı adres kökleri (başka yerde duran yeni/ayrıntı sayfaları).</param>
 public sealed record AppDefinition(
@@ -157,7 +157,6 @@ public static class AppCatalog
     public const string CrmAfterSalesGroup = "crm.aftersales";
     public const string CrmReportsGroup = "crm.reports";
     public const string CrmSettingsGroup = "crm.settings";
-    public const string HrPayrollGroup = "hr.payroll";
 
     /// <summary>Bir modülün ayar ekranı. Çekirdeğin ayarları burada değil, Yönetim'de "Kuruluş ayarları"ndadır.</summary>
     public static string ModuleSettingsRoute(string moduleKey) => $"modul-ayarlari/{moduleKey}";
@@ -178,8 +177,6 @@ public static class AppCatalog
         new(CrmAfterSalesGroup, "Satış Sonrası", 60, "repeat"),
         new(CrmReportsGroup, "Satış Raporları", 70, "dashboard"),
         new(CrmSettingsGroup, "CRM Ayarları", 100, "wrench", Footer: true),
-
-        new(HrPayrollGroup, "Bordro", 200, "coins"),
     ];
 
     /// <summary>
@@ -291,17 +288,20 @@ public static class AppCatalog
         // Depo ve antrepo (ADR-0032): şimdilik yapı tanımı (tesis, alan, lokasyon seviyesi, lokasyon); stok ve gümrük ekranları sonraki dilimlerle gelir.
         new(Warehouse, null, "Depo ve Antrepo", "warehouse", null, 40, ModuleKey: WarehouseAccess.ModuleKey, Group: OperationsGroup, Description: "Depo ve antrepo operasyonlarını yönetin."),
         new("warehouse.dashboard", Warehouse, "Pano", "dashboard", "depo", 5, WarehouseAccess.ModuleKey, WarehouseAccess.FacilitiesRead, ExactMatch: true),
-        new("warehouse.facilities", Warehouse, "Tesisler", "building", "depo/tesisler", 10, WarehouseAccess.ModuleKey, WarehouseAccess.FacilitiesRead),
-        new("warehouse.zones", Warehouse, "Alanlar", "layers", "depo/alanlar", 20, WarehouseAccess.ModuleKey, WarehouseAccess.ZonesRead, Tone: AppTone.Teal),
-        new("warehouse.location-levels", Warehouse, "Lokasyon seviyeleri", "sliders", "depo/lokasyon-seviyeleri", 30, WarehouseAccess.ModuleKey, WarehouseAccess.LocationLevelsRead),
-        new("warehouse.locations", Warehouse, "Lokasyonlar", "map-pin", "depo/lokasyonlar", 40, WarehouseAccess.ModuleKey, WarehouseAccess.LocationsRead, Tone: AppTone.Teal),
-        new("warehouse.power-of-attorneys", Warehouse, "Vekâletler", "file-text", "depo/vekaletler", 50, WarehouseAccess.ModuleKey, WarehouseAccess.AttorneysRead),
-        new("warehouse.stock-items", Warehouse, "Stok kartları", "package", "depo/stok-kartlari", 60, WarehouseAccess.ModuleKey, WarehouseAccess.StockItemsRead, Tone: AppTone.Teal),
-        new("warehouse.lots", Warehouse, "Partiler", "package", "depo/partiler", 62, WarehouseAccess.ModuleKey, WarehouseAccess.LotsRead),
-        new("warehouse.stock-movements", Warehouse, "Stok hareketleri", "repeat", "depo/hareketler", 64, WarehouseAccess.ModuleKey, WarehouseAccess.MovementsRead, Tone: AppTone.Teal),
-        new("warehouse.stock-balances", Warehouse, "Stok bakiyeleri", "list", "depo/bakiyeler", 66, WarehouseAccess.ModuleKey, WarehouseAccess.MovementsRead),
-        new("warehouse.customs-declarations", Warehouse, "Beyannameler", "clipboard-list", "depo/beyannameler", 70, WarehouseAccess.ModuleKey, WarehouseAccess.DeclarationsRead),
-        new("warehouse.regime-bindings", Warehouse, "Rejim profilleri", "shield", "depo/rejim-profilleri", 80, WarehouseAccess.ModuleKey, WarehouseAccess.RegimesRead, Tone: AppTone.Teal),
+        new("warehouse.structure", Warehouse, "Depo yapısı", "building", null, 10, WarehouseAccess.ModuleKey),
+        new("warehouse.stock", Warehouse, "Stok", "package", null, 60, WarehouseAccess.ModuleKey),
+        new("warehouse.customs", Warehouse, "Gümrük", "shield", null, 70, WarehouseAccess.ModuleKey),
+        new("warehouse.facilities", Warehouse, "Tesisler", "building", "depo/tesisler", 10, WarehouseAccess.ModuleKey, WarehouseAccess.FacilitiesRead, MenuParentId: "warehouse.structure"),
+        new("warehouse.zones", Warehouse, "Alanlar", "layers", "depo/alanlar", 20, WarehouseAccess.ModuleKey, WarehouseAccess.ZonesRead, Tone: AppTone.Teal, MenuParentId: "warehouse.structure"),
+        new("warehouse.location-levels", Warehouse, "Lokasyon seviyeleri", "sliders", "depo/lokasyon-seviyeleri", 30, WarehouseAccess.ModuleKey, WarehouseAccess.LocationLevelsRead, MenuParentId: "warehouse.structure"),
+        new("warehouse.locations", Warehouse, "Lokasyonlar", "map-pin", "depo/lokasyonlar", 40, WarehouseAccess.ModuleKey, WarehouseAccess.LocationsRead, Tone: AppTone.Teal, MenuParentId: "warehouse.structure"),
+        new("warehouse.power-of-attorneys", Warehouse, "Vekâletler", "file-text", "depo/vekaletler", 75, WarehouseAccess.ModuleKey, WarehouseAccess.AttorneysRead, MenuParentId: "warehouse.customs"),
+        new("warehouse.stock-items", Warehouse, "Stok kartları", "package", "depo/stok-kartlari", 60, WarehouseAccess.ModuleKey, WarehouseAccess.StockItemsRead, Tone: AppTone.Teal, MenuParentId: "warehouse.stock"),
+        new("warehouse.lots", Warehouse, "Partiler", "package", "depo/partiler", 62, WarehouseAccess.ModuleKey, WarehouseAccess.LotsRead, MenuParentId: "warehouse.stock"),
+        new("warehouse.stock-movements", Warehouse, "Stok hareketleri", "repeat", "depo/hareketler", 64, WarehouseAccess.ModuleKey, WarehouseAccess.MovementsRead, Tone: AppTone.Teal, MenuParentId: "warehouse.stock"),
+        new("warehouse.stock-balances", Warehouse, "Stok bakiyeleri", "list", "depo/bakiyeler", 66, WarehouseAccess.ModuleKey, WarehouseAccess.MovementsRead, MenuParentId: "warehouse.stock"),
+        new("warehouse.customs-declarations", Warehouse, "Beyannameler", "clipboard-list", "depo/beyannameler", 70, WarehouseAccess.ModuleKey, WarehouseAccess.DeclarationsRead, MenuParentId: "warehouse.customs"),
+        new("warehouse.regime-bindings", Warehouse, "Rejim profilleri", "shield", "depo/rejim-profilleri", 80, WarehouseAccess.ModuleKey, WarehouseAccess.RegimesRead, Tone: AppTone.Teal, MenuParentId: "warehouse.customs"),
         new(Logistics, null, "Lojistik", "route", null, 42, ModuleKey: LogisticsAccess.ModuleKey, Group: OperationsGroup, Description: "Sevkiyat, teslimat ve lojistik operasyonlarını kontrol edin."),
         new("logistics.dashboard", Logistics, "Pano", "dashboard", "lojistik/pano", 2, LogisticsAccess.ModuleKey, AnyPermission: LogisticsAccess.DashboardAny, ExactMatch: true),
         new("logistics.places", Logistics, "Yerler", "map-pin", "lojistik/yerler", 12, LogisticsAccess.ModuleKey, AnyPermission: LogisticsAccess.PlacesReadAny, Tone: AppTone.Teal),
@@ -315,35 +315,44 @@ public static class AppCatalog
         new("logistics.lanes", Logistics, "Güzergâhlar", "route", "lojistik/guzergahlar", 22, LogisticsAccess.ModuleKey, LogisticsAccess.LanesRead, Tone: AppTone.Teal),
         new("logistics.credentials", Logistics, "Sürücü belgeleri", "calendar", "lojistik/surucu-belgeleri", 30, LogisticsAccess.ModuleKey, LogisticsAccess.DriversRead, Tone: AppTone.Indigo),
         new(Hr, null, "İnsan Kaynakları", "id-card", null, 50, ModuleKey: HrAccess.ModuleKey, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Çalışan, izin ve masraf süreçlerini yönetin."),
-        new("hr.employees", Hr, "Çalışanlar", "users", "ik/calisanlar", 10, HrAccess.ModuleKey, HrAccess.EmployeesRead),
-        new("hr.directory", Hr, "Rehber", "phone", "ik/rehber", 20, HrAccess.ModuleKey, HrAccess.EmployeesRead, Tone: AppTone.Teal),
-        new("hr.org-chart", Hr, "Organizasyon şeması", "layers", "ik/organizasyon-semasi", 30, HrAccess.ModuleKey, HrAccess.EmployeesRead),
-        new("hr.my-leaves", Hr, "İzinlerim", "calendar", "ik/izinlerim", 40, HrAccess.ModuleKey, HrAccess.LeavesRequest, Tone: AppTone.Teal),
-        new("hr.leave-requests", Hr, "İzin talepleri", "check-circle", "ik/izin-talepleri", 50, HrAccess.ModuleKey, AnyPermission: [HrAccess.LeavesApprove, HrAccess.LeavesManage]),
-        new("hr.leave-balances", Hr, "İzin hakları", "star", "ik/izin-haklari", 60, HrAccess.ModuleKey, HrAccess.LeavesManage, Tone: AppTone.Teal),
-        new("hr.holidays", Hr, "Resmî tatiller", "sun", "ik/resmi-tatiller", 70, HrAccess.ModuleKey, CoreAccess.ManageHolidays), // liste Core'dadır (ADR-0049 dilim 6a)
-        new("hr.my-expenses", Hr, "Masraflarım", "wallet", "ik/masraflarim", 80, HrAccess.ModuleKey, HrAccess.ExpensesRequest, Tone: AppTone.Teal),
-        new("hr.my-payslips", Hr, "Pusulalarım", "wallet", "ik/pusulalarim", 85, HrAccess.ModuleKey, HrAccess.PayrollOwnPayslips, Tone: AppTone.Teal),
-        new("hr.my-assets", Hr, "Zimmetlerim", "package", "ik/zimmetlerim", 100, HrAccess.ModuleKey, HrAccess.AssetsRead, Tone: AppTone.Teal),
+        // Sekme ev sahipleri (route'suz alt uygulama): menüde tek satır; MenuParentId ile bağlı ekranlar sayfada sekme olarak görünür.
+        // Ev sahibinin kendi izni yoktur; en az bir sekmesi görünüyorsa görünür.
+        new("hr.company", Hr, "Şirket içi", "bell", null, 5, HrAccess.ModuleKey),
+        new("hr.people", Hr, "Çalışanlar", "users", null, 10, HrAccess.ModuleKey),
+        new("hr.self", Hr, "Kendi işlemlerim", "user", null, 40, HrAccess.ModuleKey),
+        new("hr.leave-admin", Hr, "İzin yönetimi", "calendar", null, 50, HrAccess.ModuleKey),
+        new("hr.onboarding", Hr, "İşe giriş ve çıkış", "user-check", null, 130, HrAccess.ModuleKey),
+        new("hr.content-admin", Hr, "İçerik yönetimi", "file-text", null, 150, HrAccess.ModuleKey),
+        new("hr.payroll", Hr, "Bordro", "coins", null, 200, HrAccess.ModuleKey),
+        new("hr.employees", Hr, "Çalışanlar", "users", "ik/calisanlar", 10, HrAccess.ModuleKey, HrAccess.EmployeesRead, MenuParentId: "hr.people"),
+        new("hr.directory", Hr, "Rehber", "phone", "ik/rehber", 20, HrAccess.ModuleKey, HrAccess.EmployeesRead, Tone: AppTone.Teal, MenuParentId: "hr.people"),
+        new("hr.org-chart", Hr, "Organizasyon şeması", "layers", "ik/organizasyon-semasi", 30, HrAccess.ModuleKey, HrAccess.EmployeesRead, MenuParentId: "hr.people"),
+        new("hr.my-leaves", Hr, "İzinlerim", "calendar", "ik/izinlerim", 40, HrAccess.ModuleKey, HrAccess.LeavesRequest, Tone: AppTone.Teal, MenuParentId: "hr.self"),
+        new("hr.leave-requests", Hr, "İzin talepleri", "check-circle", "ik/izin-talepleri", 50, HrAccess.ModuleKey, AnyPermission: [HrAccess.LeavesApprove, HrAccess.LeavesManage], MenuParentId: "hr.leave-admin"),
+        new("hr.leave-balances", Hr, "İzin hakları", "star", "ik/izin-haklari", 60, HrAccess.ModuleKey, HrAccess.LeavesManage, Tone: AppTone.Teal, MenuParentId: "hr.leave-admin"),
+        new("hr.holidays", Hr, "Resmî tatiller", "sun", "ik/resmi-tatiller", 70, HrAccess.ModuleKey, CoreAccess.ManageHolidays, MenuParentId: "hr.leave-admin"), // liste Core'dadır (ADR-0049 dilim 6a)
+        new("hr.my-expenses", Hr, "Masraflarım", "wallet", "ik/masraflarim", 80, HrAccess.ModuleKey, HrAccess.ExpensesRequest, Tone: AppTone.Teal, MenuParentId: "hr.self"),
+        new("hr.my-payslips", Hr, "Pusulalarım", "wallet", "ik/pusulalarim", 85, HrAccess.ModuleKey, HrAccess.PayrollOwnPayslips, Tone: AppTone.Teal, MenuParentId: "hr.self"),
+        new("hr.my-assets", Hr, "Zimmetlerim", "package", "ik/zimmetlerim", 100, HrAccess.ModuleKey, HrAccess.AssetsRead, Tone: AppTone.Teal, MenuParentId: "hr.self"),
         new("hr.assets", Hr, "Demirbaşlar", "clipboard-list", "ik/demirbaslar", 110, HrAccess.ModuleKey, HrAccess.AssetsManage),
-        new("hr.my-tasks", Hr, "Görevlerim", "check-circle", "ik/gorevlerim", 120, HrAccess.ModuleKey, HrAccess.ChecklistsRead, Tone: AppTone.Teal),
-        new("hr.checklists", Hr, "İşe giriş ve çıkış", "user-check", "ik/giris-cikis", 130, HrAccess.ModuleKey, HrAccess.ChecklistsManage),
-        new("hr.checklist-templates", Hr, "Süreç şablonları", "clipboard-list", "ik/surec-sablonlari", 140, HrAccess.ModuleKey, HrAccess.ChecklistsManage, Tone: AppTone.Teal),
-        new("hr.announcements", Hr, "Duyurular", "bell", "ik/duyurular", 5, HrAccess.ModuleKey, HrAccess.AnnouncementsRead, Tone: AppTone.Teal),
-        new("hr.surveys", Hr, "Anketler", "clipboard-list", "ik/anketler", 6, HrAccess.ModuleKey, HrAccess.SurveysRespond, Tone: AppTone.Teal),
-        new("hr.blog", Hr, "Blog", "file-text", "ik/blog", 7, HrAccess.ModuleKey, HrAccess.BlogRead, Tone: AppTone.Teal),
-        new("hr.gallery", Hr, "Galeri", "image", "ik/galeri", 8, HrAccess.ModuleKey, HrAccess.GalleryRead, Tone: AppTone.Teal),
-        new("hr.my-posts", Hr, "Yazılarım", "pencil", "ik/yazilarim", 9, HrAccess.ModuleKey, HrAccess.BlogWrite, Tone: AppTone.Teal),
-        new("hr.blog-admin", Hr, "Blog yönetimi", "file-text", "ik/blog-yonetimi", 170, HrAccess.ModuleKey, HrAccess.BlogManage),
-        new("hr.gallery-admin", Hr, "Galeri yönetimi", "image", "ik/galeri-yonetimi", 180, HrAccess.ModuleKey, HrAccess.GalleryManage),
-        new("hr.survey-admin", Hr, "Anket yönetimi", "clipboard-list", "ik/anket-yonetimi", 160, HrAccess.ModuleKey, HrAccess.SurveysManage),
-        new("hr.announcement-admin", Hr, "Duyuru yönetimi", "bell", "ik/duyuru-yonetimi", 150, HrAccess.ModuleKey, HrAccess.AnnouncementsManage),
+        new("hr.my-tasks", Hr, "Görevlerim", "check-circle", "ik/gorevlerim", 120, HrAccess.ModuleKey, HrAccess.ChecklistsRead, Tone: AppTone.Teal, MenuParentId: "hr.self"),
+        new("hr.checklists", Hr, "İşe giriş ve çıkış", "user-check", "ik/giris-cikis", 130, HrAccess.ModuleKey, HrAccess.ChecklistsManage, MenuParentId: "hr.onboarding"),
+        new("hr.checklist-templates", Hr, "Süreç şablonları", "clipboard-list", "ik/surec-sablonlari", 140, HrAccess.ModuleKey, HrAccess.ChecklistsManage, Tone: AppTone.Teal, MenuParentId: "hr.onboarding"),
+        new("hr.announcements", Hr, "Duyurular", "bell", "ik/duyurular", 5, HrAccess.ModuleKey, HrAccess.AnnouncementsRead, Tone: AppTone.Teal, MenuParentId: "hr.company"),
+        new("hr.surveys", Hr, "Anketler", "clipboard-list", "ik/anketler", 6, HrAccess.ModuleKey, HrAccess.SurveysRespond, Tone: AppTone.Teal, MenuParentId: "hr.company"),
+        new("hr.blog", Hr, "Blog", "file-text", "ik/blog", 7, HrAccess.ModuleKey, HrAccess.BlogRead, Tone: AppTone.Teal, MenuParentId: "hr.company"),
+        new("hr.gallery", Hr, "Galeri", "image", "ik/galeri", 8, HrAccess.ModuleKey, HrAccess.GalleryRead, Tone: AppTone.Teal, MenuParentId: "hr.company"),
+        new("hr.my-posts", Hr, "Yazılarım", "pencil", "ik/yazilarim", 9, HrAccess.ModuleKey, HrAccess.BlogWrite, Tone: AppTone.Teal, MenuParentId: "hr.company"),
+        new("hr.blog-admin", Hr, "Blog yönetimi", "file-text", "ik/blog-yonetimi", 170, HrAccess.ModuleKey, HrAccess.BlogManage, MenuParentId: "hr.content-admin"),
+        new("hr.gallery-admin", Hr, "Galeri yönetimi", "image", "ik/galeri-yonetimi", 180, HrAccess.ModuleKey, HrAccess.GalleryManage, MenuParentId: "hr.content-admin"),
+        new("hr.survey-admin", Hr, "Anket yönetimi", "clipboard-list", "ik/anket-yonetimi", 160, HrAccess.ModuleKey, HrAccess.SurveysManage, MenuParentId: "hr.content-admin"),
+        new("hr.announcement-admin", Hr, "Duyuru yönetimi", "bell", "ik/duyuru-yonetimi", 150, HrAccess.ModuleKey, HrAccess.AnnouncementsManage, MenuParentId: "hr.content-admin"),
         new("hr.expense-claims", Hr, "Masraf beyanları", "coins", "ik/masraf-beyanlari", 90, HrAccess.ModuleKey, AnyPermission: [HrAccess.ExpensesApprove, HrAccess.ExpensesManage, HrAccess.ExpensesPay]),
 
         // Bordro (ADR-0063): yalnız hr.payroll.view izinli kullanıcıya görünür; hiçbir varsayılan rol şablonunda (İK uzmanı dahil) bu izin yoktur.
-        new("hr.payroll-periods", Hr, "Bordro dönemleri", "coins", "ik/bordro/donemler", 200, HrAccess.ModuleKey, HrAccess.PayrollView, Group: HrPayrollGroup),
-        new("hr.salary-cards", Hr, "Ücret kartları", "wallet", "ik/bordro/ucret-kartlari", 210, HrAccess.ModuleKey, HrAccess.PayrollView, Tone: AppTone.Teal, Group: HrPayrollGroup),
-        new("hr.payroll-parameters", Hr, "Mevzuat tablosu", "landmark", "ik/bordro/mevzuat", 220, HrAccess.ModuleKey, HrAccess.PayrollView, Group: HrPayrollGroup),
+        new("hr.payroll-periods", Hr, "Bordro dönemleri", "coins", "ik/bordro/donemler", 200, HrAccess.ModuleKey, HrAccess.PayrollView, MenuParentId: "hr.payroll"),
+        new("hr.salary-cards", Hr, "Ücret kartları", "wallet", "ik/bordro/ucret-kartlari", 210, HrAccess.ModuleKey, HrAccess.PayrollView, Tone: AppTone.Teal, MenuParentId: "hr.payroll"),
+        new("hr.payroll-parameters", Hr, "Mevzuat tablosu", "landmark", "ik/bordro/mevzuat", 220, HrAccess.ModuleKey, HrAccess.PayrollView, MenuParentId: "hr.payroll"),
 
         new(Fleet, null, "Filo", "car-front", null, 45, ModuleKey: FleetAccess.ModuleKey, Group: OperationsGroup, Description: "Araçları, bakımları ve araç belgelerini izleyin."),
         new("fleet.vehicles", Fleet, "Araçlar", "truck", "filo/araclar", 10, FleetAccess.ModuleKey, FleetAccess.VehiclesRead),

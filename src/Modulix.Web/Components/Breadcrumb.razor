@@ -6,7 +6,8 @@
 @* Konum izi (docs/design-system/component-catalog.md → Breadcrumb): "CRM / Satış / Teklifler". AppCatalog'dan ve route'tan türer, sayfa
    başına elle yazılmaz; ev sahibinin menüsündeki ad ve bölüm kullanılır. Bölüm başlığının kendi sayfası yoktur; bağlantısı bölümün
    menüdeki (kullanıcıya görünen) ilk ekranını açar.
-   Aktif ekranın detay sayfasında son öğe liste ekranına bağlantı olur. *@
+   Aktif ekranın detay sayfasında son öğe liste ekranına bağlantı olur.
+   Sekmeli sayfada ev sahibi (ilk sekmeye bağlantı) ile sekme adı ayrı öğelerdir. *@
 @if (trail is not null)
 {
     <nav class="page-breadcrumb" aria-label="@Texts.Get("breadcrumb.label")">
@@ -15,6 +16,10 @@
             @if (trail.Section is not null)
             {
                 <li><a href="@trail.SectionHref">@trail.Section</a></li>
+            }
+            @if (trail.Host is not null)
+            {
+                <li><a href="@trail.HostHref">@trail.Host</a></li>
             }
             <li>
                 @if (trail.IsCurrentPage)
@@ -31,7 +36,7 @@
 }
 
 @code {
-    private sealed record Trail(string Root, string RootHref, string? Section, string? SectionHref, string Page, string PageHref, bool IsCurrentPage);
+    private sealed record Trail(string Root, string RootHref, string? Section, string? SectionHref, string? Host, string? HostHref, string Page, string PageHref, bool IsCurrentPage);
 
     private Trail? trail;
 
@@ -56,9 +61,25 @@
         MenuSection? menuSection = menu.Sections.FirstOrDefault(s => s.Entries.Contains(entry));
         string? section = menuSection?.Group is { } sectionGroup ? AppNames.Of(sectionGroup) : null;
         string? sectionHref = menuSection?.Entries.FirstOrDefault(e => e.Link is not null)?.Link;
+        string pageName = entry.Name;
         string pageHref = entry.Link!;
+        string? host = null;
+        string? hostHref = null;
+        if (menu.Tab is { } tab)
+        {
+            pageName = AppNames.TabNameOf(tab);
+            pageHref = tab.Hosted?.Route ?? tab.Route!;
+
+            // Sekme ev sahibiyle aynı adı taşıyorsa (ör. Çalışanlar / Çalışanlar) ad yinelenmez.
+            if (!string.Equals(pageName, entry.Name, StringComparison.CurrentCulture))
+            {
+                host = entry.Name;
+                hostHref = entry.Link;
+            }
+        }
+
         string current = path.Split('?', '#')[0].Trim('/');
-        trail = new Trail(AppNames.Of(menu.Root), Apps.EntryRoute(menu.Root) ?? "", section, sectionHref, entry.Name, pageHref,
+        trail = new Trail(AppNames.Of(menu.Root), Apps.EntryRoute(menu.Root) ?? "", section, sectionHref, host, hostHref, pageName, pageHref,
             string.Equals(current, pageHref.Split('?')[0], StringComparison.OrdinalIgnoreCase));
     }
 

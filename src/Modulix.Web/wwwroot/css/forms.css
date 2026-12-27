@@ -556,6 +556,39 @@
     line-height: 1.3;
 }
 
+/* Açılır/kapanır bölüm (Collapsible): başlık satırının tamamı düğmedir; ok en soldadır. */
+.section-card-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--mx-space-3);
+    width: calc(100% + 2 * var(--mx-space-2));
+    min-height: 1.75rem;
+    margin: 0 calc(-1 * var(--mx-space-2));
+    padding: var(--mx-space-1) var(--mx-space-2);
+    border: 0;
+    border-radius: var(--mx-radius-button);
+    background: transparent;
+    color: var(--mx-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .section-card-toggle:hover {
+        background: var(--mx-surface-hover);
+    }
+
+    .section-card-toggle > .app-icon {
+        flex: none;
+        color: var(--mx-text-secondary);
+    }
+
+@media (pointer: coarse) {
+    .section-card-toggle {
+        min-height: var(--mx-control-height);
+    }
+}
+
 .section-card-description {
     margin: 0;
     font-size: var(--mx-fs-helper);
@@ -812,7 +845,7 @@
     }
 
 
-/* ---- Form tasarımı (ADR-0021): sekme kartları, bölüm blokları ve alan tablosu ---- */
+/* ---- Form tasarımı (ADR-0021): sekme çubuğu, bölüm kartları, alan kutuları ve ayar penceresi ---- */
 .form-extras {
     margin-bottom: var(--mx-space-4);
 }
@@ -824,93 +857,265 @@
 .designer-toolbar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: var(--mx-space-3);
-    margin-bottom: var(--mx-space-4);
 }
 
     .designer-toolbar .form-select {
         min-width: 16rem;
     }
 
-.designer-tab {
-    padding: var(--mx-space-5) var(--mx-space-6);
+.designer-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--mx-space-2);
+    min-width: 0;
+    max-width: 100%;
 }
 
-.designer-tab-head,
-.designer-section-head {
+    /* Satır içinde çubuk içeriği kadar yer tutar; sığmazsa kendi içinde kayar. */
+    .designer-tabs .record-tabs-wrap {
+        min-width: 0;
+        contain: none;
+    }
+
+    .designer-tabs .record-tabs:not(.view-tabs) {
+        margin-bottom: 0;
+    }
+
+    .designer-tabs > .btn {
+        flex: none;
+    }
+
+.designer-legend {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    gap: var(--mx-space-2) var(--mx-space-4);
+    margin: var(--mx-space-3) 0;
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-helper);
+}
+
+    .designer-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mx-space-1);
+    }
+
+.designer-required {
+    color: var(--mx-tone-danger-fg);
+}
+
+.designer-canvas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--mx-space-3);
 }
 
-.designer-tab-head {
-    margin-bottom: var(--mx-space-4);
-}
-
-.designer-name {
-    flex: 1;
-    min-width: 12rem;
-}
-
-    .designer-name small {
-        display: block;
-        margin-top: 2px;
+    .designer-canvas > .section-card {
+        margin: 0;
     }
 
-.designer-actions {
+.designer-section-head {
+    cursor: pointer;
+}
+
+.designer-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--mx-space-2) var(--mx-space-3);
+}
+
+.designer-field {
+    display: flex;
+    grid-column: span 4;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--mx-space-2);
+    min-width: 0;
+    min-height: 4rem;
+    padding: var(--mx-space-2) var(--mx-space-3);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-button);
+    background: var(--mx-surface);
+    color: var(--mx-text-primary);
+    text-align: left;
+}
+
+    .designer-field:hover {
+        border-color: var(--mx-border-strong);
+        background: var(--mx-surface-muted);
+    }
+
+    .designer-field.designer-hidden {
+        border-style: dashed;
+        border-color: var(--mx-border-strong);
+        background: transparent;
+        color: var(--mx-text-secondary);
+    }
+
+.designer-span-3 {
+    grid-column: span 3;
+}
+
+.designer-span-6 {
+    grid-column: span 6;
+}
+
+.designer-span-8 {
+    grid-column: span 8;
+}
+
+.designer-span-12 {
+    grid-column: span 12;
+}
+
+.designer-field-label {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--mx-space-1);
-    margin-left: auto;
+    font-size: var(--mx-fs-helper);
+    font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
-.designer-section {
-    margin-top: var(--mx-space-3);
-    padding: var(--mx-space-3) var(--mx-space-4);
+.designer-field-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mx-space-1);
+    margin-left: auto;
+    color: var(--mx-text-secondary);
+    font-weight: 500;
+}
+
+/* Girdinin yerini gösteren çubuk. */
+.designer-field-input {
+    width: 70%;
+    height: 0.625rem;
+    border-radius: 999px;
+    background: var(--mx-surface-muted);
+}
+
+.designer-field:hover .designer-field-input {
+    background: var(--mx-border);
+}
+
+.designer-hidden .designer-field-input {
+    visibility: hidden;
+}
+
+.designer-add {
     border: 1px dashed var(--mx-border-strong);
     border-radius: var(--mx-radius-card);
-    background: var(--mx-background);
 }
 
-.designer-icon,
-.designer-move {
-    width: auto;
-    min-width: 9rem;
+.designer-field:focus-visible,
+.designer-icon-choice:focus-visible,
+.designer-widths .chip:focus-visible {
+    outline: 2px solid var(--mx-text-primary);
+    outline-offset: 2px;
 }
 
-.designer-empty {
-    margin: var(--mx-space-3) 0 0;
+.designer-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mx-space-3);
 }
 
-.designer-fields {
-    margin: var(--mx-space-3) 0 0;
+.designer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mx-space-2);
 }
 
-    .designer-fields td .form-select {
-        min-width: 7rem;
+    .designer-row.form-switch {
+        padding-left: 0;
     }
 
-    .designer-fields tr.designer-hidden strong {
-        color: var(--mx-text-secondary);
-        text-decoration: line-through;
+    .designer-row.form-switch .form-check-input {
+        float: none;
+        margin: 0;
     }
 
-    .designer-fields .icon-button {
-        width: 2rem;
-        height: 2rem;
-        font-size: 1rem;
+.designer-hint {
+    margin: var(--mx-space-1) 0 0;
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-helper);
+}
+
+.designer-order {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mx-space-2);
+}
+
+.designer-widths.segmented {
+    display: flex;
+}
+
+    .designer-widths.segmented .chip {
+        flex: 1;
+        padding: 0.25rem 0.5rem;
+        border: 2px solid transparent;
+        font-size: var(--mx-fs-helper);
+        white-space: nowrap;
     }
 
-/* Telefonda tablo kart listesine döner; uzun bölüm adlı select'in en küçük genişliği paneli genişletmesin (yüzde genişlik 0 sayılır). */
+    /* Seçim dolu siyah değil: nötr zemin ve güçlü çerçeve (dolu siyah yalnız birincil düğmede). */
+    .designer-widths.segmented .chip.active {
+        border-color: var(--mx-border-strong);
+        background: var(--mx-surface-muted);
+        color: var(--mx-text-primary);
+    }
+
+.designer-icons {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--mx-space-1);
+}
+
+.designer-icon-choice {
+    display: grid;
+    place-items: center;
+    min-height: var(--mx-control-height);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-button);
+    background: var(--mx-surface);
+    color: var(--mx-text-primary);
+}
+
+    .designer-icon-choice[aria-pressed="true"] {
+        border: 2px solid var(--mx-border-strong);
+        background: var(--mx-surface-muted);
+    }
+
+.designer-icon-none {
+    grid-column: span 2;
+    font-size: var(--mx-fs-helper);
+}
+
 @media (max-width: 767.98px) {
-    .designer-fields td .form-select {
-        width: 100%;
+    .designer-grid > .designer-field {
+        grid-column: 1 / -1;
+    }
+
+    .designer-toolbar .form-select {
         min-width: 0;
     }
+
+    /* Telefonda sekme çubuğu kendi satırını alır ve kendi içinde kayar; içerik paneli (fit-content) genişlemez. */
+    .designer-tabs {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+        .designer-tabs .record-tabs-wrap {
+            flex: 1 0 100%;
+            contain: inline-size;
+        }
 }
 
 /* ---- Kurulum adımı (Sektör profili, 19.11.2026): FormSection Marker + Class="section-card-step" ---- */

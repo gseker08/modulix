@@ -4,9 +4,11 @@
 
 <PageTitle>@Texts.Get("nav.app.admin.form-designer") · Modulix</PageTitle>
 
-@* Form tasarımı (ADR-0021): firma yöneticisi her formun sekmelerini, bölümlerini ve alanlarını düzenler — alan taşır, yeni sekme ve
-   bölüm açar, genişlik, zorunluluk ve görünürlük belirler. Alanların kendisi (girdi tipi, doğrulama) koddadır; buradan yalnızca
-   yerleşim ve zorunluluk değişir. Kodun zorunlu tuttuğu ve sabit alanlar değiştirilemez; zorunluluk sunucuda da denetlenir. *@
+@* Form tasarımı (ADR-0021): firma yöneticisi her formun sekmelerini, bölümlerini ve alanlarını düzenler. Ekran formun görünümünü
+   çizer (gerçek sekmeler, bölüm kartları, genişliğine göre alan kutuları); alan, bölüm ve sekme ayarları pencerede taslak kopya
+   üstünde yapılır, "Uygula" sayfa taslağına işler, sunucuya yalnız "Kaydet" yazar. Alanların kendisi (girdi tipi, doğrulama) koddadır;
+   buradan yalnızca yerleşim ve zorunluluk değişir. Kodun zorunlu tuttuğu ve sabit alanlar değiştirilemez; zorunluluk sunucuda da
+   denetlenir. *@
 <AuthGate Permission="@CoreAccess.ManageCustomization">
     <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
 
@@ -17,7 +19,7 @@
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ResetAsync">@Texts.Get("common.columns.reset")</button>
             }
-            <button type="button" class="btn btn-primary" disabled="@(busy || !dirty)" @onclick="SaveAsync">
+            <button type="button" class="btn btn-primary" disabled="@(busy || !dirty)" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">
                 @if (busy)
                 {
                     <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
@@ -54,168 +56,257 @@
     }
     else
     {
-        <div class="designer-toolbar">
-            <div>
-                <label class="form-label" for="designer-form">@Texts.Get("admin.formDesigner.form")</label>
-                <select id="designer-form" class="form-select" value="@current?.EntityKey" @onchange="OnFormChanged">
-                    @foreach (var item in layouts)
-                    {
-                        <option value="@item.EntityKey">@item.EntityName@(item.Customized ? " · " + Texts.Get("admin.formDesigner.customized") : null)</option>
-                    }
-                </select>
-            </div>
-            <div class="designer-toolbar-actions">
-                <button type="button" class="btn btn-outline-primary" disabled="@(tabs.Count >= 8)" @onclick="AddTab"><span aria-hidden="true">+</span> @Texts.Get("admin.formDesigner.newTab")</button>
-            </div>
-        </div>
-
-        @if (current is not null)
+        @if (current is not null && tabState is not null)
         {
-            <p class="text-muted small">
-                @IntroParts[0]<AppIcon Name="shield" Size="14" />@IntroParts[1]
+            var activeTab = tabState.Active;
+            var activeSections = sections.Where(s => s.Tab == activeTab).ToList();
+
+            <div class="designer-toolbar">
+                <div class="designer-tabs">
+                    <TabBar Tabs="TabItems" State="tabState" Changed="OnTabChanged" Label="@Texts.Get("admin.formDesigner.tab")" />
+                    <IconAction Icon="settings" Label="@Texts.Get("admin.formDesigner.tabSettings")" OnClick="() => EditTab(activeTab)" />
+                    <button type="button" class="btn btn-ghost" aria-label="@Texts.Get("admin.formDesigner.newTab")" disabled="@(tabs.Count >= 8)" @onclick="AddTab">
+                        <span aria-hidden="true">+</span> @Texts.Get("admin.formDesigner.tab")
+                    </button>
+                </div>
+                <div>
+                    <label class="visually-hidden" for="designer-form">@Texts.Get("admin.formDesigner.form")</label>
+                    <select id="designer-form" class="form-select" value="@current.EntityKey" @onchange="OnFormChanged">
+                        @foreach (var item in layouts)
+                        {
+                            <option value="@item.EntityKey">@item.EntityName@(item.Customized ? " · " + Texts.Get("admin.formDesigner.customized") : null)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <p class="designer-legend">
+                <span><AppIcon Name="shield" Size="14" /> @Texts.Get("admin.formDesigner.legendFixed")</span>
+                <span><b class="designer-required" aria-hidden="true">*</b> @Texts.Get("admin.customFields.required")</span>
+                <span><AppIcon Name="eye-off" Size="14" /> @Texts.Get("admin.formDesigner.legendHidden")</span>
+                <span>@Texts.Get("admin.formDesigner.legendHint")</span>
             </p>
 
-            @for (var ti = 0; ti < tabs.Count; ti++)
-            {
-                var tab = tabs[ti];
-                var tabIndex = ti;
-                <section class="section-card designer-tab" aria-label="@Texts.Get("admin.formDesigner.tabOf", tab.Label)">
-                    <div class="designer-tab-head">
-                        <span class="section-card-icon" aria-hidden="true"><AppIcon Name="layers" Size="18" /></span>
-                        <div class="designer-name">
-                            <label class="visually-hidden" for="tab-label-@tab.Key">@Texts.Get("admin.formDesigner.tabName")</label>
-                            <input id="tab-label-@tab.Key" class="form-control" maxlength="60" value="@tab.Label" @onchange="e => Rename(tab, e.Value as string)" />
-                            <small class="text-muted">@Texts.Get("admin.formDesigner.tab")</small>
-                        </div>
-                        <div class="designer-actions">
-                            <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveUp")" aria-label="@Texts.Get("admin.formDesigner.tabUp", tab.Label)" disabled="@(tabIndex == 0)" @onclick="() => MoveTab(tabIndex, -1)">↑</button>
-                            <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveDown")" aria-label="@Texts.Get("admin.formDesigner.tabDown", tab.Label)" disabled="@(tabIndex == tabs.Count - 1)" @onclick="() => MoveTab(tabIndex, 1)">↓</button>
-                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => AddSection(tab)"><span aria-hidden="true">+</span> @Texts.Get("admin.formDesigner.addSection")</button>
-                            <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(tabs.Count == 1)" @onclick="() => RemoveTab(tab)">@Texts.Get("admin.formDesigner.removeTab")</button>
-                        </div>
-                    </div>
-
-                    @foreach (var section in sections.Where(s => s.Tab == tab.Key).ToList())
-                    {
-                        var sectionIndex = sections.IndexOf(section);
-                        var inTab = sections.Where(s => s.Tab == tab.Key).ToList();
-                        var fieldsHere = fields.Where(f => f.Section == section.Key).ToList();
-                        <div class="designer-section">
-                            <div class="designer-section-head">
-                                <span class="section-card-icon" aria-hidden="true"><AppIcon Name="@(section.Icon ?? "square-pen")" Size="16" /></span>
-                                <div class="designer-name">
-                                    <label class="visually-hidden" for="section-label-@(section.Key)">@Texts.Get("admin.formDesigner.sectionName")</label>
-                                    <input id="section-label-@(section.Key)" class="form-control form-control-sm" maxlength="60" value="@(section.Label)" @onchange="e => Rename(section, e.Value as string)" />
-                                </div>
-                                <label class="visually-hidden" for="section-icon-@(section.Key)">@Texts.Get("admin.formDesigner.sectionIcon")</label>
-                                <select id="section-icon-@(section.Key)" class="form-select form-select-sm designer-icon" value="@(section.Icon ?? "")" @onchange="e => SetIcon(section, e.Value as string)">
-                                    <option value="">@Texts.Get("admin.formDesigner.noIcon")</option>
-                                    @foreach (var icon in Icons)
-                                    {
-                                        <option value="@icon">@icon</option>
-                                    }
-                                </select>
-                                @if (tabs.Count > 1)
-                                {
-                                    <label class="visually-hidden" for="section-tab-@(section.Key)">@Texts.Get("admin.formDesigner.sectionTab")</label>
-                                    <select id="section-tab-@(section.Key)" class="form-select form-select-sm designer-move" value="@(section.Tab)" @onchange="e => MoveSectionToTab(section, e.Value as string)">
-                                        @foreach (var t in tabs)
-                                        {
-                                            <option value="@t.Key">@t.Label</option>
-                                        }
-                                    </select>
-                                }
-                                <div class="designer-actions">
-                                    <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveUp")" aria-label="@Texts.Get("admin.formDesigner.sectionUp", section.Label)" disabled="@(inTab.IndexOf(section) == 0)" @onclick="() => MoveSection(section, -1)">↑</button>
-                                    <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveDown")" aria-label="@Texts.Get("admin.formDesigner.sectionDown", section.Label)" disabled="@(inTab.IndexOf(section) == inTab.Count - 1)" @onclick="() => MoveSection(section, 1)">↓</button>
-                                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(sections.Count == 1)" @onclick="() => RemoveSection(section)">@Texts.Get("admin.formDesigner.removeSection")</button>
-                                </div>
+            <div class="designer-canvas" id="tabpanel-@activeTab" role="tabpanel" aria-labelledby="tab-@activeTab">
+                @if (activeSections.Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("admin.formDesigner.emptyTab")" />
+                }
+                @foreach (var section in activeSections)
+                {
+                    var fieldsHere = fields.Where(f => f.Section == section.Key).ToList();
+                    <section class="section-card" @key="section.Key" aria-label="@(section.Label)">
+                        <div class="section-card-head designer-section-head" @onclick="() => EditSection(section)">
+                            <span class="section-card-icon" aria-hidden="true"><AppIcon Name="@(section.Icon ?? "square-pen")" Size="16" /></span>
+                            <div class="section-card-heading">
+                                <h2 class="section-card-title">@(section.Label)</h2>
+                                <p class="section-card-description">@Texts.Get("admin.formDesigner.fieldCount", fieldsHere.Count)</p>
                             </div>
-
+                            <div class="section-card-actions">
+                                <IconAction Icon="settings" Label="@Texts.Get("admin.formDesigner.sectionSettingsOf", section.Label)" OnClick="() => EditSection(section)" />
+                            </div>
+                        </div>
+                        <div class="section-card-body">
                             @if (fieldsHere.Count == 0)
                             {
-                                <p class="text-muted small designer-empty">@Texts.Get("admin.formDesigner.emptySection")</p>
+                                <EmptyState Compact="true" Title="@Texts.Get("admin.formDesigner.emptySection")" />
                             }
                             else
                             {
-                                <table class="table record-table designer-fields">
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">@Texts.Get("admin.subProfiles.field")</th>
-                                            <th scope="col">@Texts.Get("admin.formDesigner.width")</th>
-                                            <th scope="col">@Texts.Get("admin.customFields.required")</th>
-                                            <th scope="col">@Texts.Get("admin.formDesigner.visible")</th>
-                                            <th scope="col">@Texts.Get("admin.formDesigner.section")</th>
-                                            <th scope="col" class="actions">@Texts.Get("admin.automationRun.col.order")</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var field in fieldsHere)
-                                        {
-                                            var position = fieldsHere.IndexOf(field);
-                                            <tr class="@(field.Visible ? null : "designer-hidden")">
-                                                <td data-label="@Texts.Get("admin.subProfiles.field")">
-                                                    <strong>@field.Label</strong>
+                                <div class="designer-grid">
+                                    @foreach (var field in fieldsHere)
+                                    {
+                                        <button type="button" @key="field.Key" class="designer-field designer-span-@field.Span @(field.Visible ? null : "designer-hidden")" @onclick="() => EditField(field)">
+                                            <span class="designer-field-label">
+                                                <span>@field.Label</span>
+                                                @if (field.Required)
+                                                {
+                                                    <span class="designer-required" aria-hidden="true">*</span>
+                                                    <span class="visually-hidden">@Texts.Get("admin.customFields.required")</span>
+                                                }
+                                                <span class="designer-field-marks">
                                                     @if (field.Fixed)
                                                     {
-                                                        <span class="badge category ms-2" title="@Texts.Get("admin.formDesigner.fixedHint")"><AppIcon Name="shield" Size="12" /> @Texts.Get("admin.formDesigner.fixed")</span>
+                                                        <AppIcon Name="shield" Size="13" />
+                                                        <span class="visually-hidden">@Texts.Get("admin.formDesigner.fixed")</span>
                                                     }
                                                     @if (field.IsCustom)
                                                     {
-                                                        <span class="badge ms-2">@Texts.Get("admin.formDesigner.custom")</span>
+                                                        <span class="badge">@Texts.Get("admin.formDesigner.customShort")</span>
                                                     }
-                                                    @if (field.DefaultRequired && !field.Fixed)
+                                                    @if (!field.Visible)
                                                     {
-                                                        <span class="badge ms-2" title="@Texts.Get("admin.formDesigner.defaultRequiredHint")">@Texts.Get("admin.formDesigner.defaultRequired")</span>
+                                                        <AppIcon Name="eye-off" Size="13" />
+                                                        <span>@Texts.Get("admin.formDesigner.hidden")</span>
                                                     }
-                                                </td>
-                                                <td data-label="@Texts.Get("admin.formDesigner.width")">
-                                                    <label class="visually-hidden" for="span-@field.Key">@Texts.Get("admin.formDesigner.widthOf", field.Label)</label>
-                                                    <select id="span-@field.Key" class="form-select form-select-sm" value="@field.Span" @onchange="e => SetSpan(field, e.Value as string)">
-                                                        @foreach (var span in FormSpanLabels.All)
-                                                        {
-                                                            <option value="@span">@SettingsLabels.Span(span)</option>
-                                                        }
-                                                    </select>
-                                                </td>
-                                                <td data-label="@Texts.Get("admin.customFields.required")">
-                                                    <input type="checkbox" class="form-check-input" aria-label="@Texts.Get("admin.formDesigner.requiredOf", field.Label)" checked="@field.Required"
-                                                           disabled="@(field.Fixed || field.DefaultRequired)" @onchange="e => SetRequired(field, (bool)e.Value!)" />
-                                                </td>
-                                                <td data-label="@Texts.Get("admin.formDesigner.visible")">
-                                                    <input type="checkbox" class="form-check-input" aria-label="@Texts.Get("admin.formDesigner.visibleOf", field.Label)" checked="@field.Visible"
-                                                           disabled="@field.Fixed" @onchange="e => SetVisible(field, (bool)e.Value!)" />
-                                                </td>
-                                                <td data-label="@Texts.Get("admin.formDesigner.section")">
-                                                    <label class="visually-hidden" for="section-of-@field.Key">@Texts.Get("admin.formDesigner.sectionOf", field.Label)</label>
-                                                    <select id="section-of-@field.Key" class="form-select form-select-sm designer-move" value="@field.Section" @onchange="e => MoveFieldToSection(field, e.Value as string)">
-                                                        @foreach (var s in sections)
-                                                        {
-                                                            <option value="@s.Key">@TabLabel(s.Tab)@s.Label</option>
-                                                        }
-                                                    </select>
-                                                </td>
-                                                <td class="actions" data-label="@Texts.Get("admin.automationRun.col.order")">
-                                                    <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveUp")" aria-label="@Texts.Get("admin.formDesigner.fieldUp", field.Label)" disabled="@(position == 0)" @onclick="() => MoveField(field, -1)">↑</button>
-                                                    <button type="button" class="icon-button" title="@Texts.Get("admin.formDesigner.moveDown")" aria-label="@Texts.Get("admin.formDesigner.fieldDown", field.Label)" disabled="@(position == fieldsHere.Count - 1)" @onclick="() => MoveField(field, 1)">↓</button>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                                </span>
+                                            </span>
+                                            <span class="designer-field-input" aria-hidden="true"></span>
+                                        </button>
+                                    }
+                                </div>
                             }
                         </div>
-                    }
-                </section>
-            }
+                    </section>
+                }
+                <button type="button" class="btn btn-ghost designer-add" @onclick="AddSection">
+                    <span aria-hidden="true">+</span> @Texts.Get("admin.formDesigner.addSection")
+                </button>
+            </div>
         }
+    }
+
+    @if (fieldEdit is { } fieldDraft)
+    {
+        var field = fieldDraft.Target;
+        var count = FieldsBesides(field, fieldDraft.Section) + 1;
+        <Modal Open="true" Title="@Texts.Get("admin.formDesigner.fieldSettings")" Subtitle="@field.Label" OnClose="CloseEditors">
+            <ChildContent>
+                <div class="designer-form">
+                    <div>
+                        <span class="form-label d-block">@Texts.Get("admin.formDesigner.width")</span>
+                        <div class="segmented designer-widths" role="group" aria-label="@Texts.Get("admin.formDesigner.widthOf", field.Label)">
+                            @foreach (var span in FormSpanLabels.All)
+                            {
+                                <button type="button" class="chip @(fieldDraft.Span == span ? "active" : null)" aria-pressed="@(fieldDraft.Span == span ? "true" : "false")"
+                                        @onclick="() => fieldDraft.Span = span">@SettingsLabels.Span(span)</button>
+                            }
+                        </div>
+                    </div>
+                    <div>
+                        <div class="designer-row form-switch">
+                            <label class="form-label m-0" for="designer-required">@Texts.Get("admin.customFields.required")</label>
+                            <input id="designer-required" type="checkbox" role="switch" class="form-check-input" @bind="fieldDraft.Required"
+                                   disabled="@(field.Fixed || field.DefaultRequired)" />
+                        </div>
+                        <p class="designer-hint">
+                            @Texts.Get(field.Fixed ? "admin.formDesigner.fixedHint" : field.DefaultRequired ? "admin.formDesigner.defaultRequiredLocked" : "admin.formDesigner.requiredServerHint")
+                        </p>
+                    </div>
+                    <div class="designer-row form-switch">
+                        <label class="form-label m-0" for="designer-visible">@Texts.Get("admin.formDesigner.visible")</label>
+                        <input id="designer-visible" type="checkbox" role="switch" class="form-check-input" @bind="fieldDraft.Visible" disabled="@field.Fixed" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="designer-section">@Texts.Get("admin.formDesigner.section")</label>
+                        <select id="designer-section" class="form-select" value="@fieldDraft.Section" @onchange="e => ChooseSection(fieldDraft, e.Value as string)">
+                            @foreach (var s in sections)
+                            {
+                                <option value="@s.Key">@TabLabel(s.Tab)@s.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="designer-row">
+                        <span class="form-label m-0">@Texts.Get("admin.automationRun.col.order")</span>
+                        <span class="designer-order">
+                            <IconAction Icon="arrow-up" Label="@Texts.Get("admin.formDesigner.fieldUp", field.Label)" Disabled="@(fieldDraft.Position == 0)" OnClick="() => fieldDraft.Position--" />
+                            <span aria-live="polite">@(fieldDraft.Position + 1) / @count</span>
+                            <IconAction Icon="arrow-down" Label="@Texts.Get("admin.formDesigner.fieldDown", field.Label)" Disabled="@(fieldDraft.Position >= count - 1)" OnClick="() => fieldDraft.Position++" />
+                        </span>
+                    </div>
+                    @if (field.IsCustom)
+                    {
+                        <p class="designer-hint">@Texts.Get("admin.formDesigner.customHint")</p>
+                    }
+                </div>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditors">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" @onclick="() => ApplyField(fieldDraft)">@Texts.Get("admin.formDesigner.apply")</button>
+            </Footer>
+        </Modal>
+    }
+
+    @if (sectionEdit is { } sectionDraft)
+    {
+        var section = sectionDraft.Target;
+        var count = SectionsBesides(section, sectionDraft.Tab) + 1;
+        <Modal Open="true" Title="@Texts.Get("admin.formDesigner.sectionSettings")" Subtitle="@(section.Label)" OnClose="CloseEditors">
+            <ChildContent>
+                <div class="designer-form">
+                    <div>
+                        <label class="form-label" for="designer-section-name">@Texts.Get("admin.formDesigner.sectionName")</label>
+                        <input id="designer-section-name" class="form-control" maxlength="60" @bind="sectionDraft.Label" />
+                    </div>
+                    <div>
+                        <span class="form-label d-block">@Texts.Get("admin.formDesigner.sectionIcon")</span>
+                        <div class="designer-icons" role="group" aria-label="@Texts.Get("admin.formDesigner.sectionIcon")">
+                            <button type="button" class="designer-icon-choice designer-icon-none" aria-pressed="@(sectionDraft.Icon is null ? "true" : "false")"
+                                    @onclick="() => sectionDraft.Icon = null">@Texts.Get("admin.formDesigner.noIcon")</button>
+                            @foreach (var icon in Icons)
+                            {
+                                <button type="button" class="designer-icon-choice" title="@icon" aria-label="@icon" aria-pressed="@(sectionDraft.Icon == icon ? "true" : "false")"
+                                        @onclick="() => sectionDraft.Icon = icon"><AppIcon Name="@icon" Size="18" /></button>
+                            }
+                        </div>
+                    </div>
+                    @if (tabs.Count > 1)
+                    {
+                        <div>
+                            <label class="form-label" for="designer-section-tab">@Texts.Get("admin.formDesigner.sectionTab")</label>
+                            <select id="designer-section-tab" class="form-select" value="@sectionDraft.Tab" @onchange="e => ChooseTab(sectionDraft, e.Value as string)">
+                                @foreach (var t in tabs)
+                                {
+                                    <option value="@t.Key">@t.Label</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="designer-row">
+                        <span class="form-label m-0">@Texts.Get("admin.automationRun.col.order")</span>
+                        <span class="designer-order">
+                            <IconAction Icon="arrow-up" Label="@Texts.Get("admin.formDesigner.sectionUp", section.Label)" Disabled="@(sectionDraft.Position == 0)" OnClick="() => sectionDraft.Position--" />
+                            <span aria-live="polite">@(sectionDraft.Position + 1) / @count</span>
+                            <IconAction Icon="arrow-down" Label="@Texts.Get("admin.formDesigner.sectionDown", section.Label)" Disabled="@(sectionDraft.Position >= count - 1)" OnClick="() => sectionDraft.Position++" />
+                        </span>
+                    </div>
+                    @* Onay satırındaki Escape pencereyi kapatmasın. *@
+                    <div @onkeydown:stopPropagation="true">
+                        <ConfirmAction Disabled="@(sections.Count == 1)" OnConfirm="() => RemoveSection(section)">@Texts.Get("admin.formDesigner.removeSection")</ConfirmAction>
+                        <p class="designer-hint">@Texts.Get("admin.formDesigner.removeSectionHint")</p>
+                    </div>
+                </div>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditors">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(sectionDraft.Label)" @onclick="() => ApplySection(sectionDraft)">@Texts.Get("admin.formDesigner.apply")</button>
+            </Footer>
+        </Modal>
+    }
+
+    @if (tabEdit is { } tabDraft)
+    {
+        var tab = tabDraft.Target;
+        <Modal Open="true" Title="@Texts.Get("admin.formDesigner.tabSettings")" Subtitle="@tab.Label" OnClose="CloseEditors">
+            <ChildContent>
+                <div class="designer-form">
+                    <div>
+                        <label class="form-label" for="designer-tab-name">@Texts.Get("admin.formDesigner.tabName")</label>
+                        <input id="designer-tab-name" class="form-control" maxlength="60" @bind="tabDraft.Label" />
+                    </div>
+                    <div class="designer-row">
+                        <span class="form-label m-0">@Texts.Get("admin.automationRun.col.order")</span>
+                        <span class="designer-order">
+                            <IconAction Icon="arrow-left" Label="@Texts.Get("admin.formDesigner.tabLeft", tab.Label)" Disabled="@(tabDraft.Position == 0)" OnClick="() => tabDraft.Position--" />
+                            <span aria-live="polite">@(tabDraft.Position + 1) / @tabs.Count</span>
+                            <IconAction Icon="arrow-right" Label="@Texts.Get("admin.formDesigner.tabRight", tab.Label)" Disabled="@(tabDraft.Position >= tabs.Count - 1)" OnClick="() => tabDraft.Position++" />
+                        </span>
+                    </div>
+                    <div @onkeydown:stopPropagation="true">
+                        <ConfirmAction Disabled="@(tabs.Count == 1)" OnConfirm="() => RemoveTab(tab)">@Texts.Get("admin.formDesigner.removeTab")</ConfirmAction>
+                        <p class="designer-hint">@Texts.Get("admin.formDesigner.removeTabHint")</p>
+                    </div>
+                </div>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditors">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(tabDraft.Label)" @onclick="() => ApplyTab(tabDraft)">@Texts.Get("admin.formDesigner.apply")</button>
+            </Footer>
+        </Modal>
     }
 </AuthGate>
 
 @code {
-    // Açıklamadaki {0} sabit alan ikonunun yeridir.
-    private static string[] IntroParts => Texts.Get("admin.formDesigner.intro").Split("{0}", 2) is { Length: 2 } parts ? parts : [Texts.Get("admin.formDesigner.intro"), string.Empty];
-
     private static readonly string[] Icons =
     [
         "building", "user", "users", "user-check", "phone", "mail", "map-pin", "globe", "target", "coins", "wallet", "clipboard-list",
@@ -261,11 +352,54 @@
         public bool DefaultRequired { get; init; }
     }
 
+    // Pencerelerin taslak kopyaları: "Uygula"ya kadar sayfa taslağı değişmez. Position sıfır tabanlı sıradır.
+    private sealed class FieldEdit
+    {
+        public required DraftField Target { get; init; }
+
+        public int Span { get; set; }
+
+        public bool Required { get; set; }
+
+        public bool Visible { get; set; }
+
+        public string Section { get; set; } = "";
+
+        public int Position { get; set; }
+    }
+
+    private sealed class SectionEdit
+    {
+        public required DraftSection Target { get; init; }
+
+        public string Label { get; set; } = "";
+
+        public string? Icon { get; set; }
+
+        public string Tab { get; set; } = "";
+
+        public int Position { get; set; }
+    }
+
+    private sealed class TabEdit
+    {
+        public required DraftTab Target { get; init; }
+
+        public string Label { get; set; } = "";
+
+        public int Position { get; set; }
+    }
+
     private List<FormLayoutDto>? layouts;
     private FormLayoutDto? current;
     private List<DraftTab> tabs = [];
     private List<DraftSection> sections = [];
     private List<DraftField> fields = [];
+    private TabState? tabState;
+    private FieldEdit? fieldEdit;
+    private SectionEdit? sectionEdit;
+    private (DraftSection Section, bool WasDirty)? pendingSection;
+    private TabEdit? tabEdit;
     private bool dirty;
     private bool busy;
     private string? message;
@@ -297,6 +431,10 @@
             Key = f.Key, Label = f.Label, Section = f.Section, Span = f.Span, Required = f.Required, Visible = f.Visible,
             Fixed = f.Fixed, IsCustom = f.IsCustom, DefaultRequired = f.DefaultRequired,
         })];
+        // Kaydettikten sonra aynı sekmede kalınır.
+        var active = tabState?.Active;
+        tabState = tabs.Count == 0 ? null : new TabState(tabs.Any(t => t.Key == active) ? active! : tabs[0].Key);
+        CloseEditors();
         dirty = false;
         fieldErrors = null;
     }
@@ -305,10 +443,174 @@
     {
         notice = null;
         message = null;
+        tabState = null;
         Select(layouts?.FirstOrDefault(l => l.EntityKey == e.Value?.ToString()));
     }
 
     private string TabLabel(string tabKey) => tabs.Count > 1 ? $"{tabs.FirstOrDefault(t => t.Key == tabKey)?.Label} › " : string.Empty;
+
+    private IReadOnlyList<TabItem> TabItems =>
+        [.. tabs.Select(t => new TabItem(t.Key, t.Label, fields.Count(f => sections.Any(s => s.Key == f.Section && s.Tab == t.Key))))];
+
+    // Boş gövde: sekme değişince sayfanın yeniden çizilmesi için geri çağrı gerekir.
+    private void OnTabChanged(string key)
+    {
+    }
+
+    private void CloseEditors()
+    {
+        if (pendingSection is { } pending)
+        {
+            pendingSection = null;
+            if (sections.Remove(pending.Section))
+            {
+                dirty = pending.WasDirty;
+            }
+        }
+
+        fieldEdit = null;
+        sectionEdit = null;
+        tabEdit = null;
+    }
+
+    private void EditField(DraftField field) => fieldEdit = new FieldEdit
+    {
+        Target = field,
+        Span = field.Span,
+        Required = field.Required,
+        Visible = field.Visible,
+        Section = field.Section,
+        Position = FieldPosition(field),
+    };
+
+    private void EditSection(DraftSection section) => sectionEdit = new SectionEdit
+    {
+        Target = section,
+        Label = section.Label,
+        Icon = section.Icon,
+        Tab = section.Tab,
+        Position = SectionPosition(section),
+    };
+
+    private void EditTab(string key)
+    {
+        if (tabs.FirstOrDefault(t => t.Key == key) is { } tab)
+        {
+            tabEdit = new TabEdit { Target = tab, Label = tab.Label, Position = tabs.IndexOf(tab) };
+        }
+    }
+
+    private int FieldPosition(DraftField field) => fields.Where(f => f.Section == field.Section).ToList().IndexOf(field);
+
+    private int FieldsBesides(DraftField field, string sectionKey) => fields.Count(f => f.Section == sectionKey && f != field);
+
+    private int SectionPosition(DraftSection section) => sections.Where(s => s.Tab == section.Tab).ToList().IndexOf(section);
+
+    private int SectionsBesides(DraftSection section, string tabKey) => sections.Count(s => s.Tab == tabKey && s != section);
+
+    // Başka bölüm seçilince alan sona gider; eski bölüme dönülürse eski sırası gelir.
+    private void ChooseSection(FieldEdit edit, string? sectionKey)
+    {
+        if (sectionKey is not null)
+        {
+            edit.Section = sectionKey;
+            edit.Position = sectionKey == edit.Target.Section ? FieldPosition(edit.Target) : FieldsBesides(edit.Target, sectionKey);
+        }
+    }
+
+    private void ChooseTab(SectionEdit edit, string? tabKey)
+    {
+        if (tabKey is not null)
+        {
+            edit.Tab = tabKey;
+            edit.Position = tabKey == edit.Target.Tab ? SectionPosition(edit.Target) : SectionsBesides(edit.Target, tabKey);
+        }
+    }
+
+    private void ApplyField(FieldEdit edit)
+    {
+        var field = edit.Target;
+        if (edit.Span != field.Span)
+        {
+            SetSpan(field, edit.Span);
+        }
+
+        if (edit.Required != field.Required)
+        {
+            SetRequired(field, edit.Required);
+        }
+
+        if (edit.Visible != field.Visible)
+        {
+            SetVisible(field, edit.Visible);
+        }
+
+        if (edit.Section != field.Section)
+        {
+            MoveFieldToSection(field, edit.Section);
+        }
+
+        var delta = edit.Position - FieldPosition(field);
+        for (var i = 0; i < Math.Abs(delta); i++)
+        {
+            MoveField(field, Math.Sign(delta));
+        }
+
+        CloseEditors();
+    }
+
+    private void ApplySection(SectionEdit edit)
+    {
+        var section = edit.Target;
+        if (string.IsNullOrWhiteSpace(edit.Label))
+        {
+            return;
+        }
+
+        pendingSection = null;
+        if (edit.Label.Trim() != section.Label)
+        {
+            Rename(section, edit.Label);
+        }
+
+        if ((string.IsNullOrEmpty(edit.Icon) ? null : edit.Icon) != section.Icon)
+        {
+            SetIcon(section, edit.Icon);
+        }
+        if (edit.Tab != section.Tab)
+        {
+            MoveSectionToTab(section, edit.Tab);
+        }
+
+        var delta = edit.Position - SectionPosition(section);
+        for (var i = 0; i < Math.Abs(delta); i++)
+        {
+            MoveSection(section, Math.Sign(delta));
+        }
+
+        CloseEditors();
+    }
+
+    private void ApplyTab(TabEdit edit)
+    {
+        var tab = edit.Target;
+        if (string.IsNullOrWhiteSpace(edit.Label))
+        {
+            return;
+        }
+
+        if (edit.Label.Trim() != tab.Label)
+        {
+            Rename(tab, edit.Label);
+        }
+        var delta = edit.Position - tabs.IndexOf(tab);
+        for (var i = 0; i < Math.Abs(delta); i++)
+        {
+            MoveTab(tabs.IndexOf(tab), Math.Sign(delta));
+        }
+
+        CloseEditors();
+    }
 
     private void Touch()
     {
@@ -337,7 +639,9 @@
     private void AddTab()
     {
         var label = Texts.Get("admin.formDesigner.newTabLabel", tabs.Count + 1);
-        tabs.Add(new DraftTab { Key = UniqueKey(label, tabs.Select(t => t.Key), "sekme"), Label = label });
+        var key = UniqueKey(label, tabs.Select(t => t.Key), "sekme");
+        tabs.Add(new DraftTab { Key = key, Label = label });
+        tabState?.Select(key);
         Touch();
     }
 
@@ -373,14 +677,27 @@
             section.Tab = tabs[0].Key;
         }
 
+        tabState = new TabState(tabs[0].Key);
+        CloseEditors();
         Touch();
     }
 
-    private void AddSection(DraftTab tab)
+    // Etkin sekmeye ekler ve ayar penceresini açar.
+    private void AddSection()
     {
+        if (tabState is null)
+        {
+            return;
+        }
+
         var label = Texts.Get("admin.formDesigner.newSection");
-        sections.Add(new DraftSection { Key = UniqueKey(label, sections.Select(s => s.Key), "bolum"), Label = label, Tab = tab.Key });
+        var section = new DraftSection { Key = UniqueKey(label, sections.Select(s => s.Key), "bolum"), Label = label, Tab = tabState.Active };
+        var wasDirty = dirty;
+        sections.Add(section);
         Touch();
+        EditSection(section);
+        // İptal ya da Esc yeni bölümü geri alır; bölüm ancak Uygula ile taslakta kalır.
+        pendingSection = (section, wasDirty);
     }
 
     private void Rename(DraftSection section, string? label)
@@ -435,12 +752,13 @@
             field.Section = sections[0].Key;
         }
 
+        CloseEditors();
         Touch();
     }
 
-    private void SetSpan(DraftField field, string? value)
+    private void SetSpan(DraftField field, int span)
     {
-        if (int.TryParse(value, out var span) && FormSpanLabels.All.Contains(span))
+        if (FormSpanLabels.All.Contains(span))
         {
             field.Span = span;
             Touch();

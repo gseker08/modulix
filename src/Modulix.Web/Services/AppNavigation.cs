@@ -16,8 +16,15 @@ public sealed record MenuSection(AppGroup? Group, IReadOnlyList<MenuEntry> Entri
 /// <summary>Rol menü düzeni ekranında bir uygulamanın menüsü: katalogdaki bölümler ve satırlar (izinden bağımsız).</summary>
 public sealed record EditableMenu(AppDefinition Root, IReadOnlyList<MenuSection> Sections);
 
-/// <summary>Bir sayfanın menü bağlamı: hangi uygulamanın menüsü gösterilir, hangi ekran aktiftir.</summary>
-public sealed record MenuContext(AppDefinition Root, AppDefinition Active, IReadOnlyList<MenuSection> Sections);
+/// <summary>
+/// Bir sayfanın menü bağlamı: hangi uygulamanın menüsü gösterilir, hangi satır aktiftir. Sayfa bir sekme ev sahibine bağlıysa
+/// <paramref name="Active"/> ev sahibi, <paramref name="Tab"/> etkin sekmenin ekranı, <paramref name="Tabs"/> görünür sekmelerdir;
+/// değilse <paramref name="Tab"/> <c>null</c>, <paramref name="Tabs"/> boştur.
+/// </summary>
+public sealed record MenuContext(AppDefinition Root, AppDefinition Active, IReadOnlyList<MenuSection> Sections, IReadOnlyList<MenuEntry> Tabs, AppDefinition? Tab);
+
+/// <summary>Sekmeli sayfanın sekme çubuğu: ev sahibi, görünür sekmeler (sıralı) ve açık sayfanın ekranı.</summary>
+public sealed record TabSet(AppDefinition Host, IReadOnlyList<MenuEntry> Tabs, AppDefinition Active);
 
 /// <summary>
 /// <see cref="AppCatalog"/> tanımlarını oturuma göre süzer: tenant'ın açık modülü, platform yöneticiliği ve kullanıcının
@@ -48,7 +55,55 @@ public sealed class AppNavigation(SessionState session)
             return false;
         }
 
-        return app.AnyPermission is null || session.CanAny(app.AnyPermission);
+        if (app.AnyPermission is not null && !session.CanAny(app.AnyPermission))
+        {
+            return false;
+        }
+
+        // Sekme ev sahibi, en az bir sekmesi görünüyorsa görünür.
+        return !IsTabHost(app) || Members(app).Any(IsVisible);
+    }
+
+    /// <summary>Route'u olmayan alt uygulama: menüde tek satırdır, bağlı ekranlar sayfada sekme olarak görünür.</summary>
+    public static bool IsTabHost(AppDefinition app) => app.ParentId is not null && app.Route is null;
+
+    private static IEnumerable<AppDefinition> Members(AppDefinition host) =>
+        AppCatalog.All.Where(a => a.MenuParentId == host.Id || a.Hosted?.ParentEntryId == host.Id);
+
+    /// <summary>Rol düzeni uygulanmamış sekmeler, katalog sırasıyla.</summary>
+    private static List<MenuEntry> CatalogTabs(AppDefinition host, Func<AppDefinition, bool> visible) =>
+        Members(host)
+            .Where(visible)
+            .Select(a => new MenuEntry(a, AppNames.TabNameOf(a), null, a.Hosted?.Order ?? a.Order, a.Hosted?.Route))
+            .OrderBy(e => e.Order)
+            .ToList();
+
+    /// <summary>
+    /// Ev sahibinin kullanıcıya görünen sekmeleri: izin ve rol menü düzeni (gizli satır, sıra) uygulanmış. Ev sahibi değilse boş.
+    /// </summary>
+    public IReadOnlyList<MenuEntry> Tabs(string hostId) =>
+        Find(hostId) is { } host && IsTabHost(host)
+            ? [.. MenuLayoutRules.Apply(CatalogTabs(host, IsVisible), session.Access?.MenuLayout).OrderBy(e => e.Order)]
+            : [];
+
+    /// <summary>
+    /// Açık sayfanın sekme çubuğu: yalnızca yol bir sekme ekranının route'una tam eşitse (ayrıntı ve alt sayfalarda sekme yoktur).
+    /// Sekmeli sayfa değilse, ekran kullanıcıya kapalıysa ya da rol menü düzeninde gizliyse <c>null</c>.
+    /// </summary>
+    public TabSet? TabsFor(string relativePath)
+    {
+        string path = Normalize(relativePath);
+        AppDefinition? member = AppCatalog.All.FirstOrDefault(a => a.Route == path);
+        if (member is null || !IsVisible(member)
+            || (member.MenuParentId ?? member.Hosted?.ParentEntryId) is not { } hostId
+            || Find(hostId) is not { } host || !IsTabHost(host))
+        {
+            return null;
+        }
+
+        // Rol menü düzeninde gizlenmiş ekran doğrudan adresle açılmışsa sekme çubuğu çizilmez: etkin sekmesi olmayan çubuk yanıltır.
+        IReadOnlyList<MenuEntry> tabs = Tabs(host.Id);
+        return tabs.Any(t => t.App.Id == member.Id) ? new TabSet(host, tabs, member) : null;
     }
 
     /// <summary>Kullanıcının kullanabildiği panel kısayolları, sıralı: modülü açık ve izni olanlar.</summary>
@@ -86,8 +141,33 @@ public sealed class AppNavigation(SessionState session)
     /// uygulamaların (<see cref="AppDefinition.HostId"/>) görünür ve yerleşimi tanımlı (<see cref="AppDefinition.Hosted"/>) ekranları.
     /// Ev sahipliği yalnızca menü yerleşimidir; her ekran kendi modül ve izin denetimiyle süzülür.
     /// </summary>
-    public IReadOnlyList<MenuEntry> MenuEntries(string rootId) =>
-        MenuLayoutRules.Apply(CatalogEntries(rootId, IsVisible), session.Access?.MenuLayout);
+    public IReadOnlyList<MenuEntry> MenuEntries(string rootId)
+    {
+        List<MenuEntry> entries = [];
+        foreach (MenuEntry entry in CatalogEntries(rootId, IsVisible))
+        {
+            if (!IsTabHost(entry.App))
+            {
+                entries.Add(entry);
+                continue;
+            }
+
+            // Ev sahibi satırı düzen uygulanmış ilk sekmeye gider; bütün sekmeleri gizlenmişse çıkmaz.
+            IReadOnlyList<MenuEntry> tabs = Tabs(entry.App.Id);
+            if (tabs.Count > 0)
+            {
+                entries.Add(entry with { Href = tabs[0].Link });
+            }
+        }
+
+        return MenuLayoutRules.Apply(entries, session.Access?.MenuLayout);
+    }
+
+    /// <summary>Menüden ulaşılabilen ekranlar (arama için): ev sahibi satırı yerine sekmeleri, ekranların kendi adlarıyla.</summary>
+    public IReadOnlyList<MenuEntry> Screens(string rootId) =>
+        [.. MenuEntries(rootId).SelectMany(e => IsTabHost(e.App)
+            ? Tabs(e.App.Id).Select(t => t with { Name = AppNames.MenuNameOf(t.App) })
+            : [e])];
 
     /// <summary>Ana uygulamanın sol menü bölümleri: rol düzenindeki satır ve bölüm sırası uygulanmış (<see cref="MenuLayoutRules"/>).</summary>
     public IReadOnlyList<MenuSection> MenuSections(string rootId) =>
@@ -101,10 +181,18 @@ public sealed class AppNavigation(SessionState session)
     private IReadOnlyList<MenuEntry> CatalogEntries(string rootId, Func<AppDefinition, bool> visible)
     {
         // MenuParentId dolu ekranlar (ör. teklif onayları) ayrı satır olmaz; üst satırın altında sayılır.
-        List<MenuEntry> entries = Children(rootId, visible)
-            .Where(a => a.MenuParentId is null)
-            .Select(a => new MenuEntry(a, AppNames.Of(a), a.Group, a.Order))
-            .ToList();
+        List<MenuEntry> entries = [];
+        foreach (AppDefinition child in Children(rootId, visible).Where(a => a.MenuParentId is null))
+        {
+            if (!IsTabHost(child))
+            {
+                entries.Add(new MenuEntry(child, AppNames.Of(child), child.Group, child.Order));
+            }
+            else if (CatalogTabs(child, visible) is [var first, ..])
+            {
+                entries.Add(new MenuEntry(child, AppNames.Of(child), child.Group, child.Order, first.Link));
+            }
+        }
 
         foreach (AppDefinition hosted in AppCatalog.All.Where(a => a.ParentId is null && a.HostId == rootId && visible(a)))
         {
@@ -205,9 +293,6 @@ public sealed class AppNavigation(SessionState session)
     /// </summary>
     public IReadOnlyList<EditableMenu> EditableMenus()
     {
-        bool Editable(AppDefinition app) =>
-            !app.PlatformOnly && (app.ModuleKey is null || session.IsModuleEnabled(app.ModuleKey));
-
         List<EditableMenu> menus = [];
         foreach (AppDefinition root in AppCatalog.All.Where(a => a.ParentId is null && Editable(a)).OrderBy(a => a.Order))
         {
@@ -222,6 +307,13 @@ public sealed class AppNavigation(SessionState session)
 
         return menus;
     }
+
+    /// <summary>Rol menü düzeni ekranında bir ev sahibinin sekme satırları (izinden bağımsız, katalog sırasıyla).</summary>
+    public IReadOnlyList<MenuEntry> EditableTabs(string hostId) =>
+        Find(hostId) is { } host && IsTabHost(host) ? CatalogTabs(host, Editable) : [];
+
+    private bool Editable(AppDefinition app) =>
+        !app.PlatformOnly && (app.ModuleKey is null || session.IsModuleEnabled(app.ModuleKey));
 
     public AppDefinition? Find(string id) => AppCatalog.All.FirstOrDefault(a => a.Id == id);
 
@@ -253,12 +345,14 @@ public sealed class AppNavigation(SessionState session)
 
         // Ayrı satırı olmayan ekran (ör. teklif onayları) aktifken üst satırı işaretlenir.
         string? parentId = active.MenuParentId ?? (menuRoot.Id != root.Id ? active.Hosted?.ParentEntryId : null);
+        AppDefinition? tab = null;
         if (parentId is not null && Find(parentId) is { } parent)
         {
+            tab = IsTabHost(parent) ? active : null;
             active = parent;
         }
 
-        return new MenuContext(menuRoot, active, MenuSections(menuRoot.Id));
+        return new MenuContext(menuRoot, active, MenuSections(menuRoot.Id), tab is null ? [] : Tabs(active.Id), tab);
     }
 
     /// <summary>
