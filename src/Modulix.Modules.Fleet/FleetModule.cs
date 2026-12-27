@@ -91,6 +91,18 @@ public sealed class FleetModule : IModule
         new(Permissions.MaintenanceWrite, "Bakım kaydı ekler, düzenler ve siler", "Bakım kayıtları"),
     ];
 
+    /// <summary>
+    /// Devre dışı bırakılan kişinin pasif olmayan araçları devredilir (ADR-0004, ADR-0080); pasif araç geçmiş olarak eski sorumlusunda kalır.
+    /// Bakım kayıtları ve belgeler aracı izler.
+    /// </summary>
+    IReadOnlyList<OwnedRecordType> IModule.OwnedRecords { get; } =
+    [
+        new(Entities.Vehicle, "araç", new Dictionary<string, string>
+        {
+            ["status"] = string.Join(',', Domain.Vehicle.Statuses.Active, Domain.Vehicle.Statuses.Maintenance),
+        }),
+    ];
+
     /// <summary>Denetim kaydında görünen kayıt türleri (Y5).</summary>
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
     [
@@ -99,7 +111,7 @@ public sealed class FleetModule : IModule
             ["plate"] = "Plaka", ["kindKey"] = "Araç türü", ["ownership"] = "Mülkiyet", ["carrierPartyId"] = "Taşıyıcı firma",
             ["brand"] = "Marka", ["model"] = "Model", ["modelYear"] = "Model yılı", ["vin"] = "Şasi numarası",
             ["payloadKg"] = "Taşıma kapasitesi (kg)", ["volumeM3"] = "Hacim (m³)", ["loadingMeters"] = "Yükleme metresi (LDM)",
-            ["palletCapacity"] = "Palet kapasitesi", ["status"] = "Durum", ["notes"] = "Notlar",
+            ["palletCapacity"] = "Palet kapasitesi", ["status"] = "Durum", ["notes"] = "Notlar", ["ownerId"] = "Sorumlu",
         }, "plate")
         {
             References = new Dictionary<string, string> { ["carrierPartyId"] = SharedEntities.Party },

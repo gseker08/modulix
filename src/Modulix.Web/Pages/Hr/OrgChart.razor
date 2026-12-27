@@ -1,11 +1,10 @@
 @page "/ik/organizasyon-semasi"
 @inject ApiClient Api
 @inject SessionState Session
-@inject CrmLookups Lookups
 
 <PageTitle>@Texts.Get("nav.app.hr.org-chart") · Modulix</PageTitle>
 
-@* Organizasyon şeması (ADR-0042 dilim 1): ayrılmamış çalışanların yönetici bağından çizilen ağaç. Yöneticisi olmayan (ya da yöneticisi
+@* Organizasyon şeması (ADR-0042 dilim 1, ADR-0082: çalışan kartı kayıt kapsamına bağlı olmayan dar uçtan): ayrılmamış çalışanların yönetici bağından çizilen ağaç. Yöneticisi olmayan (ya da yöneticisi
    ayrılmış) çalışan köktür. Döngü sunucuda engellenir; yine de ziyaret edilen düğüm ikinci kez çizilmez. Departman süzgeci ağacı daraltmaz,
    yalnızca o departmandaki (alt departmanlar dahil; departmanlar Core'dan, bölüm 22) kişileri vurgular (yönetim zinciri bozulmasın diye). *@
 <AuthGate Module="@HrAccess.ModuleKey" Permission="@HrAccess.EmployeesRead">
@@ -46,13 +45,11 @@
 </AuthGate>
 
 @code {
-    private const int PageSize = 200;
     private const int MaxEmployees = 2000;
-    private static readonly string Url = "/api/records/" + HrAccess.EmployeeEntityKey;
 
-    private List<RecordResponse>? employees;
-    private List<RecordResponse> roots = [];
-    private ILookup<Guid, RecordResponse> reports = Enumerable.Empty<RecordResponse>().ToLookup(_ => Guid.Empty);
+    private List<HrDirectoryEntryDto>? employees;
+    private List<HrDirectoryEntryDto> roots = [];
+    private ILookup<Guid, HrDirectoryEntryDto> reports = Enumerable.Empty<HrDirectoryEntryDto>().ToLookup(_ => Guid.Empty);
     private HashSet<Guid> drawn = [];
     private string? message;
     private IReadOnlyList<HrBusinessUnitDto> units = [];
@@ -68,29 +65,13 @@
             return;
         }
 
-        await Lookups.LoadAsync();
-        var all = new List<RecordResponse>();
-        for (var pageNumber = 1; all.Count < MaxEmployees; pageNumber++)
-        {
-            var result = await Api.GetAsync<RecordPageResponse>($"{Url}?page={pageNumber}&pageSize={PageSize}&current=true");
-            if (result.Value is not { } page)
-            {
-                message = result.Error;
-                break;
-            }
-
-            all.AddRange(page.Items);
-            if (all.Count >= page.TotalCount || page.Items.Count == 0)
-            {
-                break;
-            }
-        }
-
-        truncated = all.Count >= MaxEmployees;
+        var result = await Api.GetAsync<HrOrgChartDto>(HrLabels.OrgChartUrl);
+        message = result.Error;
+        var all = result.Value?.Items.ToList() ?? [];
+        truncated = result.Value?.Truncated == true;
         var ids = all.Select(e => e.Id).ToHashSet();
-        reports = all.Where(e => WarehouseLabels.Id(e, "managerEmployeeId") is { } m && ids.Contains(m))
-            .ToLookup(e => WarehouseLabels.Id(e, "managerEmployeeId")!.Value);
-        roots = [.. all.Where(e => WarehouseLabels.Id(e, "managerEmployeeId") is not { } m || !ids.Contains(m)).OrderBy(HrLabels.Name)];
+        reports = all.Where(e => e.ManagerEmployeeId is { } m && ids.Contains(m)).ToLookup(e => e.ManagerEmployeeId!.Value);
+        roots = [.. all.Where(e => e.ManagerEmployeeId is not { } m || !ids.Contains(m)).OrderBy(e => e.FullName)];
         employees = all;
     }
 
@@ -100,22 +81,22 @@
         return true;
     }
 
-    private RenderFragment Node(RecordResponse employee, int level) => __builder =>
+    private RenderFragment Node(HrDirectoryEntryDto employee, int level) => __builder =>
     {
         if (!drawn.Add(employee.Id))
         {
             return;
         }
 
-        var children = reports[employee.Id].OrderBy(HrLabels.Name).ToList();
-        var department = WarehouseLabels.Text(employee, "businessUnitName");
-        var active = WarehouseLabels.Id(employee, "businessUnitId") is { } unit && highlighted.Contains(unit);
+        var children = reports[employee.Id].OrderBy(e => e.FullName).ToList();
+        var department = employee.BusinessUnitName ?? string.Empty;
+        var active = employee.BusinessUnitId is { } unit && highlighted.Contains(unit);
         <li role="treeitem" aria-level="@level" aria-expanded="@(children.Count > 0 ? "true" : null)">
             <div class="org-node @(active ? "active" : null)">
-                <span class="avatar avatar-tone-@(Math.Abs(employee.Id.GetHashCode()) % 5)" aria-hidden="true">@HrLabels.Initials(employee)</span>
+                <span class="avatar avatar-tone-@(Math.Abs(employee.Id.GetHashCode()) % 5)" aria-hidden="true">@HrLabels.Initials(employee.FullName)</span>
                 <span>
-                    <strong>@HrLabels.Name(employee)</strong>
-                    <small>@(string.IsNullOrWhiteSpace(WarehouseLabels.Text(employee, "jobTitle")) ? HrLabels.NoJobTitle : WarehouseLabels.Text(employee, "jobTitle"))@(department.Length > 0 ? $" · {department}" : "")@(children.Count > 0 ? " · " + Texts.Get("hr.org-chart.reports", children.Count) : "")</small>
+                    <strong>@employee.FullName</strong>
+                    <small>@(string.IsNullOrWhiteSpace(employee.JobTitle) ? HrLabels.NoJobTitle : employee.JobTitle)@(department.Length > 0 ? $" · {department}" : "")@(children.Count > 0 ? " · " + Texts.Get("hr.org-chart.reports", children.Count) : "")</small>
                 </span>
             </div>
             @if (children.Count > 0)

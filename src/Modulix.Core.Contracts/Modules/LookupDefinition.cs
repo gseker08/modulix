@@ -68,6 +68,13 @@ public sealed record LookupDefinition(
     /// <summary>Seçili kaydın ayrıntı sayfası ("crm/firmalar/{id}"); bağlantı yalnızca hedefi okuyabilen kullanıcıya gösterilir.</summary>
     public string? ViewPath { get; init; }
 
+    /// <summary>
+    /// Seçici, hedef türün sorumlu kapsamını uygulamaz (ADR-0080): yalnız <see cref="SourceEntityKey"/> türüne yazma izni olan kullanıcı için;
+    /// olmayan kullanıcıda kapsam aynen uygulanır. Hedefin okuma izni, lisans, şirket kapsamı ve hassas alan kuralları her durumda geçerlidir;
+    /// yanıt yalnız etiket alanlarını taşır. Sunucu tarafı tanımıdır, istemciden gelmez.
+    /// </summary>
+    public bool IgnoresOwnerScope { get; init; }
+
     public bool IsMember => Kind == LookupTargetKind.Member;
 }
 

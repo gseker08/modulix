@@ -7,7 +7,7 @@ namespace Modulix.Modules.Hr.Records;
 
 /// <summary>
 /// Görev geçmişi (ADR-0042 bölüm 20). Yalnızca okunur: satırları çalışan kartı yazar (<see cref="EmployeePositions"/>), genel uçtan oluşturulamaz,
-/// değiştirilemez, silinemez. Görünürlük çalışan kartıyla aynıdır (çalışan okuma izni; kart rehber gibi herkese açıktır).
+/// değiştirilemez, silinemez. Görünürlük çalışan kartıyla aynıdır: çalışan okuma izni ve kartın kayıt kapsamı (ADR-0082).
 /// </summary>
 internal sealed class EmployeePositionRecordStore(HrStoreContext context) : HrRecordStore<EmployeePosition>(context)
 {
@@ -16,6 +16,29 @@ internal sealed class EmployeePositionRecordStore(HrStoreContext context) : HrRe
     protected override string ReadPermission => HrModule.Permissions.EmployeesRead;
 
     protected override string WritePermission => HrModule.Permissions.EmployeesWrite;
+
+    public override string ScopeEntityKey => HrModule.Entities.Employee;
+
+    protected override bool UsesScope => true;
+
+    public override bool SupportsSharing => false;
+
+    protected override IQueryable<EmployeePosition> ScopeToOwners(IQueryable<EmployeePosition> source, IReadOnlySet<Guid> owners)
+    {
+        var cards = EmployeeRecordStore.Restrict(Context.Data.Set<Employee>(), owners);
+        return source.Where(p => cards.Any(e => e.Id == p.EmployeeId));
+    }
+
+    protected override async Task<bool> IsInScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        Guid.TryParse(record.Values["employeeId"]?.GetValue<string>(), out var employee)
+        && await EmployeeRecordStore.Restrict(Context.Data.Set<Employee>().AsNoTracking(), owners).AnyAsync(e => e.Id == employee, cancellationToken);
+
+    /// <summary>Geçmiş satırına dosya ya da not yazmak da kartı güncelleme kapsamı ister.</summary>
+    protected override async Task<ServerMessage?> FileWriteDeniedAsync(EmployeePosition entity, CancellationToken cancellationToken) =>
+        await EmployeeRecordStore.UpdateOwnersAsync(Context, cancellationToken) is not { } owners
+        || await EmployeeRecordStore.Restrict(Context.Data.Set<Employee>().AsNoTracking(), owners).AnyAsync(e => e.Id == entity.EmployeeId, cancellationToken)
+            ? null
+            : ServerMessages.Record.PermissionDenied;
 
     protected override ServerMessage? CreateBlockedMessage => HrMessages.Position.CreateBlocked;
 

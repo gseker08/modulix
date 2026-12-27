@@ -47,6 +47,7 @@ internal sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
         builder.HasIndex(v => new { v.TenantId, v.Vin }).IsUnique().HasFilter("[Vin] IS NOT NULL").HasDatabaseName("UX_Vehicles_Vin");
         builder.HasIndex(v => new { v.TenantId, v.CarrierPartyId }).HasDatabaseName("IX_Vehicles_Carrier");
         builder.HasIndex(v => new { v.TenantId, v.NextMaintenanceDate }).HasDatabaseName("IX_Vehicles_NextMaintenance");
+        builder.HasIndex(v => new { v.TenantId, v.OwnerId }).HasDatabaseName("IX_Vehicles_Owner");
     }
 }
 

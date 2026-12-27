@@ -25,6 +25,35 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
     /// <summary>Lisans kontrolü modül düzeyindedir: modül tenant için açıksa tüm kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
 
+    // Veri kapsamı (ADR-0083) yalnız beyanname ve satırında açılır; diğer türlerde varsayılanlar etkisizdir (kayıt sözleşmesinin varsayılanları).
+
+    public virtual string? OwnerField => null;
+
+    public virtual bool UsesOwnerScope => OwnerField is not null;
+
+    public virtual string ScopeEntityKey => EntityKey;
+
+    public virtual bool SupportsSharing => true;
+
+    public virtual Task<bool> IsInOwnerScopeAsync(RecordData record, IReadOnlySet<Guid> owners, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
+    /// <summary>
+    /// Listeye sorumlu kapsamını uygular. Yalnız boru hattının doldurduğu <see cref="RecordQuery.Owners"/> ile çağrılır; kapsamı deponun kendisi
+    /// sormaz (firma silme ve birleştirme koruması kapsam dışı kayıtları da saymalıdır).
+    /// </summary>
+    protected virtual IQueryable<TEntity> ScopeToOwners(IQueryable<TEntity> source, IReadOnlySet<Guid> owners) => source;
+
+    /// <summary>Oluşturulan kayıt yazılmadan önce (üst kaydın yazma kapsamı gibi denetimler).</summary>
+    protected virtual Task EnsureCanCreateAsync(TEntity entity, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Bağlama ya da eşzamansız veriye ihtiyaç duyan süzgeç adı mı?</summary>
+    protected virtual bool IsContextFilter(string name) => false;
+
+    /// <summary><see cref="IsContextFilter"/> süzgecini uygular; değer geçersizse null.</summary>
+    protected virtual Task<IQueryable<TEntity>?> ApplyContextFilterAsync(
+        IQueryable<TEntity> source, string name, string value, CancellationToken cancellationToken) => Task.FromResult<IQueryable<TEntity>?>(null);
+
     protected abstract string ReadPermission { get; }
 
     protected abstract string WritePermission { get; }
@@ -90,7 +119,12 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
         var (queryFilters, sort) = SplitSort(query.Filters);
-        var source = ApplyFilters(Data.Set<TEntity>().AsNoTracking(), queryFilters);
+        var source = await ApplyFiltersAsync(Data.Set<TEntity>().AsNoTracking(), queryFilters, cancellationToken);
+        if (query.Owners is { } owners)
+        {
+            source = ScopeToOwners(source, owners);
+        }
+
         if (query.Search is { } term)
         {
             source = Search(source, term);
@@ -124,6 +158,11 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
         }
 
         await ApplyAsync(entity, values, isNew: true, cancellationToken);
+        if (FieldsByName.TryGetValue(Field.OwnerName, out var owner) && owner.Read(entity) is null)
+        {
+            owner.Write(entity, await context.DefaultOwnerAsync(cancellationToken));
+        }
+
         Data.Set<TEntity>().Add(entity);
         return ToData(entity);
     }
@@ -218,7 +257,8 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
 
     protected abstract IQueryable<TEntity> Search(IQueryable<TEntity> source, string term);
 
-    private IQueryable<TEntity> ApplyFilters(IQueryable<TEntity> source, IReadOnlyDictionary<string, string>? filters)
+    private async Task<IQueryable<TEntity>> ApplyFiltersAsync(
+        IQueryable<TEntity> source, IReadOnlyDictionary<string, string>? filters, CancellationToken cancellationToken)
     {
         if (filters is null)
         {
@@ -228,7 +268,18 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
         var errors = new List<RecordFieldError>();
         foreach (var (name, value) in filters)
         {
-            if (!Filters.TryGetValue(name, out var filter))
+            if (IsContextFilter(name))
+            {
+                if (await ApplyContextFilterAsync(source, name, value, cancellationToken) is { } applied)
+                {
+                    source = applied;
+                }
+                else
+                {
+                    errors.Add(new RecordFieldError(name, ServerMessages.Validation.InvalidFilterValue));
+                }
+            }
+            else if (!Filters.TryGetValue(name, out var filter))
             {
                 errors.Add(new RecordFieldError(name, ServerMessages.Validation.UnknownFilter));
             }
@@ -286,7 +337,9 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
                 continue;
             }
 
-            if (field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
+            // Değişmeyen sorumlu yeniden denetlenmez: sonradan devre dışı kalmış olabilir (oku-değiştir-yaz PUT'u geçerli kalır).
+            var sameOwner = !isNew && name == Field.OwnerName && value is Guid current && field.Read(entity)?.GetValue<string>() == current.ToString();
+            if (!sameOwner && field.Exists is { } exists && value is Guid id && !await exists(context, id, cancellationToken))
             {
                 // Başka tenant'ın kaydı da "bulunamadı" sayılır; varlığı belli edilmez.
                 errors.Add(new RecordFieldError(name, field.NotFoundMessage ?? ServerMessages.Record.NotFound));
@@ -312,6 +365,12 @@ internal abstract class WarehouseRecordStore<TEntity>(WarehouseStoreContext cont
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
+        }
+
+        // Üst kayıt okunamıyorsa yukarıda "bulunamadı" verildi; okunup güncellenemiyorsa 403. Çapraz kurallardan önce: içerik sızmaz.
+        if (isNew)
+        {
+            await EnsureCanCreateAsync(entity, cancellationToken);
         }
 
         await AppliedAsync(entity, values, isNew, cancellationToken);

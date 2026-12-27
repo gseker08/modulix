@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Tenancy;
 using Modulix.Modules.Logistics.Domain;
 
@@ -21,6 +22,11 @@ internal static class LogisticsCompanyScope
     /// <summary>Okunabilir şirketler; <c>null</c> = süzgeç yok (yönetici ya da şirket bağlamı olmayan arka plan).</summary>
     public static IReadOnlySet<Guid>? Visible(CompanyContext? company) =>
         company is null || company.IsAllCompanies ? null : company.AccessibleCompanyIds;
+
+    /// <summary>Şirket süzgeçli, izlenmeyen sorgu; kayıt deposu bağlamı kurulamayan yerlerde de aynı süzgeç uygulanır.</summary>
+    public static IQueryable<TEntity> ScopedSet<TEntity>(IModuleData data, CompanyContext? company)
+        where TEntity : LogisticsEntityBase =>
+        Restrict(data.Set<TEntity>().AsNoTracking(), Visible(company));
 
     /// <summary>Türün şirket kapsamlı olup olmadığı.</summary>
     public static bool IsScoped<TEntity>() => typeof(LogisticsCompanyEntity).IsAssignableFrom(typeof(TEntity));

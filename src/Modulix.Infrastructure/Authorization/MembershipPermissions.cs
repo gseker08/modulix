@@ -36,7 +36,9 @@ internal sealed record MembershipAccess(bool IsAdministrator, IReadOnlySet<strin
 }
 
 /// <summary>
-/// İzin veren rol. <see cref="ViaBusinessUnit"/> doluysa rol kullanıcıya doğrudan değil, o departman üzerinden gelir.
+/// İzin veren rol ve kaynağı. <see cref="Source"/> doğrudan atama değilse rol departman, ekip ya da departman ekibi üzerinden
+/// gelir: <see cref="SourceName"/> o departmanın ya da ekibin adı (departman ekibinde departman adı), <see cref="SourceUnitId"/>
+/// departman kaynaklarında departman kimliğidir (ad maskelemesi buna bakar).
 /// </summary>
 internal sealed record GrantingRole(
     Guid Id,
@@ -44,8 +46,14 @@ internal sealed record GrantingRole(
     bool IsSystem,
     IReadOnlyList<string> Permissions,
     RecordScope Scope = RecordScope.All,
-    string? ViaBusinessUnit = null,
-    bool HideOutOfScopeShared = false);
+    bool HideOutOfScopeShared = false,
+    RoleSourceKind Source = RoleSourceKind.Direct,
+    string? SourceName = null,
+    Guid? SourceUnitId = null)
+{
+    /// <summary>Departman kaynaklı rolde departman adı; doğrudan ve elle kurulan ekip rolünde boştur.</summary>
+    public string? ViaBusinessUnit => Source is RoleSourceKind.Department or RoleSourceKind.DepartmentTeam ? SourceName : null;
+}
 
 /// <summary>Üyeliğin departmanı ve kimlik yolu.</summary>
 internal sealed record MembershipUnit(Guid Id, string Name, string Path);
@@ -83,8 +91,8 @@ internal sealed class MembershipPermissions
 
         // Sistem rolü ("Yönetici") katalogdaki tüm izinleri verir; yeni açılan modülün izinleri de kendiliğinden gelir.
         // Yönetici olmak yalnızca doğrudan atamayla olur: sistem rolü departmana atanamaz, atansa bile yetki vermez.
-        var isAdministrator = roles.Any(r => r.IsSystem && r.ViaBusinessUnit is null);
-        var effective = roles.Where(r => !r.IsSystem || r.ViaBusinessUnit is null).ToList();
+        var isAdministrator = roles.Any(r => r.IsSystem && r.Source == RoleSourceKind.Direct);
+        var effective = roles.Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct).ToList();
         var granted = isAdministrator ? catalog.PermissionKeys : effective.SelectMany(r => r.Permissions);
         return new MembershipAccess(isAdministrator, catalog.EffectivePermissions(granted, enabledModules), effective);
     }
@@ -93,7 +101,7 @@ internal sealed class MembershipPermissions
     public async Task<IReadOnlyList<RecordScope>> GetScopesAsync(Guid membershipId, CancellationToken cancellationToken)
     {
         var roles = await LoadRolesAsync(membershipId, cancellationToken);
-        return ScopesOf(roles.Any(r => r.IsSystem && r.ViaBusinessUnit is null), roles.Where(r => !r.IsSystem || r.ViaBusinessUnit is null).Select(r => r.Scope));
+        return ScopesOf(roles.Any(r => r.IsSystem && r.Source == RoleSourceKind.Direct), roles.Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct).Select(r => r.Scope));
     }
 
     /// <summary>
@@ -128,8 +136,8 @@ internal sealed class MembershipPermissions
         Guid membershipId, IReadOnlyCollection<string> entityKeys, RecordScopeOperation operation, CancellationToken cancellationToken)
     {
         var roles = await LoadRolesAsync(membershipId, cancellationToken);
-        var effective = roles.Where(r => !r.IsSystem || r.ViaBusinessUnit is null).ToList();
-        var isAdministrator = roles.Any(r => r.IsSystem && r.ViaBusinessUnit is null);
+        var effective = roles.Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct).ToList();
+        var isAdministrator = roles.Any(r => r.IsSystem && r.Source == RoleSourceKind.Direct);
         var byType = new Dictionary<string, IReadOnlyList<RecordScope>>(StringComparer.Ordinal);
         if (isAdministrator || effective.Count == 0)
         {
@@ -193,7 +201,7 @@ internal sealed class MembershipPermissions
     public async Task<bool> HidesOutOfScopeSharedAsync(Guid membershipId, CancellationToken cancellationToken)
     {
         var roles = await LoadRolesAsync(membershipId, cancellationToken);
-        var effective = roles.Where(r => !r.IsSystem || r.ViaBusinessUnit is null).ToList();
+        var effective = roles.Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct).ToList();
         return !effective.Any(r => r.IsSystem) && effective.Count > 0 && effective.All(r => r.HideOutOfScopeShared);
     }
 
@@ -317,57 +325,118 @@ internal sealed class MembershipPermissions
 
     private async Task<List<GrantingRole>> ReadRolesAsync(Guid membershipId, CancellationToken cancellationToken)
     {
+        var units = new Dictionary<Guid, MembershipUnit>();
+        if (await GetUnitAsync(membershipId, cancellationToken) is { } unit)
+        {
+            units[membershipId] = unit;
+        }
+
+        return (await ReadRolesAsync([membershipId], units, cancellationToken))[membershipId];
+    }
+
+    /// <summary>
+    /// Birçok üyeliğin etkin rolleri (kullanıcı listesi ve dışa aktarma); tek üyelikle aynı kural, üyelik sayısından bağımsız
+    /// sorgu sayısıyla. Önbelleğe girmez.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, List<GrantingRole>>> GetRolesAsync(
+        IReadOnlyCollection<Guid> membershipIds, CancellationToken cancellationToken)
+    {
+        var units = await (
+            from member in db.BusinessUnitMembers.AsNoTracking()
+            join unit in db.BusinessUnits.AsNoTracking() on member.BusinessUnitId equals unit.Id
+            where membershipIds.Contains(member.MembershipId)
+            select new { member.MembershipId, unit.Id, unit.Name, unit.Path })
+            .ToListAsync(cancellationToken);
+        return await ReadRolesAsync(
+            membershipIds, units.ToDictionary(u => u.MembershipId, u => new MembershipUnit(u.Id, u.Name, u.Path)), cancellationToken);
+    }
+
+    private async Task<Dictionary<Guid, List<GrantingRole>>> ReadRolesAsync(
+        IReadOnlyCollection<Guid> membershipIds, IReadOnlyDictionary<Guid, MembershipUnit> units, CancellationToken cancellationToken)
+    {
         // Roller ve atamalar tenant verisidir: sorgu filtresi ve RLS yalnızca aktif tenant'ınkileri döndürür.
-        var direct = await (
+        var direct = (await (
             from assignment in db.MembershipRoles.AsNoTracking()
             join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
-            where assignment.MembershipId == membershipId
+            where membershipIds.Contains(assignment.MembershipId)
             orderby role.Name
-            select new GrantingRole(role.Id, role.Name, role.IsSystem, role.Permissions, role.Scope, null, role.HideOutOfScopeShared))
-            .ToListAsync(cancellationToken);
+            select new { assignment.MembershipId, Role = role })
+            .ToListAsync(cancellationToken))
+            .ToLookup(a => a.MembershipId, a => a.Role);
 
-        var unit = await GetUnitAsync(membershipId, cancellationToken);
-        var viaUnit = new List<GrantingRole>();
-        if (unit is not null)
-        {
-            // Departman atamaları: kullanıcının kendi departmanındakiler ve üst departmanlarda "alt departmanlara da uygula"
-            // işaretli olanlar. Atama sayısı küçüktür; yol karşılaştırması bellekte yapılır.
-            var assigned = await (
+        // Departman atamaları: kullanıcının kendi departmanındakiler ve üst departmanlarda "alt departmanlara da uygula"
+        // işaretli olanlar. Atama sayısı küçüktür; yol karşılaştırması bellekte yapılır.
+        var assigned = units.Count == 0
+            ? []
+            : await (
                 from assignment in db.BusinessUnitRoles.AsNoTracking()
                 join owner in db.BusinessUnits.AsNoTracking() on assignment.BusinessUnitId equals owner.Id
                 join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
                 select new { assignment.InheritToChildren, OwnerId = owner.Id, OwnerName = owner.Name, OwnerPath = owner.Path, Role = role })
                 .ToListAsync(cancellationToken);
 
-            var directIds = direct.Select(r => r.Id).ToHashSet();
-            viaUnit = assigned
-                .Where(a => a.OwnerId == unit.Id || (a.InheritToChildren && unit.Path.StartsWith(a.OwnerPath, StringComparison.Ordinal)))
-                .Where(a => !directIds.Contains(a.Role.Id))
-                .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
-                .Select(a => new GrantingRole(a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.OwnerName, a.Role.HideOutOfScopeShared))
-                .DistinctBy(r => r.Id)
-                .ToList();
-        }
-
         // Ekip rolleri: üyenin olduğu ekiplere atanan roller. Sistem rolü ekip üzerinden yetki vermez; destek üyeliği ekip dalından
-        // izin almaz (destek erişimi kendi izin kümesiyle çalışır, ADR-0028).
-        var taken = direct.Select(r => r.Id).Concat(viaUnit.Select(r => r.Id)).ToHashSet();
-        var viaTeam = (await (
+        // izin almaz (destek erişimi kendi izin kümesiyle çalışır, ADR-0028). Departman ekibinde kaynak adı departman adıdır.
+        var teamRows = (await (
             from member in db.TeamMembers.AsNoTracking()
             join membership in db.Memberships.AsNoTracking() on member.MembershipId equals membership.Id
             join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
             join assignment in db.TeamRoles.AsNoTracking() on team.Id equals assignment.TeamId
             join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
-            where member.MembershipId == membershipId && membership.Status != MembershipStatus.Support && !role.IsSystem
-            select new { TeamName = team.Name, Role = role })
+            where membershipIds.Contains(member.MembershipId) && membership.Status != MembershipStatus.Support && !role.IsSystem
+            select new
+            {
+                member.MembershipId,
+                TeamName = team.Name,
+                team.BusinessUnitId,
+                UnitName = db.BusinessUnits.Where(u => u.Id == team.BusinessUnitId).Select(u => u.Name).FirstOrDefault(),
+                Role = role,
+            })
             .ToListAsync(cancellationToken))
-            .Where(a => !taken.Contains(a.Role.Id))
-            .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
-            .ThenBy(a => a.TeamName, StringComparer.CurrentCulture)
-            .Select(a => new GrantingRole(a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.TeamName, a.Role.HideOutOfScopeShared))
-            .DistinctBy(r => r.Id)
-            .ToList();
+            .ToLookup(a => a.MembershipId);
 
-        return [.. direct, .. viaUnit, .. viaTeam];
+        var result = new Dictionary<Guid, List<GrantingRole>>();
+        foreach (var membershipId in membershipIds)
+        {
+            var own = direct[membershipId]
+                .Select(r => new GrantingRole(r.Id, r.Name, r.IsSystem, r.Permissions, r.Scope, r.HideOutOfScopeShared))
+                .ToList();
+            var taken = own.Select(r => r.Id).ToHashSet();
+
+            var viaUnit = units.TryGetValue(membershipId, out var unit)
+                ? assigned
+                    .Where(a => a.OwnerId == unit.Id || (a.InheritToChildren && unit.Path.StartsWith(a.OwnerPath, StringComparison.Ordinal)))
+                    .Where(a => !taken.Contains(a.Role.Id))
+                    .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
+                    .Select(a => new GrantingRole(
+                        a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.Role.HideOutOfScopeShared,
+                        RoleSourceKind.Department, a.OwnerName, a.OwnerId))
+                    .DistinctBy(r => r.Id)
+                    .ToList()
+                : [];
+
+            taken.UnionWith(viaUnit.Select(r => r.Id));
+            var viaTeam = teamRows[membershipId]
+                .Where(a => !taken.Contains(a.Role.Id))
+                .OrderBy(a => a.Role.Name, StringComparer.CurrentCulture)
+                .ThenBy(a => a.TeamName, StringComparer.CurrentCulture)
+                .Select(a => new GrantingRole(
+                    a.Role.Id, a.Role.Name, a.Role.IsSystem, a.Role.Permissions, a.Role.Scope, a.Role.HideOutOfScopeShared,
+                    a.BusinessUnitId is null ? RoleSourceKind.Team : RoleSourceKind.DepartmentTeam,
+                    a.BusinessUnitId is null ? a.TeamName : a.UnitName,
+                    a.BusinessUnitId))
+                .DistinctBy(r => r.Id)
+                .ToList();
+
+            result[membershipId] = [.. own, .. viaUnit, .. viaTeam];
+        }
+
+        return result;
     }
+
+    /// <summary>Üyeliğin etkin rolleri (doğrudan, departman, ekip); doğrudan atanmamış sistem rolü yetki vermediği için hariçtir.</summary>
+    public async Task<IReadOnlyList<Guid>> GetEffectiveRoleIdsAsync(Guid membershipId, CancellationToken cancellationToken) =>
+        [.. (await LoadRolesAsync(membershipId, cancellationToken))
+            .Where(r => !r.IsSystem || r.Source == RoleSourceKind.Direct)
+            .Select(r => r.Id)];
 }

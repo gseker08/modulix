@@ -169,17 +169,21 @@
             <div>
                 @* Etkin erişim özeti: yalnızca sayfada zaten yüklü rol verisinden; ayrıntı "Erişim ve yetkiler" sekmesindedir. *@
                 <FormSection Title="@Texts.Get("admin.userDetail.effectiveAccess")" Icon="shield">
-                    @if (user.Roles.Count == 0)
+                    @if (user.Roles.Count == 0 && Inherited.Count == 0)
                     {
                         <EmptyState Compact="true" Title="@Texts.Get("admin.userDetail.noRoles")" />
                     }
                     else
                     {
-                        <p class="mb-1"><strong>@Texts.Get("admin.userDetail.roleCount", user.Roles.Count)</strong></p>
+                        <p class="mb-1"><strong>@Texts.Get("admin.userDetail.roleCount", user.Roles.Count + Inherited.Count)</strong></p>
                         <div class="assigned-tags">
                             @foreach (var role in user.Roles)
                             {
-                                <span class="badge tag">@role.Name@(role.ViaBusinessUnit is { } via ? " · " + Texts.Get("admin.access.viaUnit", via) : null)</span>
+                                <span class="badge tag">@role.Name</span>
+                            }
+                            @foreach (var role in Inherited)
+                            {
+                                <span class="badge tag text-wrap text-start">@role.Name · @UserAccessPanel.SourceLabel(role.Source, role.SourceName)</span>
                             }
                         </div>
                     }
@@ -339,7 +343,18 @@
                 <div class="assigned-tags">
                     @foreach (var role in user.Roles)
                     {
-                        <span class="badge tag">@role.Name@(role.ViaBusinessUnit is { } via ? " · " + Texts.Get("admin.access.viaUnit", via) : null)</span>
+                        <span class="badge tag">@role.Name</span>
+                    }
+                </div>
+            }
+            @if (Inherited.Count > 0)
+            {
+                @* Devralınan roller salt okunurdur: departman ya da ekip üzerinden değişir, atama penceresine girmez. *@
+                <p class="scope-line"><strong>@Texts.Get("admin.users.col.inheritedRoles")</strong></p>
+                <div class="assigned-tags">
+                    @foreach (var role in Inherited)
+                    {
+                        <span class="badge tag text-wrap text-start">@role.Name · @UserAccessPanel.SourceLabel(role.Source, role.SourceName)</span>
                     }
                 </div>
             }
@@ -485,6 +500,7 @@
 
     private UserDto? user;
     private IReadOnlyList<RoleDto> roles = [];
+    private IReadOnlyList<InheritedRoleDto> Inherited => user?.InheritedRoles ?? [];
     private IReadOnlyList<TeamDto> teams = [];
     // Üyenin bütün ekipleri: etiketler buradan çizilir. `teams` yalnız oturumdaki yöneticinin yönetebildiği
     // ekipleri taşır (atama penceresi); kısıtlı yönetici üyenin öbür ekiplerini de görmelidir.

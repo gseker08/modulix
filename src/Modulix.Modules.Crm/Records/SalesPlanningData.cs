@@ -13,12 +13,22 @@ internal sealed record OpportunityState(Guid Id, string Status, DateOnly? Expect
 /// <b>yazma</b> yardımcıları (<c>Tracked*</c>, <c>Add</c>, <c>Remove</c>) yalnızca <see cref="ForecastWorkflowGate"/> etkisi içinde, kayıt boru hattının aynı işleminde çağrılır
 /// ve kaydetmez: kayıt, denetim ve olay boru hattı tarafından birlikte yazılır.
 /// </summary>
-internal sealed class SalesPlanningData(IModuleData data)
+internal sealed class SalesPlanningData(IModuleData data, SalesTargetScope? targetScope = null)
 {
     // ---- Okuma
 
-    public async Task<List<SalesTarget>> TargetsOverlappingAsync(DateOnly start, DateOnly end, CancellationToken cancellationToken) =>
-        await data.Set<SalesTarget>().AsNoTracking().Where(t => t.PeriodEnd >= start && t.PeriodStart <= end).ToListAsync(cancellationToken);
+    /// <summary>Dönemle kesişen ve okuyanın hedef kapsamında görünen hedefler (ADR-0081): ağaç, genel görünüm ve analiz aynı süzgeçten geçer.</summary>
+    public async Task<List<SalesTarget>> TargetsOverlappingAsync(DateOnly start, DateOnly end, CancellationToken cancellationToken)
+    {
+        var scope = targetScope ?? throw new InvalidOperationException("Satış hedefi kapsamı kayıtlı değil.");
+        var source = data.Set<SalesTarget>().AsNoTracking().Where(t => t.PeriodEnd >= start && t.PeriodStart <= end);
+        if (await scope.ReadOwnersAsync(cancellationToken) is { } owners)
+        {
+            source = await scope.VisibleAsync(source, owners, cancellationToken);
+        }
+
+        return await source.ToListAsync(cancellationToken);
+    }
 
     /// <summary>Fırsatların <b>bugünkü</b> sorumluları (silinmiş fırsat sözlükte yoktur); kayıtlı tahmin satırlarının bugünkü erişimle süzülmesi içindir.</summary>
     public async Task<Dictionary<Guid, Guid?>> CurrentOwnersAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>

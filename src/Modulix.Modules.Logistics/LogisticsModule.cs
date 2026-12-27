@@ -780,6 +780,7 @@ public sealed class LogisticsModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<ILogisticsPolicyProvider, LogisticsPolicyProvider>();
         services.AddScoped<LogisticsWorkflowGate>();
         services.AddScoped<LogisticsStoreContext>();
+        services.AddScoped<Modulix.Modules.Fleet.Contracts.IVehicleDriverAccess, VehicleDriverAccess>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, TransportRequestTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, ShipmentTimelineSource>();
         services.AddScoped<IRecordStore, DriverRecordStore>();

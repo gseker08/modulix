@@ -1878,6 +1878,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<ForecastWorkflowGate>();
         services.AddScoped<SalesOpportunityReader>();
         services.AddScoped<SalesPlanningData>();
+        services.AddScoped<SalesTargetScope>();
         services.AddScoped<ISalesOverview, SalesOverview>();
         services.AddScoped<IMyDay, MyDay>();
         services.AddScoped<ISalesAnalytics, SalesAnalytics>();

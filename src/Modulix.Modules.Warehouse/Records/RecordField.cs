@@ -130,9 +130,23 @@ internal static class Field
         where TTarget : WarehouseEntity =>
         new(name, required, nullable: !required, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
         {
-            Exists = (context, id, ct) => context.Data.Set<TTarget>().AnyAsync(t => t.Id == id, ct),
+            // Beyannameye bağ (satır) okuma kapsamına uyar (ADR-0083): kapsam dışı beyanname "bulunamadı" sayılır.
+            Exists = (context, id, ct) => typeof(TTarget) == typeof(CustomsDeclaration)
+                ? WarehouseOwnerScope.CanReadAsync(context, id, ct)
+                : context.Data.Set<TTarget>().AnyAsync(t => t.Id == id, ct),
             NotFoundMessage = notFoundMessage,
             CreateOnly = createOnly,
+        };
+
+    /// <summary>Sorumlu alanının adı.</summary>
+    public const string OwnerName = "ownerId";
+
+    /// <summary>Kaydın sorumlusu: aktif tenant'ın etkin üyesi olan bir kullanıcı (destek üyeliği sayılmaz).</summary>
+    public static RecordField<T> Owner<T>(Func<T, Guid?> get, Action<T, Guid?> set) =>
+        new(OwnerName, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
+        {
+            Exists = (context, id, ct) => context.Members.IsActiveMemberAsync(id, ct),
+            NotFoundMessage = ServerMessages.Validation.NotMember,
         };
 
     /// <summary>

@@ -41,12 +41,12 @@
         </p>
         @if (access.Roles is { Count: > 0 } sources)
         {
-            @* Rolün kaynağı (ADR-0026): doğrudan atanmış ya da departmandan gelen. *@
+            @* Rolün kaynağı (ADR-0026, ADR-0068): doğrudan, departman, ekip ya da departman ekibi. *@
             <p class="scope-line">
                 <strong>@Texts.Get("admin.access.roles")</strong>
                 @foreach (var source in sources)
                 {
-                    <span class="badge tag">@source.Name · @(source.ViaBusinessUnit is { } via ? Texts.Get("admin.access.viaUnit", via) : Texts.Get("admin.access.direct"))</span>
+                    <span class="badge tag">@source.Name · @SourceLabel(source.Source, source.SourceName)</span>
                 }
             </p>
         }
@@ -188,7 +188,17 @@
     private void CloseDialog() => dialogOpen = false;
 
     private static string RoleLabel(UserRoleDto role) =>
-        role.ViaBusinessUnit is { } via ? Texts.Get("admin.access.grantedByUnit", role.Name, via) : role.Name;
+        role.Source == UserRoleSourceKind.Direct ? role.Name : $"{role.Name} ({SourceLabel(role.Source, role.SourceName)})";
+
+    /// <summary>Kaynak etiketi (kullanıcı listesi ve kartı da kullanır). Ad boşsa departman görülemiyor: genel etiket.</summary>
+    internal static string SourceLabel(UserRoleSourceKind source, string? name) => source switch
+    {
+        UserRoleSourceKind.Direct => Texts.Get("admin.access.direct"),
+        _ when name is null => Texts.Get("admin.access.viaParentUnit"),
+        UserRoleSourceKind.Department => Texts.Get("admin.access.viaUnit", name),
+        UserRoleSourceKind.Team => Texts.Get("admin.access.viaTeam", name),
+        _ => Texts.Get("admin.access.viaDepartmentTeam", name),
+    };
 
     /// <summary>Kapsamların listesi (en geniş önce); eski yanıtta yoksa tek kapsam.</summary>
     private IReadOnlyList<RecordScope> Scopes =>

@@ -81,7 +81,7 @@ public class FleetModuleTests
     [Fact]
     public void Lookups_point_at_vehicles_or_parties_and_only_the_carrier_is_role_filtered()
     {
-        Assert.All(Module.Lookups, lookup =>
+        Assert.All(Module.Lookups.Where(l => l.Kind != LookupTargetKind.Member), lookup =>
         {
             Assert.StartsWith(FleetModule.ModuleKey + ".", lookup.Key, StringComparison.Ordinal);
             Assert.Contains(lookup.TargetEntityKey, new[] { SharedEntities.Party, FleetModule.Entities.Vehicle });
@@ -92,6 +92,11 @@ public class FleetModuleTests
         Assert.Equal("relationshipRole", carrier.FixedFilterName);
         Assert.Equal(FleetModule.RelationshipRoles.Carrier, carrier.FixedFilterValue);
         Assert.Equal(["carrierPartyId", "supplierPartyId"], Module.SharedRecordReferences.Select(r => r.Field));
+
+        // Sorumlu seçimi üye listesidir ve araç formunda yer alır (ADR-0080).
+        var owner = Assert.Single(Module.Lookups, l => l.Key == FleetLookupDefinitions.VehicleOwner);
+        Assert.Equal(LookupTargetKind.Member, owner.Kind);
+        Assert.Contains(FleetForms.All.Single(f => f.EntityKey == FleetModule.Entities.Vehicle).Fields, f => f.Key == "ownerId");
     }
 
     [Fact]
@@ -117,6 +122,7 @@ public class FleetModuleTests
         Assert.Equal(FleetModule.Lists.VehicleKind, FleetAccess.VehicleKindList);
         Assert.Equal(FleetModule.Lists.MaintenanceKind, FleetAccess.MaintenanceKindList);
         Assert.Equal(FleetLookupDefinitions.VehicleCarrier, FleetAccess.VehicleCarrierLookup);
+        Assert.Equal(FleetLookupDefinitions.VehicleOwner, FleetAccess.VehicleOwnerLookup);
         Assert.Equal(FleetLookupDefinitions.MaintenanceVehicle, FleetAccess.MaintenanceVehicleLookup);
         Assert.Equal(FleetLookupDefinitions.MaintenanceSupplier, FleetAccess.MaintenanceSupplierLookup);
         Assert.Equal(FleetModule.VehicleKindCategories.Towed, FleetAccess.KindTowed);

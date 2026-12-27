@@ -105,6 +105,9 @@ public sealed class Vehicle : FleetEntity
 
     public string? Notes { get; internal set; }
 
+    /// <summary>Aracın sorumlusu (kullanıcı kimliği, ADR-0080); kayıt kapsamı buna göre uygulanır. Sorumlusuz araç yalnız "Tümü" kapsamında görünür.</summary>
+    public Guid? OwnerId { get; internal set; }
+
     // Bakım kayıtlarından türetilen alanlar (dilim 1b): yalnızca bakım kayıt deposu yazar; araç formundan değiştirilemez.
 
     /// <summary>En son bakımın tarihi.</summary>

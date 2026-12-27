@@ -160,6 +160,44 @@ public class LogisticsRecordScopeTests(ModulixApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task A_driver_link_does_not_widen_the_delete_scope()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        await ScopedRoleAsync(s, s.Own, Scope.All, (RecordScopeOperation.Delete, Scope.Own));
+        var theirs = await ChainAsync(manager, s, driver: await DriverAsync(admin, "Sürücü", s.Own.Id));
+        using var driving = await LoginAsync(s.Own);
+        var ownTrip = await PostAsync(driving, Trips, Trip());
+
+        foreach (var (url, id) in new[] { (Trips, theirs.Trip.Id), (Shipments, theirs.Shipment.Id) })
+        {
+            var current = await GetAsync(driving, $"{url}/{id}");
+            Assert.Equal(HttpStatusCode.Forbidden, (await driving.DeleteAsync($"{url}/{id}?version={current.Version}")).StatusCode);
+        }
+
+        // Kendi seferinde kapsam engeli yoktur; sefer zaten silinmez (K12).
+        Assert.Equal(HttpStatusCode.Conflict, (await driving.DeleteAsync($"{Trips}/{ownTrip.Id}?version={ownTrip.Version}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_driver_link_does_not_widen_who_a_shipment_can_be_assigned_to()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var manager = await LoginAsync(s.Manager);
+        using var own = await LoginAsync(s.Own);
+        var chain = await ChainAsync(own, s, approver: manager, driver: await DriverAsync(admin, "Sürücü", s.Own.Id));
+        var shipment = await GetAsync(own, $"{Shipments}/{chain.Shipment.Id}");
+        Assert.Equal(s.Own.Id, Owner(shipment));
+
+        var response = await own.PutAsJsonAsync($"{Shipments}/{shipment.Id}",
+            new RecordWriteRequest(new JsonObject { ["ownerId"] = s.Mate.Id.ToString() }, shipment.Version));
+
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+    }
+
+    [Fact]
     public async Task Assign_needs_both_the_trip_and_the_shipment_in_scope()
     {
         var s = await SetUpAsync();

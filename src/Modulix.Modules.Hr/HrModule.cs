@@ -588,7 +588,10 @@ public sealed class HrModule : IModule, IModuleEndpoints
 
     IReadOnlyList<LookupDefinition> IModule.Lookups => HrLookupDefinitions.All;
 
-    /// <summary>Özlük belgeleri (iş sözleşmesi, sağlık raporu, diploma, sertifika...) Core süreli belgesidir (ADR-0038 K3); çalışan kartında yönetilir.</summary>
+    /// <summary>
+    /// Özlük belgeleri (iş sözleşmesi, sağlık raporu, diploma, sertifika...) Core süreli belgesidir (ADR-0038 K3); çalışan kartında yönetilir.
+    /// Tümünü okumak çalışan okumaya ek olarak özlük izni ister; kartın bağlı kullanıcısı yalnızca kendi belgelerini okur (ADR-0079).
+    /// </summary>
     IReadOnlyList<CredentialOwner> IModule.CredentialOwners { get; } =
     [
         new(Entities.Employee, CredentialCategories.Employee, "Çalışan", Permissions.EmployeesRead),

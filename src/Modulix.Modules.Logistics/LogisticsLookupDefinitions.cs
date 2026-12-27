@@ -98,12 +98,18 @@ public static class LogisticsLookupDefinitions
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü; çekici ya da kamyon)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
         new(TripTrailer, LogisticsModule.Entities.Trip, "trailerId", "Dorse", LookupTargetKind.Record, VehicleEntityKey)
         {
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü; dorse ya da römork)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
         new(TripCarrier, LogisticsModule.Entities.Trip, "carrierPartyId", "Taşıyıcı firma", LookupTargetKind.Record, SharedEntities.Party)
         {
@@ -127,6 +133,9 @@ public static class LogisticsLookupDefinitions
             LabelFields = VehicleLabel,
             SecondaryFields = VehicleSecondary,
             SearchDescription = "Plaka, marka, model ve şasi numarası (Filo modülü)",
+
+            // Dağıtıcı bütün filodan seçer (ADR-0080).
+            IgnoresOwnerScope = true,
         },
     ];
 }

@@ -28,6 +28,7 @@ public static class FleetForms
             new("status", "Durum", "kimlik", 4, Fixed: true),
             new("ownership", "Mülkiyet", "mulkiyet", 6, Fixed: true),
             new("carrierPartyId", "Taşıyıcı firma", "mulkiyet", 6, Fixed: true),
+            new("ownerId", "Sorumlu", "mulkiyet", 6),
             new("brand", "Marka", "teknik", 4),
             new("model", "Model", "teknik", 4),
             new("modelYear", "Model yılı", "teknik", 4),
