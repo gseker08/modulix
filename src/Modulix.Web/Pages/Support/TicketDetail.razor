@@ -36,7 +36,7 @@
             </div>
         </div>
 
-        <TicketActionsPanel Ticket="ticket" Changed="OnChangedAsync" />
+        <TicketActionsPanel @key="@(("actions", ticket.Id))" Ticket="ticket" Changed="OnChangedAsync" />
 
         <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("support.detail.tabs")" />
 
@@ -163,29 +163,29 @@
                         <div class="form-actions"><button type="button" class="btn btn-outline-secondary" disabled="@(linkPartyId is null || sending)" @onclick="LinkAsync">@Texts.Get("crm.opp.link")</button></div>
                     }
 
-                    <TicketSurveyPanel Ticket="ticket" />
+                    <TicketSurveyPanel @key="@(("survey", ticket.Id))" Ticket="ticket" />
                 </aside>
             </div>
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabSla">
-            <TicketSlaPanel Ticket="ticket" Changed="OnChangedAsync" />
+            <TicketSlaPanel @key="@(("sla", ticket.Id))" Ticket="ticket" Changed="OnChangedAsync" />
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabTasks">
-            <TicketTasksPanel Ticket="ticket" Changed="ReloadAsync" />
+            <TicketTasksPanel @key="@(("tasks", ticket.Id))" Ticket="ticket" Changed="ReloadAsync" />
 
-            <TicketCorrectiveActionsPanel Ticket="ticket" />
+            <TicketCorrectiveActionsPanel @key="@(("correctiveactions", ticket.Id))" Ticket="ticket" />
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabRecords">
-            <TicketLinksPanel Ticket="ticket" Changed="ReloadAsync" />
+            <TicketLinksPanel @key="@(("links", ticket.Id))" Ticket="ticket" Changed="ReloadAsync" />
 
-            <TicketMergePanel Ticket="ticket" />
+            <TicketMergePanel @key="@(("merge", ticket.Id))" Ticket="ticket" />
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabAttachments">
-            <TicketAttachmentsPanel Ticket="ticket" Messages="messages" />
+            <TicketAttachmentsPanel @key="@(("attachments", ticket.Id))" Ticket="ticket" Messages="messages" />
         </TabPanel>
 
         <TabPanel State="tabs" Key="@TabHistory">

@@ -11,7 +11,7 @@
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="StartRecalculate">@Texts.Get("support.slaPanel.recalcTitle")</button>
         }
     </div>
-    @if (!recalculating)
+    @if (!recalculating || !CanRecalculate)
     {
         <Notice Text="@message" Failed="@failed" />
     }
