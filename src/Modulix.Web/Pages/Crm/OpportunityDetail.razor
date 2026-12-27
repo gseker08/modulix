@@ -60,6 +60,7 @@
                     </p>
                     <div class="header-meta">
                         <span>@opportunity.OpportunityNumber</span>
+                        @* Başlık "Açık" durumunu da gösterir; yalnız aşamayı yineleyen durum gizlenir. *@
                         @if (!Lookups.RepeatsStage(opportunity.Stage, opportunity.Status))
                         {
                             <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span>

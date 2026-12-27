@@ -68,7 +68,12 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
 
     /// <summary>Durum, aşamanın söylediğini yineliyor mu (kazanılan aşama + Kazanıldı, kaybedilen aşama + Kaybedildi).</summary>
     public bool RepeatsStage(string stage, string status) =>
-        (status == OpportunityStatus.Won && IsWon(stage)) || (status == OpportunityStatus.Lost && IsLost(stage));
+        StatusRepeatsCategory(CategoryOf(CrmLists.OpportunityStage, stage), status);
+
+    /// <summary>Aşamanın kategorisi durumla aynı sonucu mu söylüyor; kategorisi bilinmeyen aşamada hayır.</summary>
+    public static bool StatusRepeatsCategory(string? stageCategory, string status) =>
+        (status == OpportunityStatus.Won && stageCategory == CrmLists.StageCategories.Won)
+        || (status == OpportunityStatus.Lost && stageCategory == CrmLists.StageCategories.Lost);
 
     /// <summary>Rozet rengi: hazır değerin kendi rengi, firmanın eklediği değerde kategorisinin rengi.</summary>
     public string Badge(string listKey, string? key)
