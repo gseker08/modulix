@@ -99,8 +99,11 @@ internal static class OpportunityEndpoints
 
     // ---- Ayarlar ve rapor
 
-    private static async Task<IResult> SettingsAsync(IOpportunityPolicyProvider policy, CancellationToken ct) =>
-        Results.Ok(new OpportunitySettingsDto((await policy.GetAsync(ct)).StaleDays));
+    private static async Task<IResult> SettingsAsync(IOpportunityPolicyProvider provider, CancellationToken ct)
+    {
+        var policy = await provider.GetAsync(ct);
+        return Results.Ok(new OpportunitySettingsDto(policy.StaleDays, policy.StageRequirements));
+    }
 
     private static async Task<IResult> ReportAsync(
         DateOnly? from, DateOnly? to, Guid? ownerId, IOpportunityReport report, TimeProvider time, ISalesReportingPolicyProvider policy, CancellationToken ct)

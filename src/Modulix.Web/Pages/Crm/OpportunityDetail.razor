@@ -10,21 +10,9 @@
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.OpportunitiesRead">
     <a class="back-link" href="crm/firsatlar">← @Texts.Get("crm.opportunities.title")</a>
 
-    @if (message is not null)
+    @if (panel is null)
     {
-        <div class="alert alert-danger" role="alert">@message</div>
-    }
-    @if (actionErrors is { Count: > 0 })
-    {
-        <ul class="alert alert-danger">
-            @foreach (var (_, texts) in actionErrors)
-            {
-                @foreach (var text in texts)
-                {
-                    <li>@text</li>
-                }
-            }
-        </ul>
+        @Problems
     }
     @if (notice is not null)
     {
@@ -95,9 +83,46 @@
             <div class="alert alert-warning" role="status">@CrmText.OpportunityStatusName(opportunity.Status): @statusReason</div>
         }
 
-        @* Satış hunisi: aşamaya tıklamak işlem panelini açar; aşama kuralları ve doğrulamalar o işlemle sunucuda çalışır. *@
-        <SalesPipeline Stages="PipelineStages" Current="@opportunity.Stage" Status="@opportunity.Status"
-                       CanChangeStage="CanStage" CanClose="CanClose" OnChoose="ChooseStage" />
+        @* Satış hunisi ve aşama/durum eylemleri: her eylem pencerede açılır; aşama kuralları ve doğrulamalar o işlemle sunucuda çalışır. *@
+        <div class="stage-card">
+            <SalesPipeline Stages="PipelineStages" Current="@opportunity.Stage" Status="@opportunity.Status"
+                           CanChangeStage="CanStage" CanClose="CanClose" OnChoose="ChooseStage" />
+            <div class="stage-row">
+                @if (StageDays is { } stageDays)
+                {
+                    <span class="stage-info">@Texts.Get("crm.opp.stageSince", Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage), stageDays)</span>
+                }
+                @if (opportunity.Status == OpportunityStatus.Open && CanStage)
+                {
+                    @if (NextStage is { } next)
+                    {
+                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => ChooseStage(next)">@Texts.Get("crm.opp.nextStage", next.Label)</button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => OpenPanel(Panel.Hold)">@Texts.Get("crm.opp.hold")</button>
+                }
+                @if (opportunity.Status == OpportunityStatus.Open && CanClose)
+                {
+                    @* Kapanış aşaması hunide yoksa kazanma/kaybetme buradan açılır. *@
+                    @if (!HasStageOfCategory(CrmLists.StageCategories.Won))
+                    {
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => OpenPanel(Panel.Win)">@Texts.Get("crm.opportunity-status.won")</button>
+                    }
+                    @if (!HasStageOfCategory(CrmLists.StageCategories.Lost))
+                    {
+                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => OpenPanel(Panel.Lose)">@Texts.Get("crm.opportunity-status.lost")</button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => OpenPanel(Panel.Cancel)">@Texts.Get("crm.opp.cancel")</button>
+                }
+                @if (opportunity.Status == OpportunityStatus.OnHold && CanStage)
+                {
+                    <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="ResumeAsync">@Texts.Get("crm.opp.resume")</button>
+                }
+                @if (OpportunityStatus.IsClosed(opportunity.Status) && CanReopen)
+                {
+                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="() => OpenPanel(Panel.Reopen)">@Texts.Get("crm.lead.reopen")</button>
+                }
+            </div>
+        </div>
 
         <div class="kpi-strip" role="group" aria-label="@Texts.Get("crm.opp.kpi.aria")">
             @if (ShowAmounts)
@@ -232,146 +257,6 @@
                     }
                 </dl>
             </FormSection>
-
-            <section class="detail-section opportunity-actions">
-                <div class="section-header"><h2>@Texts.Get("crm.lead.actions")</h2></div>
-                @if (!AnyAction)
-                {
-                    <p class="text-muted">@Texts.Get("crm.lead.noActions")</p>
-                }
-                <div class="action-row">
-                    @if (CanStage && opportunity.Status == OpportunityStatus.Open)
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="() => Toggle(Panel.Stage)">@Texts.Get("crm.opp.changeStage")</button>
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Toggle(Panel.Hold)">@Texts.Get("crm.opp.hold")</button>
-                    }
-                    @if (CanStage && opportunity.Status == OpportunityStatus.OnHold)
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="ResumeAsync">@Texts.Get("crm.opp.resume")</button>
-                    }
-                    @if (CanClose && opportunity.Status == OpportunityStatus.Open)
-                    {
-                        <button type="button" class="btn btn-outline-success" disabled="@busy" @onclick="() => Toggle(Panel.Win)">@Texts.Get("crm.opportunity-status.won")</button>
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="() => Toggle(Panel.Lose)">@Texts.Get("crm.opportunity-status.lost")</button>
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Toggle(Panel.Cancel)">@Texts.Get("crm.opp.cancel")</button>
-                    }
-                    @if (CanReopen && OpportunityStatus.IsClosed(opportunity.Status))
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="() => Toggle(Panel.Reopen)">@Texts.Get("crm.lead.reopen")</button>
-                    }
-                </div>
-
-                @switch (panel)
-                {
-                    case Panel.Stage:
-                        <div class="inline-form">
-                            <label class="form-label" for="o-stage">@Texts.Get("crm.opp.newStage")</label>
-                            <select id="o-stage" class="form-select" @ref="panelFirst" @bind="stage">
-                                @foreach (var s in OpenStages(opportunity.Stage))
-                                {
-                                    <option value="@s.Key">@s.Label</option>
-                                }
-                            </select>
-                            <label class="form-label" for="o-stage-note">@Texts.Get("crm.opp.reasonOptional")</label>
-                            <textarea id="o-stage-note" class="form-control" rows="2" maxlength="1000" @bind="note"></textarea>
-                            <small class="text-muted">@Texts.Get("crm.opp.stageHelp")</small>
-                            <button type="button" class="btn btn-primary" disabled="@(busy || stage == opportunity.Stage)" @onclick="ChangeStageAsync">@Texts.Get("crm.opp.changeStageDo")</button>
-                        </div>
-                        break;
-                    case Panel.Hold:
-                        <div class="inline-form">
-                            <label class="form-label" for="h-reason">@Texts.Get("crm.opp.holdReason")</label>
-                            <textarea id="h-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                            <label class="form-label" for="h-date">@Texts.Get("crm.opp.holdReviewDate")</label>
-                            <input id="h-date" class="form-control" type="date" @bind="reviewDate" />
-                            <small class="text-muted">@Texts.Get("crm.opp.holdHelp")</small>
-                            <button type="button" class="btn btn-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(note) || reviewDate is null)" @onclick="HoldAsync">@Texts.Get("crm.opp.hold")</button>
-                        </div>
-                        break;
-                    case Panel.Win:
-                        <div class="inline-form">
-                            <label class="form-label" for="w-date">@Texts.Get("crm.opp.actualCloseDate")</label>
-                            <input id="w-date" class="form-control" type="date" @ref="panelFirst" max="@Today.ToString("yyyy-MM-dd")" @bind="closeDate" />
-                            @if (ShowAmounts)
-                            {
-                                <label class="form-label" for="w-amount">@Texts.Get("crm.opp.wonAmount")</label>
-                                <input id="w-amount" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" @bind="wonAmount" />
-                                <label class="form-label" for="w-currency">@Texts.Get("crm.lead.convertPanel.currency")</label>
-                                <input id="w-currency" class="form-control" maxlength="3" @bind="wonCurrency" />
-                                <small class="text-muted">@Texts.Get("crm.opp.wonHelp", opportunity.Amount is { } a ? CrmLabels.Amount(a, opportunity.Currency) : Texts.Get("crm.opp.unknownLower"))</small>
-                            }
-                            <label class="form-label" for="w-reason">@Texts.Get("crm.opp.winReason")</label>
-                            <input id="w-reason" class="form-control" maxlength="500" @bind="note" />
-                            <label class="form-label" for="w-handover">@Texts.Get("crm.opp.handoverLabel")</label>
-                            <textarea id="w-handover" class="form-control" rows="2" maxlength="4000" @bind="handover"></textarea>
-                            <button type="button" class="btn btn-success" disabled="@busy" @onclick="WinAsync">@Texts.Get("crm.opp.winDo")</button>
-                        </div>
-                        break;
-                    case Panel.Lose:
-                        <div class="inline-form">
-                            <label class="form-label" for="l-reason">@Texts.Get("crm.opp.lossReasonReq")</label>
-                            <select id="l-reason" class="form-select" @ref="panelFirst" @bind="lossReason">
-                                <option value="">@Texts.Get("common.choose")</option>
-                                @foreach (var r in Lookups.Choices(CrmLists.OpportunityLossReason))
-                                {
-                                    <option value="@r.Key">@r.Label</option>
-                                }
-                            </select>
-                            <label class="form-label" for="l-note">@Texts.Get("crm.lead.description") @(Lookups.CategoryOf(CrmLists.OpportunityLossReason, lossReason) == "other" ? "*" : null)</label>
-                            <textarea id="l-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                            @if (Lookups.CategoryOf(CrmLists.OpportunityLossReason, lossReason) == "competitor")
-                            {
-                                <label class="form-label" for="l-competitor">@Texts.Get("crm.opp.winner")</label>
-                                <select id="l-competitor" class="form-select" @bind="winnerId">
-                                    <option value="">@Texts.Get("crm.opp.unspecified")</option>
-                                    @foreach (var c in competitors ?? [])
-                                    {
-                                        <option value="@c.Id">@c.Name</option>
-                                    }
-                                </select>
-                                <small class="text-muted">@Texts.Get("crm.opp.competitorHint")</small>
-                            }
-                            <label class="form-label" for="l-recontact">@Texts.Get("crm.opp.recontactDate")</label>
-                            <input id="l-recontact" class="form-control" type="date" @bind="reviewDate" />
-                            @if (Session.Can(CrmAccess.ActivitiesWrite))
-                            {
-                                <label class="form-check"><input type="checkbox" class="form-check-input" @bind="followUp" /> @Texts.Get("crm.opp.followUpActivity")</label>
-                            }
-                            <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrEmpty(lossReason))" @onclick="LoseAsync">@Texts.Get("crm.opp.loseDo")</button>
-                        </div>
-                        break;
-                    case Panel.Cancel:
-                        <div class="inline-form">
-                            <label class="form-label" for="c-reason">@Texts.Get("crm.opp.cancelReason")</label>
-                            <textarea id="c-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
-                            <small class="text-muted">@Texts.Get("crm.opp.cancelHelp")</small>
-                            <button type="button" class="btn btn-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(note))" @onclick="CancelAsync">@Texts.Get("crm.opp.cancel")</button>
-                        </div>
-                        break;
-                    case Panel.Reopen:
-                        <div class="inline-form">
-                            <label class="form-label" for="r-reason">@Texts.Get("crm.lead.reopenReason")</label>
-                            <textarea id="r-reason" class="form-control" rows="2" maxlength="1000" @bind="note"></textarea>
-                            <label class="form-label" for="r-stage">@Texts.Get("crm.opp.newStageReq")</label>
-                            <select id="r-stage" class="form-select" @bind="stage">
-                                @foreach (var s in OpenStages(null))
-                                {
-                                    <option value="@s.Key">@s.Label</option>
-                                }
-                            </select>
-                            <label class="form-label" for="r-date">@Texts.Get("crm.opp.newClose")</label>
-                            <input id="r-date" class="form-control" type="date" min="@Today.ToString("yyyy-MM-dd")" @bind="reviewDate" />
-                            @if (ShowAmounts)
-                            {
-                                <label class="form-label" for="r-prob">@Texts.Get("crm.opp.probabilityPct")</label>
-                                <input id="r-prob" class="form-control" type="number" min="0" max="100" step="5" @bind="reopenProbability" />
-                            }
-                            <small class="text-muted">@Texts.Get("crm.opp.reopenHelp")</small>
-                            <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note) || reviewDate is null)" @onclick="ReopenAsync">@Texts.Get("crm.lead.reopen")</button>
-                        </div>
-                        break;
-                }
-            </section>
 
             @if (HasNeedAnalysis && !CanEdit)
             {
@@ -964,6 +849,177 @@
             </aside>
         </div>
 
+        <Modal Open="panel is not null" Title="@PanelTitle" Subtitle="@opportunity.Title" Class="@(NeedsContactPicker ? "stage-dialog" : null)" OnClose="ClosePanel">
+            <ChildContent>
+                @Problems
+                <div class="stage-form">
+                    @switch (panel)
+                    {
+                        case Panel.Stage:
+                            <label class="form-label" for="o-stage">@Texts.Get("crm.opp.newStage")</label>
+                            <select id="o-stage" class="form-select" @bind="stage">
+                                @foreach (var s in OpenStages(opportunity.Stage))
+                                {
+                                    <option value="@s.Key">@s.Label</option>
+                                }
+                            </select>
+                            @if (StageRequirementItems.Count > 0)
+                            {
+                                <span class="form-label">@Texts.Get("crm.opp.requirements")</span>
+                                <ul class="stage-req">
+                                    @foreach (var item in StageRequirementItems)
+                                    {
+                                        <li class="@(item.Met is null ? null : item.Met.Value ? "is-met" : "is-missing")">
+                                            <span class="stage-req-mark" aria-hidden="true">
+                                                @if (item.Met is { } met)
+                                                {
+                                                    <AppIcon Name="@(met ? "check" : "x")" Size="16" />
+                                                }
+                                            </span>
+                                            <div>
+                                                <span>@item.Label</span>
+                                                @if (item.Met == true && item.Value is not null)
+                                                {
+                                                    <span class="stage-req-value">@item.Value</span>
+                                                }
+                                                else if (item.Met == false && CanFill(item.Name))
+                                                {
+                                                    <span class="stage-req-value">@Texts.Get("crm.opp.requirement.fillHere")</span>
+                                                    @if (IsField(item.Name, "amount"))
+                                                    {
+                                                        <div class="stage-req-amount">
+                                                            <input class="form-control" type="number" min="0" step="0.01" inputmode="decimal" aria-label="@item.Label" @bind="requiredAmount" />
+                                                            <input class="form-control" maxlength="3" aria-label="@Texts.Get("crm.lead.convertPanel.currency")" @bind="requiredCurrency" />
+                                                        </div>
+                                                    }
+                                                    else if (IsField(item.Name, "expectedCloseDate"))
+                                                    {
+                                                        <input class="form-control" type="date" aria-label="@item.Label" @bind="requiredClose" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <LookupPicker Id="o-stage-contact" LookupKey="crm.opportunity.contact" @bind-Value="requiredContact" ParentId="opportunity.CompanyId" Placeholder="@Texts.Get("crm.opp.chooseContact")" />
+                                                    }
+                                                }
+                                                else if (item.Met == false)
+                                                {
+                                                    <span class="stage-req-value">@Texts.Get("crm.opp.requirement.fillRecord")</span>
+                                                }
+                                            </div>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <label class="form-label" for="o-stage-note">@Texts.Get("crm.opp.reasonOptional")</label>
+                            <textarea id="o-stage-note" class="form-control" rows="2" maxlength="1000" @bind="note"></textarea>
+                            <small class="text-muted">@Texts.Get("crm.opp.stageHelp")</small>
+                            break;
+                        case Panel.Hold:
+                            <label class="form-label" for="h-reason">@Texts.Get("crm.opp.holdReason")</label>
+                            <textarea id="h-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                            <label class="form-label" for="h-date">@Texts.Get("crm.opp.holdReviewDate")</label>
+                            <input id="h-date" class="form-control" type="date" @bind="reviewDate" />
+                            <small class="text-muted">@Texts.Get("crm.opp.holdHelp")</small>
+                            break;
+                        case Panel.Win:
+                            <label class="form-label" for="w-date">@Texts.Get("crm.opp.actualCloseDate")</label>
+                            <input id="w-date" class="form-control" type="date" max="@Today.ToString("yyyy-MM-dd")" @bind="closeDate" />
+                            @if (ShowAmounts)
+                            {
+                                <label class="form-label" for="w-amount">@Texts.Get("crm.opp.wonAmount")</label>
+                                <input id="w-amount" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" @bind="wonAmount" />
+                                <label class="form-label" for="w-currency">@Texts.Get("crm.lead.convertPanel.currency")</label>
+                                <input id="w-currency" class="form-control" maxlength="3" @bind="wonCurrency" />
+                                <small class="text-muted">@Texts.Get("crm.opp.wonHelp", opportunity.Amount is { } a ? CrmLabels.Amount(a, opportunity.Currency) : Texts.Get("crm.opp.unknownLower"))</small>
+                            }
+                            <label class="form-label" for="w-reason">@Texts.Get("crm.opp.winReason")</label>
+                            <input id="w-reason" class="form-control" maxlength="500" @bind="note" />
+                            <label class="form-label" for="w-handover">@Texts.Get("crm.opp.handoverLabel")</label>
+                            <textarea id="w-handover" class="form-control" rows="2" maxlength="4000" @bind="handover"></textarea>
+                            break;
+                        case Panel.Lose:
+                            <label class="form-label" for="l-reason">@Texts.Get("crm.opp.lossReasonReq")</label>
+                            <select id="l-reason" class="form-select" @bind="lossReason">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var r in Lookups.Choices(CrmLists.OpportunityLossReason))
+                                {
+                                    <option value="@r.Key">@r.Label</option>
+                                }
+                            </select>
+                            <label class="form-label" for="l-note">@Texts.Get("crm.lead.description") @(Lookups.CategoryOf(CrmLists.OpportunityLossReason, lossReason) == "other" ? "*" : null)</label>
+                            <textarea id="l-note" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                            @if (Lookups.CategoryOf(CrmLists.OpportunityLossReason, lossReason) == "competitor")
+                            {
+                                <label class="form-label" for="l-competitor">@Texts.Get("crm.opp.winner")</label>
+                                <select id="l-competitor" class="form-select" @bind="winnerId">
+                                    <option value="">@Texts.Get("crm.opp.unspecified")</option>
+                                    @foreach (var c in competitors ?? [])
+                                    {
+                                        <option value="@c.Id">@c.Name</option>
+                                    }
+                                </select>
+                                <small class="text-muted">@Texts.Get("crm.opp.competitorHint")</small>
+                            }
+                            <label class="form-label" for="l-recontact">@Texts.Get("crm.opp.recontactDate")</label>
+                            <input id="l-recontact" class="form-control" type="date" @bind="reviewDate" />
+                            @if (Session.Can(CrmAccess.ActivitiesWrite))
+                            {
+                                <label class="form-check"><input type="checkbox" class="form-check-input" @bind="followUp" /> @Texts.Get("crm.opp.followUpActivity")</label>
+                            }
+                            break;
+                        case Panel.Cancel:
+                            <label class="form-label" for="c-reason">@Texts.Get("crm.opp.cancelReason")</label>
+                            <textarea id="c-reason" class="form-control" rows="2" maxlength="500" @bind="note"></textarea>
+                            <small class="text-muted">@Texts.Get("crm.opp.cancelHelp")</small>
+                            break;
+                        case Panel.Reopen:
+                            <label class="form-label" for="r-reason">@Texts.Get("crm.lead.reopenReason")</label>
+                            <textarea id="r-reason" class="form-control" rows="2" maxlength="1000" @bind="note"></textarea>
+                            <label class="form-label" for="r-stage">@Texts.Get("crm.opp.newStageReq")</label>
+                            <select id="r-stage" class="form-select" @bind="stage">
+                                @foreach (var s in OpenStages(null))
+                                {
+                                    <option value="@s.Key">@s.Label</option>
+                                }
+                            </select>
+                            <label class="form-label" for="r-date">@Texts.Get("crm.opp.newClose")</label>
+                            <input id="r-date" class="form-control" type="date" min="@Today.ToString("yyyy-MM-dd")" @bind="reviewDate" />
+                            @if (ShowAmounts)
+                            {
+                                <label class="form-label" for="r-prob">@Texts.Get("crm.opp.probabilityPct")</label>
+                                <input id="r-prob" class="form-control" type="number" min="0" max="100" step="5" @bind="reopenProbability" />
+                            }
+                            <small class="text-muted">@Texts.Get("crm.opp.reopenHelp")</small>
+                            break;
+                    }
+                </div>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ClosePanel">@Texts.Get("common.dismiss")</button>
+                @switch (panel)
+                {
+                    case Panel.Stage:
+                        <button type="button" class="btn btn-primary" disabled="@(busy || stage == opportunity.Stage)" aria-busy="@(busy ? "true" : "false")" @onclick="ChangeStageAsync">@Texts.Get("crm.opp.changeStageDo")</button>
+                        break;
+                    case Panel.Hold:
+                        <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note) || reviewDate is null)" aria-busy="@(busy ? "true" : "false")" @onclick="HoldAsync">@Texts.Get("crm.opp.hold")</button>
+                        break;
+                    case Panel.Win:
+                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="WinAsync">@Texts.Get("crm.opp.winDo")</button>
+                        break;
+                    case Panel.Lose:
+                        <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrEmpty(lossReason))" aria-busy="@(busy ? "true" : "false")" @onclick="LoseAsync">@Texts.Get("crm.opp.loseDo")</button>
+                        break;
+                    case Panel.Cancel:
+                        <button type="button" class="btn btn-danger" disabled="@(busy || string.IsNullOrWhiteSpace(note))" aria-busy="@(busy ? "true" : "false")" @onclick="CancelAsync">@Texts.Get("crm.opp.cancel")</button>
+                        break;
+                    case Panel.Reopen:
+                        <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(note) || reviewDate is null)" aria-busy="@(busy ? "true" : "false")" @onclick="ReopenAsync">@Texts.Get("crm.lead.reopen")</button>
+                        break;
+                }
+            </Footer>
+        </Modal>
+
         <Drawer Open="addingActivity" Label="@Texts.Get("crm.activities.new")" OnClose="() => addingActivity = false">
             <ActivityEditor Lookups="Lookups" FixedCompanyId="opportunity.CompanyId" FixedOpportunityId="Id" Saved="ActivitySavedAsync" Cancelled="() => addingActivity = false" />
         </Drawer>
@@ -983,8 +1039,6 @@
     private IReadOnlyList<ActivityDto>? activities;
     private IReadOnlyList<QuoteDto>? quotes;
     private IReadOnlyList<QuoteLineDto>? primaryLines;
-    private ElementReference panelFirst;
-    private bool focusPanel;
     private string? quoteNotice;
     private bool quoteNoticeFailed;
     private IReadOnlyList<OpportunityHistoryDto>? history;
@@ -1033,6 +1087,13 @@
     private bool addingActivity;
     private bool busy;
     private int staleDays = 30;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> stageRequirements = new Dictionary<string, IReadOnlyList<string>>();
+
+    // Aşama penceresinde doldurulan eksik koşul alanları.
+    private decimal? requiredAmount;
+    private string requiredCurrency = Regional.Currency;
+    private DateOnly? requiredClose;
+    private Guid? requiredContact;
 
     private Guid? newContact;
     private bool newPrimary;
@@ -1074,13 +1135,6 @@
 
     private bool CanEdit => Session.Can(CrmAccess.OpportunitiesWrite);
 
-    private bool AnyAction => opportunity is not null && (opportunity.Status switch
-    {
-        OpportunityStatus.Open => CanStage || CanClose,
-        OpportunityStatus.OnHold => CanStage,
-        _ => CanReopen,
-    });
-
     private decimal? Weighted => opportunity is { Amount: { } a, Probability: { } p } ? decimal.Round(a * p / 100m, 2, MidpointRounding.AwayFromZero) : null;
 
     private int? InactiveDays
@@ -1100,39 +1154,137 @@
 
     private int? StageDays => opportunity?.StageEnteredAt is { } entered ? (int)(DateTimeOffset.UtcNow - entered).TotalDays : null;
 
-    /// <summary>Hunide bir aşama seçildi: aşamayı doğrudan değiştirmez, ilgili işlem panelini açar (doğrulama oradan çalışır).</summary>
+    /// <summary>Sıradaki açık kategorili aşama; yoksa "Sonraki aşama" düğmesi çizilmez.</summary>
+    private Modulix.Shared.Customization.ChoiceValueDto? NextStage =>
+        PipelineStages.SkipWhile(s => s.Key != opportunity?.Stage).Skip(1)
+            .FirstOrDefault(s => (s.Category ?? CrmLists.StageCategories.Open) == CrmLists.StageCategories.Open);
+
+    private bool HasStageOfCategory(string category) => PipelineStages.Any(s => s.Category == category);
+
+    /// <summary>Hunide bir aşama seçildi: aşamayı doğrudan değiştirmez, ilgili işlem penceresini açar (doğrulama oradan çalışır).</summary>
     private void ChooseStage(Modulix.Shared.Customization.ChoiceValueDto step)
     {
         var category = step.Category ?? CrmLists.StageCategories.Open;
         var target = category == CrmLists.StageCategories.Won ? Panel.Win : category == CrmLists.StageCategories.Lost ? Panel.Lose : Panel.Stage;
-        if (panel != target)
-        {
-            Toggle(target);
-        }
-
+        OpenPanel(target);
         if (target == Panel.Stage)
         {
             stage = step.Key;
         }
-
-        focusPanel = true;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    /// <summary>Hedef aşamanın koşulu. <see cref="Met"/> boşsa alan kullanıcıdan gizlidir, dolu mu bilinmez.</summary>
+    private sealed record RequirementItem(string Name, string Label, bool? Met, string? Value);
+
+    private static bool IsField(string name, string field) => string.Equals(name, field, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Sunucudaki denetimle aynı eşleme: alan adı büyük/küçük harfe bakmadan kayıt alanıyla eşleşir, tanınmayan ad atlanır.</summary>
+    private IReadOnlyList<RequirementItem> StageRequirementItems
     {
-        if (focusPanel && panel is not null)
+        get
         {
-            focusPanel = false;
-            try
+            var names = stageRequirements.FirstOrDefault(r => IsField(r.Key, stage)).Value;
+            if (opportunity is null || names is null)
             {
-                await panelFirst.FocusAsync();
+                return [];
             }
-            catch (InvalidOperationException)
+
+            var record = System.Text.Json.JsonSerializer.SerializeToElement(opportunity, System.Text.Json.JsonSerializerOptions.Web);
+            List<RequirementItem> items = [];
+            foreach (var name in names)
             {
-                // Panelin ilk alanı henüz çizilmediyse odak taşınmaz.
+                var property = record.EnumerateObject().FirstOrDefault(p => IsField(p.Name, name));
+                if (property.Value.ValueKind == System.Text.Json.JsonValueKind.Undefined)
+                {
+                    continue;
+                }
+
+                var hidden = !ShowAmounts && (IsField(name, "amount") || IsField(name, "customerBudget") || IsField(name, "probability"));
+                var blank = property.Value.ValueKind switch
+                {
+                    System.Text.Json.JsonValueKind.Null => true,
+                    System.Text.Json.JsonValueKind.String => string.IsNullOrWhiteSpace(property.Value.GetString()),
+                    System.Text.Json.JsonValueKind.Array => property.Value.GetArrayLength() == 0,
+                    _ => false,
+                };
+                items.Add(new(property.Name, RequirementLabel(property.Name), hidden ? null : !blank, RequirementValue(property.Name)));
             }
+
+            return items;
         }
     }
+
+    private static string RequirementLabel(string name) => name switch
+    {
+        "amount" => Texts.Get("crm.opp.kpi.amount"),
+        "expectedCloseDate" => Texts.Get("crm.opp.kpi.expectedClose"),
+        "contactId" => Texts.Get("crm.opp.mainContact"),
+        "ownerId" => Texts.Get("common.field.owner"),
+        "type" => Texts.Get("crm.company.editor.kind"),
+        "source" => Texts.Get("crm.opp.acquisition"),
+        "description" => Texts.Get("crm.lead.description"),
+        "probability" => Texts.Get("crm.opportunities.col.probability"),
+        "customerBudget" => Texts.Get("crm.opp.customerBudget"),
+        "targetDecisionDate" => Texts.Get("crm.opp.targetDecision"),
+        "nextAction" => Texts.Get("crm.opportunities.col.nextAction"),
+        "serviceScope" => Texts.Get("crm.leads.filter.scope"),
+        "needDescription" => Texts.Get("crm.lead.need"),
+        "currentProblem" => Texts.Get("crm.opp.currentProblem"),
+        "expectedBenefit" => Texts.Get("crm.opp.expectedBenefit"),
+        "scope" => Texts.Get("crm.opp.scope"),
+        "successCriteria" => Texts.Get("crm.opp.successCriteria"),
+        "risks" => Texts.Get("crm.opp.risks"),
+        "decisionProcess" => Texts.Get("crm.opp.decisionProcess"),
+        _ => name,
+    };
+
+    private string? RequirementValue(string name) => name switch
+    {
+        "amount" when opportunity?.Amount is { } amount => CrmLabels.Amount(amount, opportunity.Currency),
+        "expectedCloseDate" when opportunity?.ExpectedCloseDate is { } close => CrmLabels.Date(close),
+        "contactId" when opportunity?.ContactId is { } contactId => Lookups.ContactName(contactId),
+        _ => null,
+    };
+
+    /// <summary>Eksik alan pencerede doldurulabilir mi? Yazma izni ister; tutar kaynağı ürün satırlarıysa tutar elle girilmez.</summary>
+    private bool CanFill(string name) =>
+        CanEdit && (IsField(name, "expectedCloseDate") || IsField(name, "contactId")
+            || (IsField(name, "amount") && ShowAmounts && opportunity?.AmountSource != "Lines"));
+
+    private bool IsFillable(string field) => StageRequirementItems.Any(i => i.Met == false && IsField(i.Name, field) && CanFill(i.Name));
+
+    private bool NeedsContactPicker => panel == Panel.Stage && IsFillable("contactId");
+
+    private string PanelTitle => panel switch
+    {
+        Panel.Hold => Texts.Get("crm.opp.hold"),
+        Panel.Win => Texts.Get("crm.opportunity-status.won"),
+        Panel.Lose => Texts.Get("crm.opportunity-status.lost"),
+        Panel.Cancel => Texts.Get("crm.opp.cancel"),
+        Panel.Reopen => Texts.Get("crm.lead.reopen"),
+        _ => Texts.Get("crm.opp.changeStage"),
+    };
+
+    private RenderFragment Problems => __builder =>
+    {
+        @if (message is not null)
+        {
+            <div class="alert alert-danger" role="alert">@message</div>
+        }
+        @if (actionErrors is { Count: > 0 })
+        {
+            <ul class="alert alert-danger">
+                @foreach (var (errorField, texts) in actionErrors)
+                {
+                    @* İleti "bu alan" der; hangi alan olduğu başına yazılır. *@
+                    @foreach (var text in texts)
+                    {
+                        <li><strong>@RequirementLabel(errorField):</strong> @text</li>
+                    }
+                }
+            </ul>
+        }
+    };
 
     private bool HasNeedAnalysis => opportunity?.ServiceScope is { Count: > 0 } || NeedFields.Any(f => !string.IsNullOrWhiteSpace(f.Text));
 
@@ -1153,18 +1305,47 @@
 
         await Lookups.LoadAsync(contacts: true);
         await ActivityNames.LoadAsync();
-        staleDays = (await Api.GetAsync<OpportunitySettingsDto>("/api/crm/opportunities/settings")).Value?.StaleDays ?? 30;
+        var settings = (await Api.GetAsync<OpportunitySettingsDto>("/api/crm/opportunities/settings")).Value;
+        staleDays = settings?.StaleDays ?? 30;
+        stageRequirements = settings?.StageRequirements ?? new Dictionary<string, IReadOnlyList<string>>();
         await LoadAsync();
     }
 
     private IEnumerable<Modulix.Shared.Customization.ChoiceValueDto> OpenStages(string? current) =>
         Lookups.Choices(CrmLists.OpportunityStage, current).Where(s => s.Category == CrmLists.StageCategories.Open);
 
-    private void Toggle(string name)
+    private void OpenPanel(string name)
     {
-        panel = panel == name ? null : name;
+        panel = name;
+        message = null;
+        actionErrors = null;
         note = null;
-        stage = opportunity is null ? string.Empty : panel == Panel.Reopen ? OpenStages(null).FirstOrDefault()?.Key ?? string.Empty : opportunity.Stage;
+        handover = null;
+        lossReason = string.Empty;
+        winnerId = string.Empty;
+        followUp = false;
+        reviewDate = null;
+        closeDate = null;
+        wonAmount = null;
+        wonCurrency = Regional.Currency;
+        reopenProbability = null;
+        requiredAmount = null;
+        requiredCurrency = opportunity?.Currency ?? Regional.Currency;
+        requiredClose = null;
+        requiredContact = null;
+        stage = opportunity is null ? string.Empty : name == Panel.Reopen ? OpenStages(null).FirstOrDefault()?.Key ?? string.Empty : opportunity.Stage;
+    }
+
+    private void ClosePanel()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        panel = null;
+        message = null;
+        actionErrors = null;
     }
 
     private async Task LoadAsync()
@@ -1215,11 +1396,6 @@
         if (result.IsSuccess)
         {
             panel = null;
-            note = null;
-            handover = null;
-            lossReason = string.Empty;
-            followUp = false;
-            reviewDate = null;
             notice = ActionNotice(result.Value!);
             await LoadAsync();
             return;
@@ -1245,7 +1421,49 @@
         return parts.Count == 0 ? null : string.Join(' ', parts);
     }
 
-    private Task ChangeStageAsync() => RunAsync("stage", new ChangeOpportunityStageRequest(opportunity!.Version, stage, note));
+    /// <summary>Pencerede doldurulan koşul alanı varsa önce kayıt güncellenir, dönen sürümle aşama değiştirilir.</summary>
+    private async Task ChangeStageAsync()
+    {
+        if (busy || opportunity is not { } o)
+        {
+            return;
+        }
+
+        var amount = IsFillable("amount") ? requiredAmount : null;
+        var close = IsFillable("expectedCloseDate") ? requiredClose : null;
+        var contact = IsFillable("contactId") ? requiredContact : null;
+        if (amount is not null || close is not null || contact is not null)
+        {
+            busy = true;
+            message = null;
+            actionErrors = null;
+            var saved = await Api.PutAsync<OpportunityDto>($"/api/crm/opportunities/{o.Id}", SaveRequest(o) with
+            {
+                ContactId = contact ?? o.ContactId,
+                Amount = amount ?? o.Amount,
+                Currency = amount is null ? o.Currency : requiredCurrency,
+                ExpectedCloseDate = close ?? o.ExpectedCloseDate,
+            });
+            if (!saved.IsSuccess)
+            {
+                busy = false;
+                message = saved.Error;
+                actionErrors = saved.FieldErrors;
+                return;
+            }
+
+            opportunity = saved.Value!;
+        }
+
+        await RunAsync("stage", new ChangeOpportunityStageRequest(opportunity!.Version, stage, note));
+    }
+
+    /// <summary>Tipli PUT kaydın tamamını yazar: mevcut değerlerden istek kurulur, değişen alanlar <c>with</c> ile verilir.</summary>
+    private static SaveOpportunityRequest SaveRequest(OpportunityDto o) => new(
+        o.Title, o.CompanyId, o.ContactId, o.Stage, o.Amount, o.Currency, o.ExpectedCloseDate, o.Notes, o.Version,
+        o.Probability, o.LostReason, o.OwnerId, o.Custom, o.Description, o.Priority, o.Type, o.Source, o.CustomerBudget, o.BudgetStatus,
+        o.NeedDescription, o.CurrentProblem, o.ExpectedBenefit, o.Scope, o.SuccessCriteria, o.Risks, o.DecisionProcess, o.TargetDecisionDate,
+        o.NextAction, o.NextActionDate, o.ServiceScope, o.CampaignId, o.PriceListId, o.AmountSource);
 
     private Task HoldAsync() => RunAsync("hold", new HoldOpportunityRequest(opportunity!.Version, note ?? string.Empty, reviewDate ?? default));
 
@@ -1495,11 +1713,7 @@
         busy = true;
         pricingMessage = null;
         pricingErrors = null;
-        var request = new SaveOpportunityRequest(
-            o.Title, o.CompanyId, o.ContactId, o.Stage, o.Amount, o.Currency, o.ExpectedCloseDate, o.Notes, o.Version,
-            o.Probability, o.LostReason, o.OwnerId, o.Custom, o.Description, o.Priority, o.Type, o.Source, o.CustomerBudget, o.BudgetStatus,
-            o.NeedDescription, o.CurrentProblem, o.ExpectedBenefit, o.Scope, o.SuccessCriteria, o.Risks, o.DecisionProcess, o.TargetDecisionDate,
-            o.NextAction, o.NextActionDate, o.ServiceScope, o.CampaignId, priceListId, amountSource);
+        var request = SaveRequest(o) with { PriceListId = priceListId, AmountSource = amountSource };
         var result = await Api.PutAsync<OpportunityDto>($"/api/crm/opportunities/{o.Id}", request);
         busy = false;
         if (!result.IsSuccess)

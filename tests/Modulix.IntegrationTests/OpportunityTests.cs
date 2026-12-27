@@ -144,6 +144,19 @@ public class OpportunityTests(ModulixApiFactory factory) : IClassFixture<Modulix
     }
 
     [Fact]
+    public async Task Settings_return_the_stage_requirements_used_by_the_stage_dialog()
+    {
+        var (client, _, _) = await ClientAsync();
+        using var _c = client;
+
+        var settings = await client.GetFromJsonAsync<OpportunitySettingsDto>("/api/crm/opportunities/settings");
+
+        Assert.NotNull(settings?.StageRequirements);
+        Assert.Equal(["amount", "expectedCloseDate"], settings.StageRequirements["Proposal"]);
+        Assert.Equal(["amount", "expectedCloseDate", "contactId"], settings.StageRequirements["Negotiation"]);
+    }
+
+    [Fact]
     public async Task Manual_probability_survives_stage_changes_and_closing_sets_it_explicitly()
     {
         var (client, _, _) = await ClientAsync();

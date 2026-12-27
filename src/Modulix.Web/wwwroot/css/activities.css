@@ -693,6 +693,77 @@ button.pipeline-label {
         box-shadow: inset 0 0 0 2px var(--mx-brand-primary);
     }
 
+/* ---- Aşama kartı: huni + eylem satırı; aşama penceresindeki koşul listesi ---- */
+.stage-card {
+    margin-bottom: var(--mx-space-4);
+    padding: var(--mx-space-4);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+    .stage-card .pipeline {
+        margin-bottom: var(--mx-space-3);
+    }
+
+.stage-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--mx-space-2);
+}
+
+.stage-info {
+    margin-right: auto;
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-label);
+}
+
+.stage-form {
+    display: grid;
+    gap: var(--mx-space-2);
+}
+
+.stage-req {
+    display: grid;
+    gap: var(--mx-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+    .stage-req li {
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr);
+        gap: var(--mx-space-2);
+    }
+
+    .stage-req .is-met .stage-req-mark {
+        color: var(--mx-tone-success-fg);
+    }
+
+    .stage-req .is-missing .stage-req-mark {
+        color: var(--mx-tone-danger-fg);
+    }
+
+.stage-req-value {
+    margin-left: var(--mx-space-2);
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-label);
+}
+
+.stage-req-amount {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem;
+    gap: var(--mx-space-2);
+}
+
+/* Kişi seçimi olan aşama penceresi: açılan arama listesine yer açar. */
+.mx-modal.stage-dialog {
+    min-height: min(34rem, calc(100vh - 2 * var(--mx-space-6)));
+}
+
 /* ---- Gösterge şeridi ---- */
 /* Hücre çizgileri 1px boşluktan gelir: hangi kolon sayısına sarılırsa sarılsın düzgün kalır. */
 .kpi-strip {
