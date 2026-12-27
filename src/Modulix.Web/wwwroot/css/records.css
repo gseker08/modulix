@@ -595,3 +595,112 @@ section[aria-labelledby] > h2 {
 .approval-reasons {
     margin-bottom: .5rem;
 }
+
+/* ---- Not kartları ve ek hapları (NotesPanel, ADR-0057) ---- */
+.note-list {
+    display: grid;
+    gap: var(--mx-space-3);
+}
+
+.note-card {
+    min-width: 0;
+    padding: var(--mx-space-4);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+.note-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+    margin-bottom: var(--mx-space-2);
+}
+
+.note-author {
+    color: var(--mx-text-primary);
+}
+
+.note-date {
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-helper);
+}
+
+.note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-1);
+    margin-left: auto;
+}
+
+.note-card .note-body {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+/* Gizli dosya girdisi klavyeyle odaklanınca görünen düğme (etiket) çerçevelenir. */
+.file-trigger:focus-within {
+    outline: 2px solid var(--mx-brand-primary);
+    outline-offset: 2px;
+}
+
+.file-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.note-card .file-pills {
+    margin-top: var(--mx-space-3);
+}
+
+.file-pill {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+    max-width: 100%;
+    padding: var(--mx-space-1) var(--mx-space-3);
+    border: 1px solid var(--mx-border);
+    border-radius: 999px;
+    font-size: var(--mx-fs-helper);
+}
+
+    .file-pill a {
+        color: var(--mx-text-primary);
+        font-weight: 700;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+    }
+
+    .file-pill small {
+        color: var(--mx-text-secondary);
+    }
+
+.note-toolbar > .view-tabs {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.note-toolbar > .btn {
+    margin-left: auto;
+}
+
+.note-compose-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+    margin-top: var(--mx-space-3);
+}
+
+    .note-compose-actions > .btn-outline-secondary {
+        margin-left: auto;
+    }

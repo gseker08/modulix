@@ -22,6 +22,8 @@
     }
     else
     {
+        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="user" Size="24" /></span>
@@ -101,7 +103,7 @@
                         @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa salt okunur. *@
                         @if (Session.Can(CrmAccess.ContactsWrite))
                         {
-                            <ContactEditor Embedded="true" Contact="contact" Lookups="Lookups" Saved="ContactSaved" Deleted="ContactDeleted" />
+                            <ContactEditor Embedded="true" DirtyChanged="d => editorDirty = d" Contact="contact" Lookups="Lookups" Saved="ContactSaved" Deleted="ContactDeleted" />
                         }
                         else
                         {
@@ -275,7 +277,7 @@
 
     <RecordAccessDialog Open="accessOpen" EntityKey="contacts" RecordId="Id" RecordName="@(contact is null ? null : $"{contact.FirstName} {contact.LastName}")" OnClose="() => accessOpen = false" />
 
-    <Modal Open="editingLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@editingLink?.CompanyName" Class="form-dialog" OnClose="() => editingLink = null">
+    <Modal KeepOpen="true" Open="editingLink is not null" Title="@Texts.Get("crm.link.editor.edit")" Subtitle="@editingLink?.CompanyName" Class="form-dialog" OnClose="() => editingLink = null">
         <ChildContent>
             @if (editingLink is { } editing)
             {
@@ -320,12 +322,15 @@
 
     private readonly TabState tabs = new(TabGeneral);
 
+    /// <summary>Kayıt formunda kaydedilmemiş değişiklik var; sekme başlığında işaretlenir.</summary>
+    private bool editorDirty;
+
     /// <summary>Sekmeler: yalnızca kullanıcının görebildiği bölümler.</summary>
     private IReadOnlyList<TabItem> ContactTabs
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record")), new(TabCompanies, Texts.Get("crm.contact.companies.title"), links?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty), new(TabCompanies, Texts.Get("crm.contact.companies.title"), links?.Count)];
             if (Session.Can(CrmAccess.ActivitiesRead))
             {
                 list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activityTotal));

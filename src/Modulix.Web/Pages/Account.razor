@@ -1,6 +1,7 @@
 @page "/hesabim"
 @inject ApiClient Api
 @inject SessionState Session
+@inject NavigationManager Navigation
 
 <PageTitle>@Texts.Get("account.title") · Modulix</PageTitle>
 
@@ -13,7 +14,7 @@
     {
         <div class="alert alert-warning" role="alert">
             <strong>@Session.ActiveTenantName</strong> @Texts.Get("account.twoFactorRequired.text")
-            <a href="hesabim#iki-adim">@Texts.Get("account.twoFactorRequired.link")</a>.
+            <a href="hesabim#iki-adim" @onclick="() => tabs.Select(TabSecurity)">@Texts.Get("account.twoFactorRequired.link")</a>.
         </div>
     }
     else if (RecoveryCodeUsed)
@@ -33,115 +34,125 @@
     }
     else
     {
-        <form class="record-form settings-group" novalidate @onsubmit="SaveNameAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("account.profile.title")</h2>
-            <Notice Text="@nameNotice" Failed="nameFailed" />
-            <div class="mb-3">
-                <label class="form-label" for="displayName">@Texts.Get("account.profile.name")</label>
-                <input id="displayName" class="form-control" maxlength="200" autocomplete="name" @bind="displayName" @bind:event="oninput" />
-                <FieldError Field="displayName" Errors="nameErrors" />
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || displayName.Trim() == profile.DisplayName)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-            </div>
-        </form>
+        <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("account.title")" />
 
-        <form class="record-form settings-group" novalidate @onsubmit="SaveLanguageAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("account.language.title")</h2>
-            <Notice Text="@languageNotice" Failed="languageFailed" />
-            <div class="mb-3">
-                <label class="form-label" for="language">@Texts.Get("account.language.label")</label>
-                <select id="language" class="form-select" @bind="language">
-                    <option value="">@Texts.Get("account.language.tenantDefault")</option>
-                    @foreach (var option in LanguageCodes.All)
-                    {
-                        <option value="@option.Code">@option.Name</option>
-                    }
-                </select>
-                <FieldError Field="language" Errors="languageErrors" />
-                <div class="form-text">@Texts.Get("account.language.help")</div>
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || language == (profile.PreferredLanguage ?? string.Empty))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-            </div>
-        </form>
-
-        <form class="record-form settings-group" novalidate @onsubmit="ChangeEmailAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("account.email.title")</h2>
-            <Notice Text="@emailNotice" Failed="emailFailed" />
-            <p>@Texts.Strong("account.email.current", profile.Email)</p>
-            <div class="form-grid">
+        <TabPanel State="tabs" Key="@TabProfile">
+            <form class="record-form settings-group" novalidate @onsubmit="SaveNameAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("account.profile.title")</h2>
+                <Notice Text="@nameNotice" Failed="nameFailed" />
                 <div class="mb-3">
-                    <label class="form-label" for="newEmail">@Texts.Get("account.email.new")</label>
-                    <input id="newEmail" class="form-control" type="email" autocomplete="email" @bind="newEmail" @bind:event="oninput" />
-                    <FieldError Field="email" Errors="emailErrors" />
+                    <label class="form-label" for="displayName">@Texts.Get("account.profile.name")</label>
+                    <input id="displayName" class="form-control" maxlength="200" autocomplete="name" @bind="displayName" @bind:event="oninput" />
+                    <FieldError Field="displayName" Errors="nameErrors" />
                 </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || displayName.Trim() == profile.DisplayName)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </form>
+
+            <form class="record-form settings-group" novalidate @onsubmit="SaveLanguageAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("account.language.title")</h2>
+                <Notice Text="@languageNotice" Failed="languageFailed" />
                 <div class="mb-3">
-                    <label class="form-label" for="emailPassword">@Texts.Get("account.currentPassword")</label>
-                    <input id="emailPassword" class="form-control" type="password" autocomplete="current-password" @bind="emailPassword" />
-                    <FieldError Field="currentPassword" Errors="emailErrors" />
+                    <label class="form-label" for="language">@Texts.Get("account.language.label")</label>
+                    <select id="language" class="form-select" @bind="language">
+                        <option value="">@Texts.Get("account.language.tenantDefault")</option>
+                        @foreach (var option in LanguageCodes.All)
+                        {
+                            <option value="@option.Code">@option.Name</option>
+                        }
+                    </select>
+                    <FieldError Field="language" Errors="languageErrors" />
+                    <div class="form-text">@Texts.Get("account.language.help")</div>
                 </div>
-            </div>
-            <div class="form-text mb-3">@Texts.Get("account.email.help")</div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(newEmail))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("account.email.send")</button>
-            </div>
-        </form>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || language == (profile.PreferredLanguage ?? string.Empty))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                </div>
+            </form>
 
-        <section class="record-form settings-group">
-            <h2>@Texts.Get("account.password.title")</h2>
-            <Notice Text="@passwordNotice" Failed="passwordFailed" />
-            <div class="mb-3">
-                <label class="form-label" for="currentPassword">@Texts.Get("account.currentPassword")</label>
-                <input id="currentPassword" class="form-control" type="password" autocomplete="current-password" @bind="currentPassword" />
-                <FieldError Field="currentPassword" Errors="passwordErrors" />
-            </div>
-            <PasswordForm @key="passwordFormKey" Email="@profile.Email" Errors="passwordErrors" Busy="busy" Submit="ChangePasswordAsync" ButtonText="@Texts.Get("account.password.submit")" />
-            <div class="form-text">@Texts.Get("account.password.help")</div>
-        </section>
-
-        <TwoFactorSection />
-
-        <AccessKeysSection />
-
-        <section class="record-form settings-group">
-            <h2>@Texts.Get("account.sessions.title")</h2>
-            <Notice Text="@sessionNotice" Failed="sessionFailed" />
-            @if (sessions is null)
-            {
-                <LoadingState />
-            }
-            else
-            {
-                <ul class="session-list">
-                    @foreach (var session in sessions)
-                    {
-                        <li class="session-item">
-                            <div>
-                                <strong>@session.Device</strong>
-                                @if (session.IsCurrent)
-                                {
-                                    <span class="badge user-active ms-1">@Texts.Get("account.sessions.current")</span>
-                                }
-                                <div class="text-muted small">
-                                    @Texts.Get("account.sessions.meta", session.IpAddress ?? Texts.Get("account.sessions.unknownIp"), CrmLabels.Time(session.LastSeenAt), CrmLabels.Time(session.CreatedAt))
-                                </div>
-                            </div>
-                            @if (!session.IsCurrent)
-                            {
-                                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => CloseAsync(session)">@Texts.Get("account.sessions.close")</button>
-                            }
-                        </li>
-                    }
-                </ul>
-                @if (sessions.Count > 1)
-                {
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="CloseOthersAsync">@Texts.Get("account.sessions.closeOthers")</button>
+            <form class="record-form settings-group" novalidate @onsubmit="ChangeEmailAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("account.email.title")</h2>
+                <Notice Text="@emailNotice" Failed="emailFailed" />
+                <p>@Texts.Strong("account.email.current", profile.Email)</p>
+                <div class="form-grid">
+                    <div class="mb-3">
+                        <label class="form-label" for="newEmail">@Texts.Get("account.email.new")</label>
+                        <input id="newEmail" class="form-control" type="email" autocomplete="email" @bind="newEmail" @bind:event="oninput" />
+                        <FieldError Field="email" Errors="emailErrors" />
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="emailPassword">@Texts.Get("account.currentPassword")</label>
+                        <input id="emailPassword" class="form-control" type="password" autocomplete="current-password" @bind="emailPassword" />
+                        <FieldError Field="currentPassword" Errors="emailErrors" />
+                    </div>
+                </div>
+                <div class="form-text mb-3">@Texts.Get("account.email.help")</div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(newEmail))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("account.email.send")</button>
+                </div>
+            </form>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabSecurity">
+            <section class="record-form settings-group">
+                <h2>@Texts.Get("account.password.title")</h2>
+                <Notice Text="@passwordNotice" Failed="passwordFailed" />
+                <div class="mb-3">
+                    <label class="form-label" for="currentPassword">@Texts.Get("account.currentPassword")</label>
+                    <input id="currentPassword" class="form-control" type="password" autocomplete="current-password" @bind="currentPassword" />
+                    <FieldError Field="currentPassword" Errors="passwordErrors" />
+                </div>
+                <PasswordForm @key="passwordFormKey" Email="@profile.Email" Errors="passwordErrors" Busy="busy" Submit="ChangePasswordAsync" ButtonText="@Texts.Get("account.password.submit")" />
+                <div class="form-text">@Texts.Get("account.password.help")</div>
+            </section>
+
+            <TwoFactorSection />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabSessions">
+            <section class="record-form settings-group">
+                <h2>@Texts.Get("account.sessions.title")</h2>
+                <Notice Text="@sessionNotice" Failed="sessionFailed" />
+                @if (sessions is null)
+                {
+                    <LoadingState />
                 }
-            }
-        </section>
+                else
+                {
+                    <ul class="session-list">
+                        @foreach (var session in sessions)
+                        {
+                            <li class="session-item">
+                                <div>
+                                    <strong>@session.Device</strong>
+                                    @if (session.IsCurrent)
+                                    {
+                                        <span class="badge user-active ms-1">@Texts.Get("account.sessions.current")</span>
+                                    }
+                                    <div class="text-muted small">
+                                        @Texts.Get("account.sessions.meta", session.IpAddress ?? Texts.Get("account.sessions.unknownIp"), CrmLabels.Time(session.LastSeenAt), CrmLabels.Time(session.CreatedAt))
+                                    </div>
+                                </div>
+                                @if (!session.IsCurrent)
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick="() => CloseAsync(session)">@Texts.Get("account.sessions.close")</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (sessions.Count > 1)
+                    {
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-outline-danger" disabled="@busy" @onclick="CloseOthersAsync">@Texts.Get("account.sessions.closeOthers")</button>
+                        </div>
+                    }
+                }
+            </section>
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabAssistant">
+            <AccessKeysSection />
+        </TabPanel>
     }
 </AuthGate>
 
@@ -149,6 +160,21 @@
     [SupplyParameterFromQuery(Name = "kurtarma")] public int? RecoveryCode { get; set; }
 
     private bool RecoveryCodeUsed => RecoveryCode == 1;
+
+    private const string TabProfile = "profil";
+    private const string TabSecurity = "guvenlik";
+    private const string TabSessions = "oturumlar";
+    private const string TabAssistant = "asistan";
+
+    private readonly TabState tabs = new(TabProfile);
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(TabProfile, Texts.Get("account.profile.title")),
+        new(TabSecurity, Texts.Get("account.tab.security")),
+        new(TabSessions, Texts.Get("account.sessions.title"), Count: sessions?.Count),
+        new(TabAssistant, Texts.Get("account.tab.assistant")),
+    ];
 
     private AccountProfileResponse? profile;
     private List<SessionDto>? sessions;
@@ -182,6 +208,16 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // İki adımlı doğrulama isteği, kurtarma koduyla giriş ve bölüm bağlantıları ilgili sekmede açılır.
+        if (Session.TwoFactorRequired || RecoveryCodeUsed || Navigation.Uri.EndsWith("#iki-adim", StringComparison.Ordinal))
+        {
+            tabs.Select(TabSecurity);
+        }
+        else if (Navigation.Uri.EndsWith("#erisim-anahtarlari", StringComparison.Ordinal))
+        {
+            tabs.Select(TabAssistant);
+        }
+
         var result = await Api.GetAsync<AccountProfileResponse>("/api/account");
         loadError = result.Error;
         if (result.Value is { } loaded)

@@ -1207,6 +1207,18 @@ tr.done td.primary {
     margin-bottom: 1.5rem;
 }
 
+/* Kaydın eylem düğmeleri: yan yana, sığmayınca alt satıra; arama seçicisi satırı kaplamaz. */
+.action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+}
+
+    .action-row > .lookup {
+        flex: 0 1 18rem;
+    }
+
 .section-header {
     display: flex;
     align-items: center;
