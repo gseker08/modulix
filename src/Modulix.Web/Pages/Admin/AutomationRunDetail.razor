@@ -7,7 +7,7 @@
 @* Otomasyon çalışması ayrıntısı (ADR-0027, Dilim 5b): adımlar, deneme sayısı, sonuç özeti; başarısızı yeniden dene, bitmemişi iptal et.
    Okuma core.automation-logs.read, yeniden deneme ve iptal core.automation.run ister. Düğmeleri gizlemek yetki değildir, sunucu uygular. *@
 <AuthGate Permission="@CoreAccess.ReadAutomationLogs">
-    <a class="back-link" href="yonetim/otomasyon/calismalar">← @Texts.Get("admin.automationRuns.title")</a>
+    <a class="back-link" href="yonetim/gunlukler/otomasyon">← @Texts.Get("admin.automationRuns.title")</a>
 
     @if (detail is null)
     {

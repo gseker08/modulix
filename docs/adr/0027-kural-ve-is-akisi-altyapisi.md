@@ -453,6 +453,8 @@ Ekranların kullandığı uçların dört kural testi (mutlu yol, hata, tenant i
 
 ### Dilim 5b: Çalışma geçmişi, yeniden deneme, iptal (6 Kasım 2026)
 
+> **Güncelleme (27 Aralık 2026):** çalışma listesi "Yönetim > Günlükler > Otomasyon çalışmaları" sekmesindedir (`/yonetim/gunlukler/otomasyon`, `?kural=` aynen); eski `/yonetim/otomasyon/calismalar` adresi yönlendirilir, ayrıntı adresi değişmedi.
+
 - **Ekranlar:** `/yonetim/otomasyon/calismalar` (liste: durum görünümü, `?kural=` ile tek kurala süzme, sayfalama; `core.automation-logs.read`) ve `/yonetim/otomasyon/calismalar/{id}` (çalışma bilgisi, adım tablosu: sıra, adım, işlem adı, durum, deneme, sonuç özeti). Girişler kural listesindeki "Çalışma geçmişi" ve kural ayrıntısındaki "Çalışmaları" bağlantılarıdır.
 - **Elle müdahale:** "Yeniden dene" yalnızca `Failed` çalışmada, "İptal et" yalnızca `Pending`/`Running` çalışmada görünür (`AutomationLabels.CanRetry/CanCancel`; geçersiz durumu sunucu zaten reddeder). İptal onay şeridi ister: tamamlanmış adımların etkisi geri alınmaz. İkisi `core.automation.run` ister; düğmeleri gizlemek yetki değildir.
 - **Ertelenen:** "Kural için elle çalıştır" yapılmadı; bir kayıt seçmeyi gerektirir (kayıt kimliği yazdırmak kullanışsız ve hataya açık) ve ortak bir kayıt seçici henüz yok. Kural düzenleyiciyle (5c) birlikte ele alınacak.

@@ -28,7 +28,7 @@
             <span class="badge stage-@AutomationLabels.StatusBadge(rule.Status)">@AutomationLabels.Status(rule.Status)</span>
             @if (Session.Can(CoreAccess.ReadAutomationLogs) && detail.Published is not null)
             {
-                <a class="btn btn-ghost" href="yonetim/otomasyon/calismalar?kural=@rule.Id">@Texts.Get("admin.automationRule.runs")</a>
+                <a class="btn btn-ghost" href="yonetim/gunlukler/otomasyon?kural=@rule.Id">@Texts.Get("admin.automationRule.runs")</a>
             }
             @if (Session.Can(CoreAccess.ManageAutomation))
             {

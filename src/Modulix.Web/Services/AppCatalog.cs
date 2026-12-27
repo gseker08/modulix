@@ -81,6 +81,7 @@ public sealed record AppShortcut(
 /// <param name="Description">Ana uygulamada: paneldeki kartta adın altında görünen kısa açıklama (Türkçe kaynak metin; çevirisi <c>nav.app.{id}.desc</c>).</param>
 /// <param name="MenuParentId">Alt uygulamada: bu ekran menüde ayrı satır olmaz, belirtilen ekranın (aynı uygulamada) altında sayılır; route'u çalışmaya devam eder.</param>
 /// <param name="AllPermissions">Bunların hepsi gerekir (birden çok alanı birleştiren ekranlar).</param>
+/// <param name="AlsoRoutes">Route dışında bu ekranın etkin sayıldığı adres kökleri (başka yerde duran yeni/ayrıntı sayfaları).</param>
 public sealed record AppDefinition(
     string Id,
     string? ParentId,
@@ -99,7 +100,8 @@ public sealed record AppDefinition(
     HostPlacement? Hosted = null,
     string? MenuParentId = null,
     string? Description = null,
-    IReadOnlyList<string>? AllPermissions = null);
+    IReadOnlyList<string>? AllPermissions = null,
+    IReadOnlyList<string>? AlsoRoutes = null);
 
 /// <summary>
 /// Panelde ana uygulamaları ya da sol menüde bir uygulamanın ekranlarını bir araya getiren başlık. Yalnızca görsel
@@ -399,11 +401,11 @@ public static class AppCatalog
         new("admin.numbering", Admin, "Belge numaraları", "hash", "yonetim/belge-numaralari", 63, Permission: CoreAccess.ManageNumbering), // ADR-0049 dilim 2b
         new("admin.webhooks", Admin, "Webhook'lar", "globe", "yonetim/webhooklar", 64, Permission: CoreAccess.ManageWebhooks), // ADR-0064 dilim 1b
         new("admin.ai-access", Admin, "Yapay zekâ erişimi", "zap", "yonetim/yapay-zeka", 65, Permission: CoreAccess.ManageSettings),
-        new("admin.audit", Admin, "Denetim kaydı", "history", "yonetim/denetim", 70, Permission: CoreAccess.ReadAudit),
-        new("admin.import-log", Admin, "İşlem günlüğü", "history", "yonetim/gunluk", 72, AnyPermission: [CoreAccess.ReadImports, CoreAccess.RunImports]),
+        // Denetim kaydı, içe aktarmalar ve otomasyon çalışmaları tek girdide, sekmeli (LogTabs). İçe aktarma ve çalışma ayrıntısı
+        // sayfalarının adresleri eski yerlerindedir; bu girdi onlarda da etkin kalır.
+        new("admin.logs", Admin, "Günlükler", "history", LogTabs.Route, 70, AnyPermission: LogTabs.Permissions,
+            AlsoRoutes: ["yonetim/gunluk", "yonetim/otomasyon/calismalar"]),
         new("admin.automation", Admin, "Otomasyon", "zap", "yonetim/otomasyon", 74, Permission: CoreAccess.ReadAutomation, Tone: AppTone.Teal),
-        // Yalnızca çalışma günlüğü izni olan kullanıcı (core.automation-logs.read) kural listesini açamaz; geçmişe kendi girdisinden ulaşır.
-        new("admin.automation-logs", Admin, "Çalışma geçmişi", "history", "yonetim/otomasyon/calismalar", 74, Permission: CoreAccess.ReadAutomationLogs),
         new("admin.approvals", Admin, "Onay süreçleri", "check-circle", "yonetim/onay-surecleri", 74, Permission: CoreAccess.ManageApprovals),
         new("admin.communication", Admin, "İletişim tercihleri", "mail", "yonetim/iletisim-tercihleri", 75, Permission: CoreAccess.ReadCommunication),
         new("admin.custom-fields", Admin, "Özel alanlar", "square-pen", "yonetim/ozel-alanlar", 80, Permission: CoreAccess.ManageCustomization, Tone: AppTone.Teal),

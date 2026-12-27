@@ -263,6 +263,7 @@ public sealed class AppNavigation(SessionState session)
     {
         string path = Normalize(relativePath);
         AppDefinition? best = null;
+        int bestLength = 0;
         foreach (AppDefinition app in AppCatalog.All)
         {
             if (app.Route is null)
@@ -270,12 +271,16 @@ public sealed class AppNavigation(SessionState session)
                 continue;
             }
 
-            bool matches = app.ExactMatch
-                ? path == app.Route
-                : path == app.Route || path.StartsWith(app.Route + "/", StringComparison.Ordinal);
-            if (matches && (best is null || app.Route.Length > best.Route!.Length))
+            foreach (string route in (app.AlsoRoutes ?? []).Prepend(app.Route))
             {
-                best = app;
+                bool matches = app.ExactMatch
+                    ? path == route
+                    : path == route || path.StartsWith(route + "/", StringComparison.Ordinal);
+                if (matches && route.Length > bestLength)
+                {
+                    best = app;
+                    bestLength = route.Length;
+                }
             }
         }
 
