@@ -70,6 +70,11 @@ public static class DemoDataSeeder
                 new("irem", "irem@boyss.demo", "İrem Toprak", "Müşteri Hizmetleri ve Sipariş Uzmanı", "elif"),
                 new("volkan", "volkan@boyss.demo", "Volkan Erdem", "Tedarik Zinciri ve Lojistik Sorumlusu", "burak"),
                 new("ozge", "ozge@boyss.demo", "Özge Demirel", "Satış Temsilcisi (Katkılar ve Özel Kimyasallar)"),
+
+                // Sınırlı rolli üyeler (Yönetici rolü verilmez; rolü ve pozisyonları BoyssHierarchyDemoPart kurar): pozisyon
+                // hiyerarşisinin etkisi bütün kayıtları görmeyen bu iki üyede görülür. İçerik bölümlerinde yer almazlar.
+                new("tolga", "tolga@boyss.demo", "Tolga Şimşek", "Bölge Satış Şefi", null, Limited: true),
+                new("ece", "ece@boyss.demo", "Ece Karaca", "Saha Satış Temsilcisi", null, Limited: true),
             ],
             DemoProfiles.Petrochemical),
     ];
