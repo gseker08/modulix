@@ -262,7 +262,7 @@
             else
             {
                 <BarChart Title="@(r.AmountsVisible ? Texts.Get("crm.salesOverview.stageChartAmount", r.Currency) : Texts.Get("crm.salesOverview.stageChartCount"))"
-                          Slices="@r.ByStage.Select(s => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, s.Stage), r.AmountsVisible ? s.Amount : s.Count)).ToList()" />
+                          Slices="@r.ByStage.Select(s => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, s.Stage), r.AmountsVisible ? s.Amount : s.Count)).ToList()" WideValues="@r.AmountsVisible" />
                 <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("crm.salesOverview.stageCaption")</caption>
                     <thead>
@@ -299,7 +299,7 @@
             else
             {
                 <BarChart Title="@(r.AmountsVisible ? Texts.Get("crm.salesOverview.trendChartAmount", r.Currency) : Texts.Get("crm.salesOverview.trendChartCount"))"
-                          Slices="@r.Trend.Select(t => new ChartSlice(t.Partial ? Texts.Get("crm.salesOverview.partialLabel", t.Label) : t.Label, r.AmountsVisible ? t.Realized : t.WonCount)).ToList()" />
+                          Slices="@r.Trend.Select(t => new ChartSlice(t.Partial ? Texts.Get("crm.salesOverview.partialLabel", t.Label) : t.Label, r.AmountsVisible ? t.Realized : t.WonCount)).ToList()" WideValues="@r.AmountsVisible" />
                 <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("crm.salesOverview.trendCaption")</caption>
                     <thead>

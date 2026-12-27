@@ -121,7 +121,7 @@
                             <h3 class="h6">@chart.Title</h3>
                             @if (chart.Kind == "bar")
                             {
-                                <BarChart Title="@chart.Title" Slices="chart.Slices" ValueFormat="@chart.Format" />
+                                <BarChart Title="@chart.Title" Slices="chart.Slices" ValueFormat="@chart.Format" WideValues="@(chart.Format != "N0")" />
                             }
                             else if (chart.Kind == "pie")
                             {
