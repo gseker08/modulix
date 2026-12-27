@@ -82,7 +82,7 @@ internal static class SectorProfiles
         new(
             "clinic",
             "Klinik",
-            "Hasta takibi için CRM; kişilerde doğum tarihi ve sigorta, tedaviye göre aşamalar.",
+            "Hasta takibi için CRM; kişilerde doğum tarihi ve sigorta, tedaviye göre durumlar.",
             [CrmModule.ModuleKey],
             [
                 new(CrmModule.Entities.Contact, "Doğum tarihi", CustomFieldType.Date),

@@ -72,6 +72,17 @@
     margin-top: 1rem;
 }
 
+    /* Alanlar alt alta durur; sonraki etiket ve düğme önceki kutuya yapışmaz. */
+    .inline-form > .form-label {
+        display: block;
+    }
+
+    .inline-form > * + .form-label,
+    .inline-form > * + .form-check,
+    .inline-form > :not(.btn) + .btn {
+        margin-top: var(--mx-space-3);
+    }
+
     .inline-form h3 {
         font-size: 1rem;
         margin-bottom: 0.75rem;

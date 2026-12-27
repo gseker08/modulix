@@ -72,9 +72,9 @@ internal sealed class SalesAnalytics(
 
     public static IReadOnlyList<string> StageDefinitions { get; } =
     [
-        "Aşama dönüşümü fırsat tarihçesinden hesaplanır; güncel aşama dağılımı değildir. Kohort, oluşturulma anı seçili dönemde olan fırsatlardır.",
-        "Bir aşamaya hiç girmiş tekil fırsat sayılır; geri dönülen ya da tekrar girilen aşama bir kez, atlanan aşama hiç sayılmaz.",
-        "İlerleme = daha ileri sıradaki (kaybedilen hariç) bir aşamaya girmiş olmak. Kaybedilen fırsat kaybedilmeden önce girdiği son açık aşamaya yazılır.",
+        "Durum dönüşümü fırsat tarihçesinden hesaplanır; güncel durum dağılımı değildir. Kohort, oluşturulma anı seçili dönemde olan fırsatlardır.",
+        "Bir duruma hiç girmiş tekil fırsat sayılır; geri dönülen ya da tekrar girilen durum bir kez, atlanan durum hiç sayılmaz.",
+        "İlerleme = daha ileri sıradaki (kaybedilen hariç) bir duruma girmiş olmak. Kaybedilen fırsat kaybedilmeden önce girdiği son açık duruma yazılır.",
         "Tarihçe izlemesi başlamadan önce açılmış fırsatlarda geçmiş yoktur ve üretilmez; izleme başlangıcı yanıtta verilir.",
     ];
 
@@ -90,7 +90,7 @@ internal sealed class SalesAnalytics(
     [
         "Yalnızca durumu Açık fırsatlar denetlenir. Her sorun ayrı sayılır; bir fırsat birden çok sorun taşıyabilir.",
         "Kuru bulunamayan tutar raporlama toplamlarına girmez (1 varsayılmaz). Hareketsiz = son müşteri etkileşimi yok ya da eşikten eski (eşik fırsat ayarlarından).",
-        "Tarihçesi olmayan fırsat izleme başlamadan önce açılmıştır; aşama süresi ve dönüşümü hesaplanamaz.",
+        "Tarihçesi olmayan fırsat izleme başlamadan önce açılmıştır; durum süresi ve dönüşümü hesaplanamaz.",
     ];
 
     // ---- Teklif kohortu
@@ -177,7 +177,7 @@ internal sealed class SalesAnalytics(
         if (tracking is null || tracking > ctx.From)
         {
             warnings.Add(tracking is null
-                ? "Fırsat tarihçesi kaydı yok; aşama dönüşümü üretilemez."
+                ? "Fırsat tarihçesi kaydı yok; durum dönüşümü üretilemez."
                 : $"Tarihçe izlemesi {ReportPeriods.Today(tracking.Value, ctx.Policy.TimeZone):yyyy-MM-dd} tarihinde başladı; öncesinde açılan fırsatlar bu analize girmez (geriye dönük üretilmez).");
         }
 

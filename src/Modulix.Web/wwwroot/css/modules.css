@@ -89,18 +89,18 @@
     border-top: 1px solid var(--mx-border);
 }
 
-.summary-list {
+.wizard-summary {
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: var(--mx-space-2) var(--mx-space-4);
     margin: 0 0 var(--mx-space-4);
 }
 
-    .summary-list dt {
+    .wizard-summary dt {
         font-weight: 600;
     }
 
-    .summary-list dd {
+    .wizard-summary dd {
         margin: 0;
     }
 
@@ -113,7 +113,7 @@
         flex: 1 1 100%;
     }
 
-    .summary-list {
+    .wizard-summary {
         grid-template-columns: minmax(0, 1fr);
     }
 }

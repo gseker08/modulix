@@ -23,7 +23,7 @@ public static class SalesAnalysisLabels
         (DataQualityCodes.MissingCloseDate, "Kapanış tarihi yok", "Beklenen kapanış tarihi olmayan fırsat dönem beklentisine girmez."),
         (DataQualityCodes.Overdue, "Gecikmiş", "Beklenen kapanış tarihi geçmiş ama hâlâ açık."),
         (DataQualityCodes.Stale, "Hareketsiz", "Uzun süredir etkileşim kaydı yok."),
-        (DataQualityCodes.NoHistory, "Tarihçesi yok", "Aşama tarihçesi kaydı olmayan fırsat; aşama dönüşümü ve döngü süresi analizine giremez."),
+        (DataQualityCodes.NoHistory, "Tarihçesi yok", "Durum tarihçesi kaydı olmayan fırsat; durum dönüşümü ve döngü süresi analizine giremez."),
     ];
 
     /// <summary>Sorun kodlarının etkin dildeki ad ve açıklaması (ADR-0034, dilim 9a; Türkçe kaynak metindir).</summary>

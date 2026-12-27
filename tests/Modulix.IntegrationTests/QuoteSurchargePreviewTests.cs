@@ -135,6 +135,34 @@ public class QuoteSurchargePreviewTests(ModulixApiFactory factory) : IClassFixtu
         Assert.Empty(bBreakdown.Skipped);
     }
 
+    [Fact]
+    public async Task Skip_reason_names_the_product_in_the_users_language_and_hides_it_without_catalog_permission()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var otherAdmin = await LoginAsync(other.Admin);
+        using var reader = await LoginAsync(s.Reader); // teklifi okur, ürün kataloğunu göremez
+        await NewProductAsync(admin, "ÖZL-GÜM-1", "Gümrük beyannamesi");
+        await NewProductAsync(otherAdmin, "ÖZL-GÜM-1", "Başka firmanın ürünü");
+
+        var rule = new SaveSurchargeRuleRequest("Beyan ücreti", "Fixed", "EUR", Amount: 10m, Conditions: new JsonArray(Condition("quantity.ozl-gum-1", "GreaterThan", "0")));
+        await PostRuleAsync(admin, rule);
+        var quote = await NewQuoteAsync(admin, s.CompanyId, null);
+        await AddLineAsync(admin, quote.Id, "Kalem", 100m, null);
+
+        Assert.Equal("Teklifte Gümrük beyannamesi ürünü yok.", Assert.Single((await GetBreakdownAsync(admin, quote.Id)).Skipped).Reason);
+        Assert.Equal("Teklifte ozl-gum-1 ürünü yok.", Assert.Single((await GetBreakdownAsync(reader, quote.Id)).Skipped).Reason);
+        await SetLanguageAsync(admin, "en");
+        Assert.Equal("The quote has no Gümrük beyannamesi item.", Assert.Single((await GetBreakdownAsync(admin, quote.Id)).Skipped).Reason);
+
+        // Tenant izolasyonu: aynı kodlu ürün her firmada kendi adıyla yazılır.
+        await PostRuleAsync(otherAdmin, rule with { Conditions = new JsonArray(Condition("quantity.ozl-gum-1", "GreaterThan", "0")) });
+        var own = await NewQuoteAsync(otherAdmin, other.CompanyId, null);
+        await AddLineAsync(otherAdmin, own.Id, "Kalem", 100m, null);
+        Assert.Equal("Teklifte Başka firmanın ürünü ürünü yok.", Assert.Single((await GetBreakdownAsync(otherAdmin, own.Id)).Skipped).Reason);
+    }
+
     private static JsonObject Condition(string key, string op, string value) => new() { ["key"] = key, ["operator"] = op, ["value"] = value };
 
     private static async Task<QuoteSurchargeBreakdownDto> GetBreakdownAsync(HttpClient client, Guid quoteId)
@@ -149,6 +177,12 @@ public class QuoteSurchargePreviewTests(ModulixApiFactory factory) : IClassFixtu
 
     private static async Task AddLineAsync(HttpClient client, Guid quoteId, string name, decimal price, string? group) =>
         await PostAsync<QuoteLineDto>(client, "/api/crm/quote-lines", new SaveQuoteLineRequest(quoteId, name, "Free", null, 1m, price, GroupName: group));
+
+    private static async Task NewProductAsync(HttpClient client, string code, string name)
+    {
+        var unit = await PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest("ADT", "Adet", "count"));
+        await PostAsync<ProductDto>(client, "/api/crm/products", new SaveProductRequest(code, name, unit.Id, Status: "Active"));
+    }
 
     private static async Task<SurchargeRuleDto> PostRuleAsync(HttpClient client, SaveSurchargeRuleRequest body) =>
         await PostAsync<SurchargeRuleDto>(client, Rules, body with { TaxRatePercent = body.TaxRatePercent ?? 20m });

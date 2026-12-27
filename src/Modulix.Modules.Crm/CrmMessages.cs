@@ -231,10 +231,10 @@ internal static class CrmMessages
         public static ServerMessage NotFound => ServerMessage.Of("crm.server.opportunity.not-found", "Fırsat bulunamadı.");
 
         public static ServerMessage StageOnHold =>
-            ServerMessage.Of("crm.server.opportunity.stage-on-hold", "Beklemedeki fırsatın aşaması değiştirilemez; önce beklemeden çıkarın.");
+            ServerMessage.Of("crm.server.opportunity.stage-on-hold", "Beklemedeki fırsatın durumu değiştirilemez; önce beklemeden çıkarın.");
 
         public static ServerMessage StageClosed =>
-            ServerMessage.Of("crm.server.opportunity.stage-closed", "Kapanmış fırsatın aşaması değiştirilemez; önce yeniden açın.");
+            ServerMessage.Of("crm.server.opportunity.stage-closed", "Kapanmış fırsatın durumu değiştirilemez; önce yeniden açın.");
 
         public static ServerMessage CloseOnHold =>
             ServerMessage.Of("crm.server.opportunity.close-on-hold", "Beklemedeki fırsat kapatılamaz; önce beklemeden çıkarın.");
@@ -253,11 +253,11 @@ internal static class CrmMessages
                 "Yalnızca kapanmış (kazanılan, kaybedilen ya da iptal edilen) fırsat yeniden açılır.");
 
         public static ServerMessage UnknownStage =>
-            ServerMessage.Of("crm.server.opportunity.unknown-stage", "Listede olmayan ya da kullanılmayan aşama.");
+            ServerMessage.Of("crm.server.opportunity.unknown-stage", "Listede olmayan ya da kullanılmayan durum.");
 
         public static ServerMessage StageNeedsClose =>
             ServerMessage.Of("crm.server.opportunity.stage-needs-close",
-                "Kazanıldı/kaybedildi aşamasına geçmek için fırsatı kapatın (kazan / kaybet).");
+                "Kazanıldı/kaybedildi durumuna geçmek için fırsatı kapatın (kazan / kaybet).");
 
         public static ServerMessage CloseDateInFuture =>
             ServerMessage.Of("crm.server.opportunity.close-date-in-future", "Gerçek kapanış tarihi gelecekte olamaz.");
@@ -266,7 +266,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.opportunity.won-amount-negative", "Kazanılan tutar negatif olamaz.");
 
         public static ServerMessage NoWonStage =>
-            ServerMessage.Of("crm.server.opportunity.no-won-stage", "Kazanıldı kategorisinde etkin bir aşama bulunamadı.");
+            ServerMessage.Of("crm.server.opportunity.no-won-stage", "Kazanıldı kategorisinde etkin bir durum bulunamadı.");
 
         public static ServerMessage LossReasonRequired =>
             ServerMessage.Of("crm.server.opportunity.loss-reason-required", "Kaybetme nedeni zorunludur.");
@@ -347,7 +347,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.opportunity.follow-up-permission", "Takip aktivitesi oluşturmak için aktivite yazma izni gerekir.");
 
         public static ServerMessage NoLostStage =>
-            ServerMessage.Of("crm.server.opportunity.no-lost-stage", "Kaybedildi kategorisinde etkin bir aşama bulunamadı.");
+            ServerMessage.Of("crm.server.opportunity.no-lost-stage", "Kaybedildi kategorisinde etkin bir durum bulunamadı.");
 
         public static ServerMessage CancelReasonRequired =>
             ServerMessage.Of("crm.server.opportunity.cancel-reason-required", "İptal gerekçesi zorunludur.");
@@ -362,7 +362,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.opportunity.reopen-reason-required", "Yeniden açma gerekçesi zorunludur.");
 
         public static ServerMessage ReopenStage =>
-            ServerMessage.Of("crm.server.opportunity.reopen-stage", "Yeniden açılan fırsat için etkin, açık bir aşama seçin.");
+            ServerMessage.Of("crm.server.opportunity.reopen-stage", "Yeniden açılan fırsat için etkin, açık bir durum seçin.");
 
         public static ServerMessage ExpectedCloseInPast =>
             ServerMessage.Of("crm.server.opportunity.expected-close-in-past", "Tahmini kapanış tarihi geçmişte olamaz.");
@@ -372,19 +372,19 @@ internal static class CrmMessages
 
         public static ServerMessage NewMustBeOpen =>
             ServerMessage.Of("crm.server.opportunity.new-must-be-open",
-                "Yeni fırsat açık bir aşamada başlamalıdır (kazanıldı/kaybedildi aşaması seçilemez).");
+                "Yeni fırsat açık bir durumda başlamalıdır (kazanıldı/kaybedildi durumu seçilemez).");
 
         public static ServerMessage StageByActionOnly =>
             ServerMessage.Of("crm.server.opportunity.stage-by-action-only",
-                "Aşama ve durum yalnızca aşama değiştirme / kapatma eylemleriyle değişir.");
+                "Durum ve kayıt durumu yalnızca durum değiştirme / kapatma eylemleriyle değişir.");
 
-        public static ServerMessage StageStatusMismatch => ServerMessage.Of("crm.server.opportunity.stage-status-mismatch", "Aşama ile durum çelişiyor.");
+        public static ServerMessage StageStatusMismatch => ServerMessage.Of("crm.server.opportunity.stage-status-mismatch", "Durum ile kayıt durumu çelişiyor.");
 
         public static ServerMessage WonAmountRequired =>
             ServerMessage.Of("crm.server.opportunity.won-amount-required", "Kazanılan tutar girilmeli (fırsat tutarı da bilinmiyor).");
 
         public static ServerMessage StageFieldRequired(string stage) =>
-            ServerMessage.Of("crm.server.opportunity.stage-field-required", "\"{0}\" aşamasına geçmek için bu alan dolu olmalı.", stage);
+            ServerMessage.Of("crm.server.opportunity.stage-field-required", "\"{0}\" durumuna geçmek için bu alan dolu olmalı.", stage);
 
         public static ServerMessage ContactAlreadyLinked =>
             ServerMessage.Of("crm.server.opportunity.contact-already-linked", "Bu kişi bu fırsata zaten bağlı.");

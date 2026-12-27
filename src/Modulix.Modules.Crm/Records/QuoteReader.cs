@@ -47,6 +47,19 @@ internal sealed class QuoteReader(IModuleData data, IModuleFiles files)
     public async Task<List<SurchargeRule>> ActiveSurchargeRulesAsync(string currency, CancellationToken cancellationToken) =>
         await data.Set<SurchargeRule>().AsNoTracking().Where(r => r.IsActive && r.Currency == currency).ToListAsync(cancellationToken);
 
+    /// <summary>
+    /// Ek ücret anahtarındaki ürün koduna karşılık gelen ürünün adı; yoksa null. Anahtar kodun sadeleşmiş hâlidir (küçük harf, tire, Türkçe harfsiz):
+    /// veritabanı geniş bir desenle süzer, kesin eşleşme burada yapılır. Ürün okuma iznini çağıran denetler.
+    /// </summary>
+    public async Task<string?> ProductNameBySlugAsync(string slug, CancellationToken cancellationToken)
+    {
+        // Sadeleştirmede değişebilen harfler tek karakterlik, tireler uzunluğu belirsiz boşluktur.
+        string pattern = "%" + string.Concat(slug.Select(c => c == '-' ? "%" : "cgiosu".Contains(c) ? "_" : c.ToString())) + "%";
+        var candidates = await data.Set<Product>().AsNoTracking().Where(p => EF.Functions.Like(p.Code, pattern))
+            .OrderBy(p => p.Code).Select(p => new { p.Code, p.Name }).ToListAsync(cancellationToken);
+        return candidates.FirstOrDefault(p => QuoteSurchargeContextBuilder.Slug(p.Code) == slug)?.Name;
+    }
+
     /// <summary>Etkin onay kuralları (değerlendirme sunucu kararıdır; kural yönetimi izni gerekmez).</summary>
     public async Task<List<QuoteApprovalRuleInfo>> ActiveRulesAsync(CancellationToken cancellationToken) =>
         await data.Set<QuoteApprovalRule>().AsNoTracking().Where(r => r.IsActive)

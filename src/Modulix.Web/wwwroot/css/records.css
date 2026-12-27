@@ -479,7 +479,9 @@ section[aria-labelledby] > h2 {
         border-bottom: 0;
     }
 
+    /* Uzun etiket kırılır, tutar ile para birimi tek satırda kalır. */
     .summary-list dt {
+        flex: 1 1 0;
         font-weight: 400;
     }
 

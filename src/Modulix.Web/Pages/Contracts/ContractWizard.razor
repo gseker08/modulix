@@ -407,7 +407,7 @@
     {
         <section class="record-form" aria-labelledby="step-title">
             <h2 id="step-title" tabindex="-1" @ref="stepHeading">@Texts.Get("contracts.wizard.step.review")</h2>
-            <dl class="summary-list">
+            <dl class="wizard-summary">
                 <dt>@Texts.Get("contracts.list.col.contract")</dt><dd>@contract.Title <small class="text-muted">@contract.Number</small></dd>
                 <dt>@Texts.Get("contracts.list.col.customer")</dt><dd>@PartyName(contract.PartyId)</dd>
                 <dt>@Texts.Get("contracts.wizard.term")</dt><dd>@ContractLabels.Date(contract.StartDate) – @(contract.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(contract.EndDate))</dd>

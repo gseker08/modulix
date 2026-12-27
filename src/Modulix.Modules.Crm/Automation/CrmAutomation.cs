@@ -115,7 +115,7 @@ public static class CrmAutomation
 
             // Fırsat
             new(CrmModule.Entities.Opportunity, "title", "Başlık", AutomationFieldType.Text),
-            new(CrmModule.Entities.Opportunity, "status", "Durum", AutomationFieldType.Choice)
+            new(CrmModule.Entities.Opportunity, "status", "Kayıt durumu", AutomationFieldType.Choice)
             {
                 Options =
                 [
@@ -123,9 +123,9 @@ public static class CrmAutomation
                     new(OpportunityStatus.Lost, "Kaybedildi"), new(OpportunityStatus.Cancelled, "İptal"),
                 ],
             },
-            new(CrmModule.Entities.Opportunity, "stage", "Aşama", AutomationFieldType.Choice)
+            new(CrmModule.Entities.Opportunity, "stage", "Durum", AutomationFieldType.Choice)
             {
-                Hint = "Aşama anahtarı firmanın seçim listesindeki kalıcı anahtardır (görünen ad değil).",
+                Hint = "Durum anahtarı firmanın seçim listesindeki kalıcı anahtardır (görünen ad değil).",
             },
             new(CrmModule.Entities.Opportunity, "priority", "Öncelik", AutomationFieldType.Choice) { Options = PriorityOptions },
             new(CrmModule.Entities.Opportunity, "ownerId", "Sorumlu", AutomationFieldType.Lookup) { LookupKey = CrmLookupDefinitions.OpportunityOwner },
