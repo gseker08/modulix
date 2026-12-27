@@ -277,6 +277,11 @@ Dilim sırası: dilim 3 (dallanma) kısmen gerçek sağlayıcıya (E3) bağlı o
 - **Teknik:** `modulixShell.focusById` (`wwwroot/js/shell.js`) kimlikle öğeyi bulur; düzenleyici `action{sıra}` kimliğini kullanır (sıra 1'den). Kimlik biçimi form ve çağrıda iki yerde yazıldığı için `AutomationEditorFocusContractTests` ikisini birlikte denetler (kaynak taraması).
 - **Bilerek yapılmadı:** tetikleyici ve koşul düğümlerinden forma geçiş, seçili düğümün vurgulanması, tuvalde parametre girdileri, sürükle-bırak. Tarayıcıda gerçek odaklanma davranışı otomatik sınanmadı (yerelde uygulama çalıştırılamıyor); el ile denetim gerekir.
 
+### E6-2 notu, dilim c (pencerede düzenleme, 27.12.2026)
+
+- **Karar (kullanıcı):** dilim b'deki "forma kaydırma" kaldırıldı. Kural düzenleyicisi Genel / Akış / Doğrulama sekmelerine bölündü; sayfadaki adım kartları, tetikleyici ve koşul bölümleri kalktı. Akıştaki kalem ilgili parçayı pencerede açar, düğmeler düğümün yanındadır.
+- **Teknik:** alan düzenleyicisi yine tektir, yalnızca yeri değişti. Pencere `EditorDefinition.Clone()` kopyasında çalışır; "Uygula" kopyayı bırakır, "İptal" önceki tanıma döner. Yeni adım pencereyle eklenir ve aksiyon seçilmeden uygulanamaz; böylece akışta "(eylem seçilmedi)" adımı birikmez. `AutomationEditorFocusContractTests` konusu kalmadığı için silindi.
+
 ### Yolculuk ekranları, dilim 6 notu (çıkış koşulu önizlemesi)
 
 - **Ekran:** yolculuk ayrıntısındaki "Çıkış koşulu" sekmesinde "Önizle": düzenleyicideki (kaydedilmemiş) koşulu, yolculuğun hedef türü için çalıştırır; koşulu şu an sağlayan hedef sayısını, süreyi ve ilk 5 satırı gösterir. Satırlar alıcı görüntüleme yetkisine bağlıdır (yetki yoksa yalnızca sayı ve bu söylenir). Koşul değişince önceki önizleme silinir.
