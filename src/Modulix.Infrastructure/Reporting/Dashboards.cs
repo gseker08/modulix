@@ -5,6 +5,7 @@ using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Core.Records;
 using Modulix.Core.Reporting;
+using Modulix.Infrastructure.Authorization;
 using Modulix.Infrastructure.Persistence;
 
 namespace Modulix.Infrastructure.Reporting;
@@ -17,6 +18,7 @@ namespace Modulix.Infrastructure.Reporting;
 /// </summary>
 internal sealed class Dashboards(
     ModulixDbContext db,
+    MembershipPermissions permissions,
     ITenantContextAccessor tenantAccessor,
     IAuditWriter audit,
     IReportCenter reports,
@@ -26,7 +28,7 @@ internal sealed class Dashboards(
     public async Task<IReadOnlyList<DashboardSummary>> ListAsync(CancellationToken cancellationToken)
     {
         var me = RequireTenant().UserId;
-        var items = await Visible(me).AsNoTracking().OrderBy(d => d.Name).ThenBy(d => d.Id).ToListAsync(cancellationToken);
+        var items = await (await VisibleAsync(me, cancellationToken)).AsNoTracking().OrderBy(d => d.Name).ThenBy(d => d.Id).ToListAsync(cancellationToken);
         var summaries = await SummariesAsync(items, me, cancellationToken);
         // Varsayılan pano başta; kalanlar ada göre.
         return [.. summaries.OrderByDescending(s => s.IsDefault)];
@@ -35,7 +37,7 @@ internal sealed class Dashboards(
     public async Task<DashboardDetail?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var me = RequireTenant().UserId;
-        var dashboard = await Visible(me).AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var dashboard = await (await VisibleAsync(me, cancellationToken)).AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         return dashboard is null ? null : await DetailAsync(dashboard, me, cancellationToken);
     }
 
@@ -62,7 +64,7 @@ internal sealed class Dashboards(
     public async Task<DashboardDetail?> UpdateAsync(Guid id, DashboardInput input, long? expectedVersion, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var dashboard = await Visible(tenant.UserId).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var dashboard = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         if (dashboard is null)
         {
             return null;
@@ -91,7 +93,7 @@ internal sealed class Dashboards(
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var dashboard = await Visible(tenant.UserId).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var dashboard = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         if (dashboard is null)
         {
             return false;
@@ -111,7 +113,7 @@ internal sealed class Dashboards(
         Guid id, ReportVisibility visibility, IReadOnlyList<Guid> users, IReadOnlyList<ShareGroup> groups, long? expectedVersion, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        var dashboard = await Visible(tenant.UserId).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var dashboard = await (await VisibleAsync(tenant.UserId, cancellationToken)).SingleOrDefaultAsync(d => d.Id == id, cancellationToken);
         if (dashboard is null)
         {
             return null;
@@ -165,7 +167,7 @@ internal sealed class Dashboards(
         // Grupla erişen kullanıcılar (rol, ekip, iş birimi üyeleri) erişimini koruduğu için işaretleri kalır.
         if (visibility != ReportVisibility.Tenant)
         {
-            var keep = wanted.Append(tenant.UserId).Concat(await ShareAudience.UserIdsAsync(db, wantedGroups, cancellationToken)).ToList();
+            var keep = wanted.Append(tenant.UserId).Concat(await ShareAudience.UserIdsAsync(db, permissions, tenant.TenantId, wantedGroups, cancellationToken)).ToList();
             db.DashboardDefaults.RemoveRange(
                 await db.DashboardDefaults.Where(x => x.DashboardId == dashboard.Id && !keep.Contains(x.UserId)).ToListAsync(cancellationToken));
         }
@@ -179,7 +181,7 @@ internal sealed class Dashboards(
     public async Task<bool?> SetDefaultAsync(Guid id, bool isDefault, CancellationToken cancellationToken)
     {
         var tenant = RequireTenant();
-        if (!await Visible(tenant.UserId).AnyAsync(d => d.Id == id, cancellationToken))
+        if (!await (await VisibleAsync(tenant.UserId, cancellationToken)).AnyAsync(d => d.Id == id, cancellationToken))
         {
             return null;
         }
@@ -216,7 +218,7 @@ internal sealed class Dashboards(
         var me = RequireTenant().UserId;
         var widget = await (
             from w in db.DashboardWidgets.AsNoTracking()
-            join d in Visible(me).AsNoTracking() on w.DashboardId equals d.Id
+            join d in (await VisibleAsync(me, cancellationToken)).AsNoTracking() on w.DashboardId equals d.Id
             where w.Id == widgetId && d.Id == id
             select w).SingleOrDefaultAsync(cancellationToken);
         if (widget is null)
@@ -231,11 +233,12 @@ internal sealed class Dashboards(
     // ---- Görünürlük
 
     /// <summary>Çağıranın görebildiği panolar: kendisinin, firmaya açık olanlar, kendisiyle ve üyesi olduğu rol, ekip ya da iş birimiyle paylaşılanlar.</summary>
-    private IQueryable<Dashboard> Visible(Guid me)
+    private async Task<IQueryable<Dashboard>> VisibleAsync(Guid me, CancellationToken cancellationToken)
     {
         // Grup paylaşımları (rol, ekip, iş birimi) çağıranın üyeliğinden her sorguda yeniden hesaplanır (ADR-0054 dilim 4a).
-        var membershipId = RequireTenant().MembershipId;
-        var roles = ShareAudience.RoleIds(db, membershipId);
+        var tenant = RequireTenant();
+        var membershipId = tenant.MembershipId;
+        var roles = await ShareAudience.RoleIdsAsync(db, permissions, tenant.TenantId, membershipId, cancellationToken);
         var teams = ShareAudience.TeamIds(db, membershipId);
         var units = ShareAudience.UnitIds(db, membershipId);
         return db.Dashboards.Where(d =>
