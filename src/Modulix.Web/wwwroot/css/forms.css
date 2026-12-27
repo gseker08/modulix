@@ -556,6 +556,39 @@
     line-height: 1.3;
 }
 
+/* Açılır/kapanır bölüm (Collapsible): başlık satırının tamamı düğmedir; ok en soldadır. */
+.section-card-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--mx-space-3);
+    width: calc(100% + 2 * var(--mx-space-2));
+    min-height: 1.75rem;
+    margin: 0 calc(-1 * var(--mx-space-2));
+    padding: var(--mx-space-1) var(--mx-space-2);
+    border: 0;
+    border-radius: var(--mx-radius-button);
+    background: transparent;
+    color: var(--mx-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .section-card-toggle:hover {
+        background: var(--mx-surface-hover);
+    }
+
+    .section-card-toggle > .app-icon {
+        flex: none;
+        color: var(--mx-text-secondary);
+    }
+
+@media (pointer: coarse) {
+    .section-card-toggle {
+        min-height: var(--mx-control-height);
+    }
+}
+
 .section-card-description {
     margin: 0;
     font-size: var(--mx-fs-helper);
