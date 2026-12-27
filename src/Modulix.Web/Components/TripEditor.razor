@@ -20,13 +20,16 @@
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
             <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.close")</button>
-            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : null)">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("common.save")
-            </button>
+            @if (!Denied)
+            {
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            }
         </div>
     </div>
 
@@ -64,20 +67,19 @@
         }
     }
 
-    @if (ReadOnly && Record is not null)
+    @if (StatusLocked)
     {
         <div class="alert alert-info" role="status">@LockedText</div>
     }
 
-    @if (ReadOnly && Record is not null && Session.Can(LogisticsAccess.TripsWrite))
+    @if (StatusLocked && !Denied && Record is not null)
     {
         <div @oninput:stopPropagation="true">
             <LogisticsOwnerChange EntityKey="@LogisticsAccess.TripEntityKey" LookupKey="@LogisticsAccess.TripOwnerLookup" Record="Record" Changed="ActionDoneAsync" />
         </div>
     }
 
-    <fieldset disabled="@ReadOnly">
-        <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.trip-form.tabs")">
+        <LayoutForm ReadOnly="ReadOnly" Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.trip-form.tabs")">
             <Field Context="f">
                 @switch (f.Key)
                 {
@@ -145,24 +147,26 @@
                 }
             </Field>
         </LayoutForm>
-    </fieldset>
 
     <div class="form-actions">
         <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">@Texts.Get("common.close")</button>
-        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        @if (!Denied)
+        {
+            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        }
     </div>
 </form>
 
 @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır; yalnızca kayıtlı kayıtta. Not formu iç içe olmasın diye form dışındadır. *@
 @if (form.Id is { } noteParentId)
 {
-    <NotesPanel ParentEntityKey="@LogisticsAccess.TripEntityKey" ParentId="noteParentId" CanWrite="Session.Can(LogisticsAccess.TripsWrite)" />
+    <NotesPanel ParentEntityKey="@LogisticsAccess.TripEntityKey" ParentId="noteParentId" CanWrite="@(Session.Can(LogisticsAccess.TripsWrite) && !Denied)" />
 }
 
 @if (Record is not null)
 {
     <TripCheckPanel TripId="Record.Id" Refresh="refresh" Checked="c => shipmentCount = c?.Load.ShipmentCount" />
-    <TripStopsPanel Trip="Record" CanWrite="@Session.Can(LogisticsAccess.TripsWrite)" ShipmentCount="shipmentCount" Changed="StopsChanged" />
+    <TripStopsPanel Trip="Record" CanWrite="@Session.Can(LogisticsAccess.TripsWrite)" CanPlan="!Denied" ShipmentCount="shipmentCount" Changed="StopsChanged" />
     @if (Session.Can(LogisticsAccess.ExpensesRead))
     {
         <TripExpensesPanel Trip="Record" Lookups="Lookups" CanWrite="@Session.Can(LogisticsAccess.ExpensesWrite)" />
@@ -197,6 +201,9 @@
 
     [Parameter] public EventCallback Cancelled { get; set; }
 
+    /// <summary>Sefer güncellenebiliyor mu (<c>/api/records/logistics.trip/allowed</c>); hayırsa form salt okunur açılır. Yeni seferde bakılmaz.</summary>
+    [Parameter] public bool CanUpdate { get; set; } = true;
+
     private string Status => Record is null ? string.Empty : WarehouseLabels.Text(Record, "status");
 
     /// <summary>Yalnızca planlanan sefer düzenlenir.</summary>
@@ -205,14 +212,19 @@
     // Hakediş alanları yalnızca navlun/hakediş iznine sahip kullanıcıya çizilir (Y8b hassas alan).
     private bool Shows(FormFieldDto field) => field.Key is not ("settlementAmount" or "settlementCurrency") || CanSeeFreight;
 
-    private bool ReadOnly => Record is not null && Status != "planning";
+    private bool StatusLocked => Record is not null && Status != "planning";
+
+    /// <summary>Oturum sahibi seferin kendisini değiştiremez (ör. sürücü). Varış ve masraf panelleri kendi kurallarıyla açık kalır.</summary>
+    private bool Denied => Record is not null && (!Session.Can(LogisticsAccess.TripsWrite) || !CanUpdate);
+
+    private bool ReadOnly => StatusLocked || Denied;
 
     private string LockedText => Status == "ready"
         ? Texts.Get("logistics.trip-form.locked-ready")
         : Texts.Get("logistics.trip-form.locked-other");
 
     // Planlanan seferde alan formdan kaydedilir; iptal edilen seferde sunucu reddeder.
-    private bool CanChangeAllocation => Record is not null && Status is not ("planning" or "cancelled") && Session.Can(LogisticsAccess.TripsWrite);
+    private bool CanChangeAllocation => Record is not null && Status is not ("planning" or "cancelled") && !Denied;
 
     // Boş seçenek "Firma ayarı"dır: sefere tip yazılmaz.
     private RenderFragment AllocationChoices =>

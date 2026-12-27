@@ -38,6 +38,26 @@ public static class RecordAllowed
         return found;
     }
 
+    /// <summary>
+    /// Sonradan sorulan bayrakları eldekilere ekler (ör. listede olmayan kayıt açılırken). Sorgu yüklenemediyse eldekiler korunur.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, RecordAllowedDto>? Merge(
+        IReadOnlyDictionary<Guid, RecordAllowedDto>? current, IReadOnlyDictionary<Guid, RecordAllowedDto>? added)
+    {
+        if (added is null)
+        {
+            return current;
+        }
+
+        var merged = new Dictionary<Guid, RecordAllowedDto>(current ?? new Dictionary<Guid, RecordAllowedDto>());
+        foreach ((Guid id, RecordAllowedDto item) in added)
+        {
+            merged[id] = item;
+        }
+
+        return merged;
+    }
+
     /// <summary>Sorulmamış (ya da yüklenememiş) kayıtta bayrak kısıtlamaz.</summary>
     public static bool CanUpdate(IReadOnlyDictionary<Guid, RecordAllowedDto>? flags, Guid id) =>
         flags is null || !flags.TryGetValue(id, out RecordAllowedDto? item) || item.CanUpdate;

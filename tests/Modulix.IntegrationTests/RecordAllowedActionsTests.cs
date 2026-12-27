@@ -9,9 +9,11 @@ using Modulix.Core.Teams;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Modulix.Shared.Logistics;
 using Modulix.Shared.Records;
 using CrmPermissions = Modulix.Modules.Crm.CrmModule.Permissions;
 using FleetPermissions = Modulix.Modules.Fleet.FleetModule.Permissions;
+using HrPermissions = Modulix.Modules.Hr.HrModule.Permissions;
 using LogisticsPermissions = Modulix.Modules.Logistics.LogisticsModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 using WarehousePermissions = Modulix.Modules.Warehouse.WarehouseModule.Permissions;
@@ -29,6 +31,10 @@ public class RecordAllowedActionsTests(ModulixApiFactory factory) : IClassFixtur
     private const string Lines = "warehouse.customs-declaration-line";
     private const string Vehicles = "fleet.vehicle";
     private const string Trips = "logistics.trip";
+    private const string Stops = "logistics.trip-stop";
+    private const string Requests = "logistics.transport-request";
+    private const string Shipments = "logistics.shipment";
+    private const string Employees = "hr.employee";
 
     private static readonly DateOnly Start = new(2033, 1, 1);
     private static readonly DateOnly End = new(2033, 1, 31);
@@ -186,6 +192,120 @@ public class RecordAllowedActionsTests(ModulixApiFactory factory) : IClassFixtur
         var flags = await AllowedAsync(client, Vehicles, vehicle.Id);
         AssertFlags(flags[vehicle.Id], false, false);
         await AssertConsistentAsync(client, Vehicles, flags[vehicle.Id]);
+    }
+
+    [Fact]
+    public async Task Cargo_trip_and_stop_flags_match_the_write_decision_for_full_narrow_and_driver()
+    {
+        var tenant = await TenantAsync("logistics", "crm");
+        string[] permissions =
+        [
+            LogisticsPermissions.RequestsRead, LogisticsPermissions.RequestsWrite, LogisticsPermissions.RequestsApprove,
+            LogisticsPermissions.ShipmentsRead, LogisticsPermissions.ShipmentsWrite, LogisticsPermissions.TripsRead, LogisticsPermissions.TripsWrite,
+        ];
+        var admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        var adminClient = await LoginAsync(admin);
+        var manager = await ClientAsync(tenant, permissions, Scope.All);
+        var driverUser = await factory.CreateUserAsync(tenant);
+        var driver = await ClientAsync(tenant, permissions, Scope.Own, driverUser);
+
+        // Okuma "Tümü", güncelleme ve silme "Kendi".
+        var narrow = await ClientAsync(tenant, permissions, Scope.All, configure: async (db, roleId) =>
+        {
+            foreach (string entity in new[] { Requests, Shipments, Trips })
+            {
+                db.RoleScopeOperationOverrides.Add(new RoleScopeOperationOverride(roleId, entity, Core.Contracts.Authorization.RecordScopeOperation.Update, Scope.Own));
+                db.RoleScopeOperationOverrides.Add(new RoleScopeOperationOverride(roleId, entity, Core.Contracts.Authorization.RecordScopeOperation.Delete, Scope.Own));
+            }
+
+            await db.SaveChangesAsync();
+        });
+
+        var customer = await PostAsync(adminClient, "core.party", new JsonObject { ["name"] = "Bayrak müşterisi", ["taxNumber"] = Guid.NewGuid().ToString("N")[..10] });
+        var person = await PostAsync(adminClient, "core.person", new JsonObject { ["firstName"] = "Deneme", ["lastName"] = "Sürücü" });
+        var card = await PostAsync(adminClient, "logistics.driver", new JsonObject { ["personId"] = person.Id.ToString(), ["userId"] = driverUser.Id.ToString() });
+        string day = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var request = await PostAsync(manager, Requests, new JsonObject
+        {
+            ["customerPartyId"] = customer.Id.ToString(), ["pickupCity"] = "Ankara", ["deliveryCity"] = "İzmir", ["pickupDate"] = day, ["cargoDescription"] = "24 palet",
+        });
+        var approved = await manager.PostAsJsonAsync($"/api/logistics/requests/{request.Id}/actions", new RunLogisticsActionRequest("approve", request.Version, null));
+        Assert.True(approved.IsSuccessStatusCode, await approved.Content.ReadAsStringAsync());
+        Guid shipment = Guid.Parse((await approved.Content.ReadFromJsonAsync<RecordResponse>())!.Values["shipmentId"]!.GetValue<string>());
+        var trip = await PostAsync(manager, Trips, new JsonObject { ["plannedStart"] = day, ["driverId"] = card.Id.ToString() });
+        var assigned = await manager.PostAsJsonAsync($"/api/logistics/trips/{trip.Id}/shipments", new AssignShipmentRequest(shipment));
+        Assert.True(assigned.IsSuccessStatusCode, await assigned.Content.ReadAsStringAsync());
+        var stop = await PostAsync(manager, Stops, new JsonObject { ["tripId"] = trip.Id.ToString(), ["stopType"] = "border", ["city"] = "Kapıkule" });
+
+        var targets = new (string Entity, Guid Id)[] { (Trips, trip.Id), (Shipments, shipment), (Requests, request.Id), (Stops, stop.Id) };
+        foreach (var (entity, id) in targets)
+        {
+            var closed = (await AllowedAsync(narrow, entity, id))[id];
+            AssertFlags(closed, false, false);
+            await AssertConsistentAsync(narrow, entity, closed);
+        }
+
+        // Sürücü seferi ve sevkiyatı okur, değiştiremez; durağa varış ve not yazar, durağı silemez.
+        foreach (var (entity, id) in new[] { (Trips, trip.Id), (Shipments, shipment) })
+        {
+            var closed = (await AllowedAsync(driver, entity, id))[id];
+            AssertFlags(closed, false, false);
+            await AssertConsistentAsync(driver, entity, closed);
+        }
+
+        var driverStop = (await AllowedAsync(driver, Stops, stop.Id))[stop.Id];
+        AssertFlags(driverStop, true, false);
+        await AssertConsistentAsync(driver, Stops, driverStop);
+
+        var full = (await AllowedAsync(manager, Trips, trip.Id))[trip.Id];
+        AssertFlags(full, true, true);
+        var fullShipment = (await AllowedAsync(manager, Shipments, shipment))[shipment];
+        AssertFlags(fullShipment, true, true);
+        await AssertConsistentAsync(manager, Trips, full);
+        await AssertConsistentAsync(manager, Shipments, fullShipment);
+    }
+
+    [Fact]
+    public async Task Employee_flags_match_the_write_decision_for_full_and_narrow_scopes()
+    {
+        var tenant = await TenantAsync("hr");
+        string[] permissions = [HrPermissions.EmployeesRead, HrPermissions.EmployeesWrite];
+        var admin = await ClientAsync(tenant, permissions, Scope.All);
+        var bossUser = await factory.CreateUserAsync(tenant);
+        var staffUser = await factory.CreateUserAsync(tenant);
+        var otherUser = await factory.CreateUserAsync(tenant);
+
+        async Task<Guid> CardAsync(Guid? user, Guid? boss)
+        {
+            // Kişi kaydı çalışan yazma izniyle açılır.
+            var person = await PostAsync(admin, "core.person", new JsonObject { ["firstName"] = "Bayrak", ["lastName"] = Guid.NewGuid().ToString("N")[..8] });
+            return (await PostAsync(admin, Employees, new JsonObject
+            {
+                ["personId"] = person.Id.ToString(), ["hireDate"] = "2026-01-05", ["userId"] = user?.ToString(), ["managerEmployeeId"] = boss?.ToString(),
+            })).Id;
+        }
+
+        Guid mine = await CardAsync(bossUser.Id, null);
+        Guid report = await CardAsync(staffUser.Id, mine);
+        Guid other = await CardAsync(otherUser.Id, null);
+        var boss = await ClientAsync(tenant, permissions, Scope.Own, bossUser);
+
+        var flags = await AllowedAsync(boss, Employees, mine, report, other);
+
+        // Dar kapsamda yalnız kendi kartı okunur; başkasının kartı yanıtta yoktur ve yazma 404 döner
+        // (karttaki yönetici alanı tek başına okuma vermez).
+        Assert.Equal(new[] { mine }, flags.Keys);
+        AssertFlags(flags[mine], true, true);
+        await AssertConsistentAsync(boss, Employees, flags[mine]);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await boss.PutAsJsonAsync($"/api/records/{Employees}/{report}", new RecordWriteRequest(new JsonObject(), 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await boss.PutAsJsonAsync($"/api/records/{Employees}/{other}", new RecordWriteRequest(new JsonObject(), 1))).StatusCode);
+
+        var full = await AllowedAsync(admin, Employees, mine, report, other);
+        Assert.All(full.Values, f => AssertFlags(f, true, true));
+        await AssertConsistentAsync(admin, Employees, full[other]);
     }
 
     private static void AssertFlags(RecordAllowedDto flags, bool update, bool delete) =>

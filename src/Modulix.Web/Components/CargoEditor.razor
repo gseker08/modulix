@@ -19,14 +19,17 @@
         </div>
         <div class="form-toolbar-actions">
             <UnsavedChanges IsDirty="() => dirty" />
-            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
-            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">
-                @if (busy)
-                {
-                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                }
-                @Texts.Get("common.save")
-            </button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(Denied ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+            @if (!Denied)
+            {
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            }
         </div>
     </div>
 
@@ -66,20 +69,19 @@
         <LogisticsActionsBar Kind="@Kind" Record="Record" Changed="ActionDoneAsync" />
     }
 
-    @if (ReadOnly && Record is not null)
+    @if (StatusLocked)
     {
         <div class="alert alert-info" role="status">@LockedText</div>
     }
 
-    @if (ReadOnly && Record is not null && CanWrite)
+    @if (StatusLocked && !Denied && Record is not null)
     {
         <div @oninput:stopPropagation="true">
             <LogisticsOwnerChange EntityKey="@EntityKey" LookupKey="@OwnerLookup" Record="Record" Changed="ActionDoneAsync" />
         </div>
     }
 
-    <fieldset disabled="@ReadOnly">
-        <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.cargo-editor.tabs-label", Noun)">
+        <LayoutForm ReadOnly="ReadOnly" Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("logistics.cargo-editor.tabs-label", Noun)">
             <Field Context="f">
                 @switch (f.Key)
                 {
@@ -213,18 +215,20 @@
                 }
             </Field>
         </LayoutForm>
-    </fieldset>
 
     <div class="form-actions">
-        <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
-        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        <button type="button" class="btn btn-outline-secondary ms-auto" @onclick="Cancelled">@(Denied ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+        @if (!Denied)
+        {
+            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null || ReadOnly)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        }
     </div>
 </form>
 
 @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır; yalnızca kayıtlı kayıtta. Not formu iç içe olmasın diye form dışındadır. *@
 @if (form.Id is { } noteParentId)
 {
-    <NotesPanel ParentEntityKey="@EntityKey" ParentId="noteParentId" CanWrite="Session.Can(IsRequest ? LogisticsAccess.RequestsWrite : LogisticsAccess.ShipmentsWrite)" />
+    <NotesPanel ParentEntityKey="@EntityKey" ParentId="noteParentId" CanWrite="@(CanWrite && !Denied)" />
 }
 
 @if (!IsRequest && Record is not null && Status is "inTransit" or "delivered" or "partial" or "failed")
@@ -264,6 +268,9 @@
 
     [Parameter] public EventCallback Cancelled { get; set; }
 
+    /// <summary>Kayıt güncellenebiliyor mu (<c>/api/records/{tür}/allowed</c>); hayırsa form salt okunur açılır. Yeni kayıtta bakılmaz.</summary>
+    [Parameter] public bool CanUpdate { get; set; } = true;
+
     private bool IsRequest => Kind == LogisticsLabels.Requests;
 
     private string EntityKey => IsRequest ? LogisticsAccess.TransportRequestEntityKey : LogisticsAccess.ShipmentEntityKey;
@@ -279,7 +286,12 @@
     private string StatusLabel => LogisticsLabels.CargoStatus(Kind, Status);
 
     /// <summary>Talep yalnızca "Yeni"yken, sevkiyat yükleme başlayana kadar düzenlenir.</summary>
-    private bool ReadOnly => Record is not null && !(IsRequest ? Status == "new" : Status is "pending" or "planned");
+    private bool StatusLocked => Record is not null && !(IsRequest ? Status == "new" : Status is "pending" or "planned");
+
+    /// <summary>Oturum sahibi bu kaydı değiştiremez: yazma düğmeleri çizilmez. Teslim paneli bundan etkilenmez (sürücü de teslim yazar).</summary>
+    private bool Denied => Record is not null && (!CanWrite || !CanUpdate);
+
+    private bool ReadOnly => StatusLocked || Denied;
 
     private string LockedText => Texts.Get(IsRequest ? "logistics.cargo-editor.locked.request" : "logistics.cargo-editor.locked.shipment");
 
