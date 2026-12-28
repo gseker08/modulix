@@ -41,55 +41,61 @@
                 <section class="span-6" aria-labelledby="summary-title">
                     <h2 id="summary-title">@Texts.Get("orders.detail.summary")</h2>
                     <dl class="detail-list">
-                        <dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(order.CustomerName ?? "—")</dd>
-                        <dt>@Texts.Get("orders.detail.owner")</dt><dd>@(Lookups.MemberName(order.OwnerId) is { Length: > 0 } owner ? owner : "—")</dd>
-                        <dt>@Texts.Get("orders.col.amount")</dt>
-                        <dd>
-                            @Texts.Get("orders.detail.totals", OrderLabels.Money(order.NetTotal, order.Currency), OrderLabels.Money(order.TaxTotal, order.Currency), OrderLabels.Money(order.GrossTotal, order.Currency))
-                            <small class="text-muted">@Texts.Get("orders.detail.amount-note")</small>
-                        </dd>
-                        <dt>@Texts.Get("orders.detail.planned")</dt><dd>@OrderLabels.Date(order.PlannedStartDate) – @OrderLabels.Date(order.PlannedDeliveryDate)</dd>
-                        <dt>@Texts.Get("orders.header-field.location")</dt><dd>@(order.Location ?? "—")</dd>
-                        <dt>@Texts.Get("orders.header-field.deliveryaddress")</dt><dd>@(order.DeliveryAddress ?? "—")</dd>
-                        <dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd>
-                        <dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd>
+                        <div><dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(order.CustomerName ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.detail.owner")</dt><dd>@(Lookups.MemberName(order.OwnerId) is { Length: > 0 } owner ? owner : "—")</dd></div>
+                        <div>
+                            <dt>@Texts.Get("orders.col.amount")</dt>
+                            <dd>
+                                @Texts.Get("orders.detail.totals", OrderLabels.Money(order.NetTotal, order.Currency), OrderLabels.Money(order.TaxTotal, order.Currency), OrderLabels.Money(order.GrossTotal, order.Currency))
+                                <small class="text-muted">@Texts.Get("orders.detail.amount-note")</small>
+                            </dd>
+                        </div>
+                        <div><dt>@Texts.Get("orders.detail.planned")</dt><dd>@OrderLabels.Date(order.PlannedStartDate) – @OrderLabels.Date(order.PlannedDeliveryDate)</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.location")</dt><dd>@(order.Location ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.deliveryaddress")</dt><dd>@(order.DeliveryAddress ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd></div>
                     </dl>
                 </section>
                 <section class="span-6" aria-labelledby="source-title">
                     <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
                     <dl class="detail-list">
-                        <dt>@Texts.Get("orders.list.col.quote")</dt>
-                        <dd>
-                            @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
-                            {
-                                <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
-                            }
-                            else
-                            {
-                                @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
-                            }
-                        </dd>
+                        <div>
+                            <dt>@Texts.Get("orders.list.col.quote")</dt>
+                            <dd>
+                                @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
+                                {
+                                    <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
+                                }
+                                else
+                                {
+                                    @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
+                                }
+                            </dd>
+                        </div>
                         @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
                         {
-                            <dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd>
+                            <div><dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd></div>
                         }
-                        <dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd>
-                        <dt>@Texts.Get("orders.detail.acceptance")</dt>
-                        <dd>
-                            @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
-                            @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
-                            else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
-                        </dd>
+                        <div><dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd></div>
+                        <div>
+                            <dt>@Texts.Get("orders.detail.acceptance")</dt>
+                            <dd>
+                                @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
+                                @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
+                                else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
+                            </dd>
+                        </div>
                         @if (order.AcceptanceMethod == "Manual")
                         {
-                            <dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd>
+                            <div><dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd></div>
                         }
                         @if (order.SourceQuoteSha256 is { Length: > 12 } sha)
                         {
-                            <dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd>
+                            <div><dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd></div>
                         }
-                        <dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd>
-                        @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd> }
+                        <div><dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd></div>
+                        @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <div class="span-all"><dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd></div> }
                     </dl>
                 </section>
             </div>
@@ -155,11 +161,11 @@
                 @if (!CanEdit)
                 {
                     <dl class="detail-list">
-                        <dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(order.PaymentTerms ?? "—")</dd>
-                        <dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(order.DeliveryTerms ?? "—")</dd>
-                        <dt>@Texts.Get("orders.header-field.commercialterms")</dt><dd>@(order.CommercialTerms ?? "—")</dd>
-                        <dt>@Texts.Get("orders.header-field.commitments")</dt><dd>@(order.Commitments ?? "—")</dd>
-                        <dt>@Texts.Get("orders.header-field.operationsnotes")</dt><dd>@(order.OperationsNotes ?? "—")</dd>
+                        <div><dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(order.PaymentTerms ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(order.DeliveryTerms ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.commercialterms")</dt><dd>@(order.CommercialTerms ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.commitments")</dt><dd>@(order.Commitments ?? "—")</dd></div>
+                        <div><dt>@Texts.Get("orders.header-field.operationsnotes")</dt><dd>@(order.OperationsNotes ?? "—")</dd></div>
                     </dl>
                     @if (Session.Can(OrdersAccess.OrdersWrite) && order.Status != "Draft")
                     {

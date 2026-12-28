@@ -49,9 +49,9 @@
         <section aria-labelledby="issue-summary-title">
             <h2 id="issue-summary-title">@Texts.Get("warehouse.orderIssue.summary")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("warehouse.orderIssue.order")</dt><dd><strong>@preview.OrderNumber</strong></dd>
-                <dt>@Texts.Get("warehouse.orderIssue.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd>
-                <dt>@Texts.Get("warehouse.orderIssue.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
+                <div><dt>@Texts.Get("warehouse.orderIssue.order")</dt><dd><strong>@preview.OrderNumber</strong></dd></div>
+                <div><dt>@Texts.Get("warehouse.orderIssue.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd></div>
+                <div><dt>@Texts.Get("warehouse.orderIssue.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd></div>
             </dl>
         </section>
 
@@ -66,12 +66,14 @@
                         <section class="mb-4 pb-3 border-bottom" aria-labelledby="line-@line.OrderLineId">
                             <h2 id="line-@line.OrderLineId" class="h6">@line.Name</h2>
                             <dl class="detail-list">
-                                <dt>@Texts.Get("warehouse.orderIssue.planned")</dt><dd>@OrderLabels.Quantity(line.PlannedQuantity, line.UnitName)</dd>
-                                <dt>@Texts.Get("warehouse.orderIssue.issued")</dt>
-                                <dd>@(line.Issued.Count == 0 ? "—" : string.Join(", ", line.Issued.Select(q => OrderLabels.Quantity(q.Quantity, q.UnitName))))</dd>
+                                <div><dt>@Texts.Get("warehouse.orderIssue.planned")</dt><dd>@OrderLabels.Quantity(line.PlannedQuantity, line.UnitName)</dd></div>
+                                <div>
+                                    <dt>@Texts.Get("warehouse.orderIssue.issued")</dt>
+                                    <dd>@(line.Issued.Count == 0 ? "—" : string.Join(", ", line.Issued.Select(q => OrderLabels.Quantity(q.Quantity, q.UnitName))))</dd>
+                                </div>
                                 @if (line.SuggestedQuantity is { } remaining)
                                 {
-                                    <dt>@Texts.Get("warehouse.orderIssue.remaining")</dt><dd>@OrderLabels.Quantity(remaining, line.UnitName)</dd>
+                                    <div><dt>@Texts.Get("warehouse.orderIssue.remaining")</dt><dd>@OrderLabels.Quantity(remaining, line.UnitName)</dd></div>
                                 }
                             </dl>
 

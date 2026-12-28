@@ -23,231 +23,236 @@
     }
     else
     {
-        <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("contracts.renewalPanel.tabs")" Changed="_ => StateHasChanged()" />
-        <TabPanel State="tabs" Key="yenileme-durum">
-        <dl class="detail-list">
-            <div><dt>@Texts.Get("contracts.list.effectiveFilter")</dt><dd>@ContractLabels.Label(ContractLabels.Effectives, overview.EffectiveStatus)</dd></div>
-            <div><dt>@Texts.Get("contracts.renewalPanel.periodEnd")</dt><dd>@(overview.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(overview.EndDate))@if (!overview.IsIndefinite && overview.DaysToEnd is { } toEnd) { <small class="text-muted"> · @RenewalLabels.Days(toEnd)</small> }</dd></div>
-            <div>
-                <dt>@Texts.Get("contracts.field.noticedeadline")</dt>
-                <dd>
-                    @ContractLabels.Date(overview.NoticeDeadline)
-                    @if (overview.DaysToNotice is { } toNotice) { <small class="@(toNotice < 0 && overview.CurrentDecision is null ? "text-danger" : "text-muted")"> · @RenewalLabels.Days(toNotice)</small> }
-                    @if (overview.NoticePeriodDays is { } noticeDays) { <small class="text-muted"> @Texts.Get("contracts.renewalPanel.noticeBefore", noticeDays)</small> }
-                </dd>
-            </div>
-            <div><dt>@Texts.Get("contracts.field.renewalmode")</dt><dd>@ContractLabels.Label(ContractLabels.RenewalModes, overview.RenewalMode)@(overview.RenewalPeriodMonths is { } months ? " · " + Texts.Get("contracts.renewalPanel.months", months) : string.Empty)</dd></div>
-            <div>
-                <dt>@Texts.Get("contracts.renewalPanel.autoRenewal")</dt>
-                <dd>@(overview.AutoRenewalBlockedReason is null ? Texts.Get("contracts.renewalPanel.autoRenewalReady") : overview.AutoRenewalBlockedReason)</dd>
-            </div>
-            <div><dt>@Texts.Get("contracts.renewalPanel.thresholds")</dt><dd>@string.Join(", ", overview.Thresholds.Select(t => Texts.Get("crm.sales.days", t)))</dd></div>
-            @if (overview.TerminationDate is { } terminationDate)
-            {
-                <div><dt>@Texts.Get("contracts.renewalPanel.termination")</dt><dd>@ContractLabels.Date(terminationDate) · @overview.TerminationReason</dd></div>
-            }
-            @if (overview.CurrentDecision is { } current)
-            {
-                <div>
-                    <dt>@Texts.Get("contracts.renewalPanel.currentDecision")</dt>
-                    <dd>
-                        <span class="badge stage-@RenewalLabels.Badge(current.Outcome)">@RenewalLabels.Label(RenewalLabels.Outcomes, current.Outcome)</span>
-                        @if (current.Reason is not null) { <span> · @RenewalLabels.Label(RenewalLabels.Reasons, current.Reason)</span> }
-                        @if (current.ResultContractId is { } resultId) { <span> · <a href="sozlesmeler/@resultId">@Texts.Get("contracts.renewals.openDraft")</a></span> }
-                    </dd>
-                </div>
-            }
-        </dl>
+        @* Sözleşme sayfasının sekmeleri içinde ikinci bir yatay sekme sırası çizilmez: alt bölümler solda dikey sekmedir (28.12.2026). *@
+        <div class="side-layout form-side">
+            <SideTabs Tabs="Tabs" State="tabs" Label="@Texts.Get("contracts.renewalPanel.tabs")" Changed="_ => StateHasChanged()" />
+            <div class="side-content">
+                <TabPanel State="tabs" Key="yenileme-durum">
+                <dl class="detail-list">
+                    <div><dt>@Texts.Get("contracts.list.effectiveFilter")</dt><dd>@ContractLabels.Label(ContractLabels.Effectives, overview.EffectiveStatus)</dd></div>
+                    <div><dt>@Texts.Get("contracts.renewalPanel.periodEnd")</dt><dd>@(overview.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(overview.EndDate))@if (!overview.IsIndefinite && overview.DaysToEnd is { } toEnd) { <small class="text-muted"> · @RenewalLabels.Days(toEnd)</small> }</dd></div>
+                    <div>
+                        <dt>@Texts.Get("contracts.field.noticedeadline")</dt>
+                        <dd>
+                            @ContractLabels.Date(overview.NoticeDeadline)
+                            @if (overview.DaysToNotice is { } toNotice) { <small class="@(toNotice < 0 && overview.CurrentDecision is null ? "text-danger" : "text-muted")"> · @RenewalLabels.Days(toNotice)</small> }
+                            @if (overview.NoticePeriodDays is { } noticeDays) { <small class="text-muted"> @Texts.Get("contracts.renewalPanel.noticeBefore", noticeDays)</small> }
+                        </dd>
+                    </div>
+                    <div><dt>@Texts.Get("contracts.field.renewalmode")</dt><dd>@ContractLabels.Label(ContractLabels.RenewalModes, overview.RenewalMode)@(overview.RenewalPeriodMonths is { } months ? " · " + Texts.Get("contracts.renewalPanel.months", months) : string.Empty)</dd></div>
+                    <div>
+                        <dt>@Texts.Get("contracts.renewalPanel.autoRenewal")</dt>
+                        <dd>@(overview.AutoRenewalBlockedReason is null ? Texts.Get("contracts.renewalPanel.autoRenewalReady") : overview.AutoRenewalBlockedReason)</dd>
+                    </div>
+                    <div><dt>@Texts.Get("contracts.renewalPanel.thresholds")</dt><dd>@string.Join(", ", overview.Thresholds.Select(t => Texts.Get("crm.sales.days", t)))</dd></div>
+                    @if (overview.TerminationDate is { } terminationDate)
+                    {
+                        <div class="span-all"><dt>@Texts.Get("contracts.renewalPanel.termination")</dt><dd>@ContractLabels.Date(terminationDate) · @overview.TerminationReason</dd></div>
+                    }
+                    @if (overview.CurrentDecision is { } current)
+                    {
+                        <div>
+                            <dt>@Texts.Get("contracts.renewalPanel.currentDecision")</dt>
+                            <dd>
+                                <span class="badge stage-@RenewalLabels.Badge(current.Outcome)">@RenewalLabels.Label(RenewalLabels.Outcomes, current.Outcome)</span>
+                                @if (current.Reason is not null) { <span> · @RenewalLabels.Label(RenewalLabels.Reasons, current.Reason)</span> }
+                                @if (current.ResultContractId is { } resultId) { <span> · <a href="sozlesmeler/@resultId">@Texts.Get("contracts.renewals.openDraft")</a></span> }
+                            </dd>
+                        </div>
+                    }
+                </dl>
 
-        @if (overview.EffectiveStatus == "Active" && (CanManage || CanTerminate))
-        {
-            <div class="header-actions">
-                @if (CanManage && overview.CurrentDecision is null && !overview.IsIndefinite)
+                @if (overview.EffectiveStatus == "Active" && (CanManage || CanTerminate))
                 {
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@busy" @onclick='() => Open("draft")'>@Texts.Get("contracts.renewalPanel.createDraft")</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => Open("decline")'>@Texts.Get("contracts.renewalPanel.decline")</button>
-                }
-                @if (CanTerminate && overview.TerminationDate is null)
-                {
-                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick='() => Open("terminate")'>@Texts.Get("contracts.renewalPanel.terminate")</button>
-                }
-            </div>
-        }
-
-        </TabPanel>
-
-        @if (action is null && errors is { Count: > 0 })
-        {
-            <div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach (var (_, messages) in errors) { foreach (var message in messages) { <li>@message</li> } }</ul></div>
-        }
-
-        @if (action == "draft")
-        {
-            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.draftTitle")" Message="@DialogError">
-                <form class="record-form" novalidate @onsubmit="DraftAsync" @onsubmit:preventDefault>
-                    <h2>@Texts.Get("contracts.renewalPanel.draftTitle")</h2>
-                    <p class="small text-muted">
-                        @Texts.Get("contracts.renewalPanel.draftIntro")
-                    </p>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="rn-start">@Texts.Get("contracts.renewalPanel.draftStart")</label>
-                            <input id="rn-start" class="form-control" type="date" @bind="draftStart" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="rn-months">@Texts.Get("contracts.renewalPanel.draftMonths")</label>
-                            <input id="rn-months" class="form-control" type="number" min="1" max="120" @bind="draftMonths" />
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.createDraftSubmit")</button>
-                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
-                    </div>
-                </form>
-            </RecordDialog>
-        }
-
-        @if (action == "decline")
-        {
-            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.declineTitle")" Message="@DialogError">
-                <form class="record-form" novalidate @onsubmit="DeclineAsync" @onsubmit:preventDefault>
-                    <h2>@Texts.Get("contracts.renewalPanel.declineTitle")</h2>
-                    <p class="small text-muted">@Texts.Get("contracts.renewalPanel.declineIntro")</p>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="dc-reason">@Texts.Get("contracts.renewalPanel.reasonRequired")</label>
-                            <select id="dc-reason" class="form-select" @bind="declineReason">
-                                <option value="">@Texts.Get("common.choose")</option>
-                                @foreach (var r in RenewalLabels.Reasons) { <option value="@r.Key">@r.Label</option> }
-                            </select>
-                        </div>
-                        <div class="wide">
-                            <label class="form-label" for="dc-note">@Texts.Get("contracts.field.notes")</label>
-                            <input id="dc-note" class="form-control" maxlength="1000" @bind="declineNote" />
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
-                        <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.saveDecision")</button>
-                    </div>
-                </form>
-            </RecordDialog>
-        }
-
-        @if (action == "terminate")
-        {
-            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.terminateTitle")" Message="@DialogError">
-                <form class="record-form" novalidate @onsubmit="TerminateAsync" @onsubmit:preventDefault>
-                    <h2>@Texts.Get("contracts.renewalPanel.terminateTitle")</h2>
-                    <p class="small text-muted">
-                        @Texts.Get("contracts.renewalPanel.terminateIntro")
-                    </p>
-                    <div class="form-grid">
-                        <div>
-                            <label class="form-label" for="tm-date">@Texts.Get("contracts.renewalPanel.terminationDateRequired")</label>
-                            <input id="tm-date" class="form-control" type="date" @bind="terminateDate" />
-                        </div>
-                        <div class="wide">
-                            <label class="form-label" for="tm-reason">@Texts.Get("crm.act.reasonRequired")</label>
-                            <input id="tm-reason" class="form-control" maxlength="500" @bind="terminateReason" />
-                        </div>
-                        @if (needsShortNoticeConfirmation)
+                    <div class="header-actions">
+                        @if (CanManage && overview.CurrentDecision is null && !overview.IsIndefinite)
                         {
-                            <div class="wide form-check">
-                                <input id="tm-short" class="form-check-input" type="checkbox" @bind="confirmShortNotice" />
-                                <label class="form-check-label" for="tm-short">@Texts.Get("contracts.renewalPanel.confirmShortNotice")</label>
-                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@busy" @onclick='() => Open("draft")'>@Texts.Get("contracts.renewalPanel.createDraft")</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" @onclick='() => Open("decline")'>@Texts.Get("contracts.renewalPanel.decline")</button>
+                        }
+                        @if (CanTerminate && overview.TerminationDate is null)
+                        {
+                            <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick='() => Open("terminate")'>@Texts.Get("contracts.renewalPanel.terminate")</button>
                         }
                     </div>
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
-                        <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.terminate")</button>
-                    </div>
-                </form>
-            </RecordDialog>
-        }
-
-        <TabPanel State="tabs" Key="yenileme-gecmis">
-        @if (overview.History.Count == 0)
-        {
-            <EmptyState Title="@Texts.Get("contracts.renewalPanel.historyEmpty")" />
-        }
-        else
-        {
-            <div class="table-frame">
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.historyCaption")</caption>
-                <thead><tr><th scope="col">@Texts.Get("contracts.renewalPanel.periodEnd")</th><th scope="col">@Texts.Get("contracts.renewals.col.decision")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.newEnd")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.source")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
-                <tbody>
-                    @foreach (var d in overview.History)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("contracts.renewalPanel.periodEnd")" class="primary">@ContractLabels.Date(d.PeriodEnd)</td>
-                            <td data-label="@Texts.Get("contracts.renewals.col.decision")">
-                                <span class="badge stage-@RenewalLabels.Badge(d.Outcome)">@RenewalLabels.Label(RenewalLabels.Outcomes, d.Outcome)</span>
-                                @if (d.Reason is not null) { <div class="small">@RenewalLabels.Label(RenewalLabels.Reasons, d.Reason)</div> }
-                                @if (d.Note is not null) { <div class="small text-muted">@d.Note</div> }
-                            </td>
-                            <td data-label="@Texts.Get("contracts.renewalPanel.col.newEnd")">
-                                @if (d.NewEndDate is { } newEnd) { <span>@ContractLabels.Date(newEnd)</span> }
-                                @if (d.ResultContractId is { } resultId) { <a href="sozlesmeler/@resultId">@Texts.Get("contracts.renewals.openDraft")</a> }
-                                @if (d.NewEndDate is null && d.ResultContractId is null) { <span class="text-muted">—</span> }
-                            </td>
-                            <td data-label="@Texts.Get("contracts.renewalPanel.col.source")">@RenewalLabels.Label(RenewalLabels.Sources, d.Source)@(d.DecidedBy is { } by ? " · " + Lookups.MemberName(by) : string.Empty)</td>
-                            <td data-label="@Texts.Get("contracts.dashboard.col.date")">@d.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            </div>
-        }
-
-        </TabPanel>
-        <TabPanel State="tabs" Key="yenileme-hatirlatma">
-        @if (overview.Reminders.Count == 0)
-        {
-            <EmptyState Title="@Texts.Get("contracts.renewalPanel.remindersEmpty")" />
-        }
-        else
-        {
-            <div class="table-frame">
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.remindersCaption")</caption>
-                <thead><tr><th scope="col">@Texts.Get("contracts.commitments.col.period")</th><th scope="col">@Texts.Get("contracts.field.type")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.threshold")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
-                <tbody>
-                    @foreach (var r in overview.Reminders.OrderByDescending(x => x.PeriodKey).ThenByDescending(x => x.At))
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("contracts.commitments.col.period")" class="primary">@ContractLabels.Date(r.PeriodKey)</td>
-                            <td data-label="@Texts.Get("contracts.field.type")">@RenewalLabels.Label(RenewalLabels.ReminderKinds, r.Kind)</td>
-                            <td data-label="@Texts.Get("contracts.renewalPanel.col.threshold")">@(r.ThresholdDays > 0 ? Texts.Get("crm.sales.days", r.ThresholdDays) : "—")</td>
-                            <td data-label="@Texts.Get("common.field.status")">
-                                @RenewalLabels.Label(RenewalLabels.ReminderStatuses, r.Status)
-                                @if (r.Note is not null) { <div class="small text-muted">@r.Note</div> }
-                            </td>
-                            <td data-label="@Texts.Get("contracts.dashboard.col.date")">@r.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            </div>
-        }
-        </TabPanel>
-        @if (chain.Count > 1)
-        {
-            <TabPanel State="tabs" Key="yenileme-zincir">
-            <ol class="chain-list">
-                @foreach (var item in chain)
-                {
-                    <li>
-                        <span class="badge stage-@(item.Relation == "Current" ? "open" : "onhold")">@RenewalLabels.Label(RenewalLabels.Relations, item.Relation)</span>
-                        @if (item.Relation == "Current") { <strong>@item.Title</strong> } else { <a href="sozlesmeler/@item.Id">@item.Title</a> }
-                        <small class="text-muted">@item.Number · @ContractLabels.Date(item.StartDate) – @ContractLabels.Date(item.EndDate) · @ContractLabels.Label(ContractLabels.Effectives, item.EffectiveStatus)</small>
-                    </li>
                 }
-            </ol>
-            </TabPanel>
-        }
+
+                </TabPanel>
+
+                @if (action is null && errors is { Count: > 0 })
+                {
+                    <div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach (var (_, messages) in errors) { foreach (var message in messages) { <li>@message</li> } }</ul></div>
+                }
+
+                @if (action == "draft")
+                {
+                    <RecordDialog Label="@Texts.Get("contracts.renewalPanel.draftTitle")" Message="@DialogError">
+                        <form class="record-form" novalidate @onsubmit="DraftAsync" @onsubmit:preventDefault>
+                            <h2>@Texts.Get("contracts.renewalPanel.draftTitle")</h2>
+                            <p class="small text-muted">
+                                @Texts.Get("contracts.renewalPanel.draftIntro")
+                            </p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="rn-start">@Texts.Get("contracts.renewalPanel.draftStart")</label>
+                                    <input id="rn-start" class="form-control" type="date" @bind="draftStart" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="rn-months">@Texts.Get("contracts.renewalPanel.draftMonths")</label>
+                                    <input id="rn-months" class="form-control" type="number" min="1" max="120" @bind="draftMonths" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.createDraftSubmit")</button>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                            </div>
+                        </form>
+                    </RecordDialog>
+                }
+
+                @if (action == "decline")
+                {
+                    <RecordDialog Label="@Texts.Get("contracts.renewalPanel.declineTitle")" Message="@DialogError">
+                        <form class="record-form" novalidate @onsubmit="DeclineAsync" @onsubmit:preventDefault>
+                            <h2>@Texts.Get("contracts.renewalPanel.declineTitle")</h2>
+                            <p class="small text-muted">@Texts.Get("contracts.renewalPanel.declineIntro")</p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="dc-reason">@Texts.Get("contracts.renewalPanel.reasonRequired")</label>
+                                    <select id="dc-reason" class="form-select" @bind="declineReason">
+                                        <option value="">@Texts.Get("common.choose")</option>
+                                        @foreach (var r in RenewalLabels.Reasons) { <option value="@r.Key">@r.Label</option> }
+                                    </select>
+                                </div>
+                                <div class="wide">
+                                    <label class="form-label" for="dc-note">@Texts.Get("contracts.field.notes")</label>
+                                    <input id="dc-note" class="form-control" maxlength="1000" @bind="declineNote" />
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                                <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.saveDecision")</button>
+                            </div>
+                        </form>
+                    </RecordDialog>
+                }
+
+                @if (action == "terminate")
+                {
+                    <RecordDialog Label="@Texts.Get("contracts.renewalPanel.terminateTitle")" Message="@DialogError">
+                        <form class="record-form" novalidate @onsubmit="TerminateAsync" @onsubmit:preventDefault>
+                            <h2>@Texts.Get("contracts.renewalPanel.terminateTitle")</h2>
+                            <p class="small text-muted">
+                                @Texts.Get("contracts.renewalPanel.terminateIntro")
+                            </p>
+                            <div class="form-grid">
+                                <div>
+                                    <label class="form-label" for="tm-date">@Texts.Get("contracts.renewalPanel.terminationDateRequired")</label>
+                                    <input id="tm-date" class="form-control" type="date" @bind="terminateDate" />
+                                </div>
+                                <div class="wide">
+                                    <label class="form-label" for="tm-reason">@Texts.Get("crm.act.reasonRequired")</label>
+                                    <input id="tm-reason" class="form-control" maxlength="500" @bind="terminateReason" />
+                                </div>
+                                @if (needsShortNoticeConfirmation)
+                                {
+                                    <div class="wide form-check">
+                                        <input id="tm-short" class="form-check-input" type="checkbox" @bind="confirmShortNotice" />
+                                        <label class="form-check-label" for="tm-short">@Texts.Get("contracts.renewalPanel.confirmShortNotice")</label>
+                                    </div>
+                                }
+                            </div>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                                <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.terminate")</button>
+                            </div>
+                        </form>
+                    </RecordDialog>
+                }
+
+                <TabPanel State="tabs" Key="yenileme-gecmis">
+                @if (overview.History.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("contracts.renewalPanel.historyEmpty")" />
+                }
+                else
+                {
+                    <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.historyCaption")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("contracts.renewalPanel.periodEnd")</th><th scope="col">@Texts.Get("contracts.renewals.col.decision")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.newEnd")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.source")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
+                        <tbody>
+                            @foreach (var d in overview.History)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("contracts.renewalPanel.periodEnd")" class="primary">@ContractLabels.Date(d.PeriodEnd)</td>
+                                    <td data-label="@Texts.Get("contracts.renewals.col.decision")">
+                                        <span class="badge stage-@RenewalLabels.Badge(d.Outcome)">@RenewalLabels.Label(RenewalLabels.Outcomes, d.Outcome)</span>
+                                        @if (d.Reason is not null) { <div class="small">@RenewalLabels.Label(RenewalLabels.Reasons, d.Reason)</div> }
+                                        @if (d.Note is not null) { <div class="small text-muted">@d.Note</div> }
+                                    </td>
+                                    <td data-label="@Texts.Get("contracts.renewalPanel.col.newEnd")">
+                                        @if (d.NewEndDate is { } newEnd) { <span>@ContractLabels.Date(newEnd)</span> }
+                                        @if (d.ResultContractId is { } resultId) { <a href="sozlesmeler/@resultId">@Texts.Get("contracts.renewals.openDraft")</a> }
+                                        @if (d.NewEndDate is null && d.ResultContractId is null) { <span class="text-muted">—</span> }
+                                    </td>
+                                    <td data-label="@Texts.Get("contracts.renewalPanel.col.source")">@RenewalLabels.Label(RenewalLabels.Sources, d.Source)@(d.DecidedBy is { } by ? " · " + Lookups.MemberName(by) : string.Empty)</td>
+                                    <td data-label="@Texts.Get("contracts.dashboard.col.date")">@d.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+
+                </TabPanel>
+                <TabPanel State="tabs" Key="yenileme-hatirlatma">
+                @if (overview.Reminders.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("contracts.renewalPanel.remindersEmpty")" />
+                }
+                else
+                {
+                    <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.remindersCaption")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("contracts.commitments.col.period")</th><th scope="col">@Texts.Get("contracts.field.type")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.threshold")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in overview.Reminders.OrderByDescending(x => x.PeriodKey).ThenByDescending(x => x.At))
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("contracts.commitments.col.period")" class="primary">@ContractLabels.Date(r.PeriodKey)</td>
+                                    <td data-label="@Texts.Get("contracts.field.type")">@RenewalLabels.Label(RenewalLabels.ReminderKinds, r.Kind)</td>
+                                    <td data-label="@Texts.Get("contracts.renewalPanel.col.threshold")">@(r.ThresholdDays > 0 ? Texts.Get("crm.sales.days", r.ThresholdDays) : "—")</td>
+                                    <td data-label="@Texts.Get("common.field.status")">
+                                        @RenewalLabels.Label(RenewalLabels.ReminderStatuses, r.Status)
+                                        @if (r.Note is not null) { <div class="small text-muted">@r.Note</div> }
+                                    </td>
+                                    <td data-label="@Texts.Get("contracts.dashboard.col.date")">@r.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+                </TabPanel>
+                @if (chain.Count > 1)
+                {
+                    <TabPanel State="tabs" Key="yenileme-zincir">
+                    <ol class="chain-list">
+                        @foreach (var item in chain)
+                        {
+                            <li>
+                                <span class="badge stage-@(item.Relation == "Current" ? "open" : "onhold")">@RenewalLabels.Label(RenewalLabels.Relations, item.Relation)</span>
+                                @if (item.Relation == "Current") { <strong>@item.Title</strong> } else { <a href="sozlesmeler/@item.Id">@item.Title</a> }
+                                <small class="text-muted">@item.Number · @ContractLabels.Date(item.StartDate) – @ContractLabels.Date(item.EndDate) · @ContractLabels.Label(ContractLabels.Effectives, item.EffectiveStatus)</small>
+                            </li>
+                        }
+                    </ol>
+                    </TabPanel>
+                }
+            </div>
+        </div>
     }
 </section>
 
@@ -263,12 +268,12 @@
     private string? action;
     private readonly TabState tabs = new("yenileme-durum");
 
-    private IReadOnlyList<TabItem> Tabs =>
+    private IReadOnlyList<SideTabItem> Tabs =>
     [
-        new("yenileme-durum", Texts.Get("contracts.renewalPanel.tab.state")),
-        new("yenileme-gecmis", Texts.Get("contracts.renewalPanel.history"), overview?.History.Count),
-        new("yenileme-hatirlatma", Texts.Get("contracts.renewalPanel.reminders"), overview?.Reminders.Count),
-        .. chain.Count > 1 ? new[] { new TabItem("yenileme-zincir", Texts.Get("contracts.renewalPanel.chain"), chain.Count) } : [],
+        new("yenileme-durum", Texts.Get("contracts.renewalPanel.tab.state"), "clock"),
+        new("yenileme-gecmis", Texts.Get("contracts.renewalPanel.history"), "list", overview?.History.Count),
+        new("yenileme-hatirlatma", Texts.Get("contracts.renewalPanel.reminders"), "bell", overview?.Reminders.Count),
+        .. chain.Count > 1 ? new[] { new SideTabItem("yenileme-zincir", Texts.Get("contracts.renewalPanel.chain"), "link", chain.Count) } : [],
     ];
 
     private string? DialogError => errors is { Count: > 0 } ? string.Join(" ", errors.Values.SelectMany(v => v)) : noticeFailed ? notice : null;

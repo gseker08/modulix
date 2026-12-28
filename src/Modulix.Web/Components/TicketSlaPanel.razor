@@ -38,19 +38,19 @@
                             <span class="badge stage-@SlaLabels.StateBadge(i.State)">@SlaLabels.Label(SlaLabels.States, i.State)</span>
                         </header>
                         <dl class="detail-list">
-                            <dt>@Texts.Get("support.slaPanel.policy")</dt><dd>@Texts.Get("support.slaPanel.policyRevision", i.PolicyName, i.PolicyRevision)@(i.AlwaysOpen ? " · 7/24" : i.CalendarName is { } cal ? " · " + cal : null)</dd>
-                            <dt>@Texts.Get("crm.salesTarget.target")</dt><dd>@Texts.Get("support.slaPanel.workTime", SlaLabels.Duration(i.TargetMinutes))</dd>
-                            <dt>@Texts.Get("support.slaPanel.spentLeft")</dt><dd>@SlaLabels.Duration(i.WorkedMinutes) / @SlaLabels.Duration(i.RemainingMinutes)</dd>
+                            <div><dt>@Texts.Get("support.slaPanel.policy")</dt><dd>@Texts.Get("support.slaPanel.policyRevision", i.PolicyName, i.PolicyRevision)@(i.AlwaysOpen ? " · 7/24" : i.CalendarName is { } cal ? " · " + cal : null)</dd></div>
+                            <div><dt>@Texts.Get("crm.salesTarget.target")</dt><dd>@Texts.Get("support.slaPanel.workTime", SlaLabels.Duration(i.TargetMinutes))</dd></div>
+                            <div><dt>@Texts.Get("support.slaPanel.spentLeft")</dt><dd>@SlaLabels.Duration(i.WorkedMinutes) / @SlaLabels.Duration(i.RemainingMinutes)</dd></div>
                             @if (i.Status == "Running" && i.DueAt is { } due)
                             {
-                                <dt>@Texts.Get("support.slaPanel.dueAt")</dt><dd>@CrmLabels.Time(due) · <span aria-live="off">@SlaLabels.Remaining(due, DateTimeOffset.UtcNow)</span></dd>
+                                <div><dt>@Texts.Get("support.slaPanel.dueAt")</dt><dd>@CrmLabels.Time(due) · <span aria-live="off">@SlaLabels.Remaining(due, DateTimeOffset.UtcNow)</span></dd></div>
                             }
                             else if (i.Status == "Paused")
                             {
-                                <dt>@Texts.Get("support.slaPanel.dueAt")</dt><dd>@Texts.Get("support.slaPanel.paused")</dd>
+                                <div><dt>@Texts.Get("support.slaPanel.dueAt")</dt><dd>@Texts.Get("support.slaPanel.paused")</dd></div>
                             }
-                            @if (i.BreachedAt is { } breached) { <dt>@Texts.Get("support.slaPanel.breachedAt")</dt><dd>@CrmLabels.Time(breached) <small class="text-muted">@Texts.Get("support.slaPanel.realDue")</small></dd> }
-                            @if (i.CompletedAt is { } completed) { <dt>@Texts.Get("support.slaPanel.completedAt")</dt><dd>@CrmLabels.Time(completed)</dd> }
+                            @if (i.BreachedAt is { } breached) { <div><dt>@Texts.Get("support.slaPanel.breachedAt")</dt><dd>@CrmLabels.Time(breached) <small class="text-muted">@Texts.Get("support.slaPanel.realDue")</small></dd></div> }
+                            @if (i.CompletedAt is { } completed) { <div><dt>@Texts.Get("support.slaPanel.completedAt")</dt><dd>@CrmLabels.Time(completed)</dd></div> }
                         </dl>
                         @if (i.Pauses.Count > 0)
                         {

@@ -52,35 +52,49 @@
 
         <FormSection Title="@Texts.Get("admin.automationRun.section")" Icon="clipboard-list">
             <dl class="detail-list">
-                <dt>@Texts.Get("admin.automation.rule")</dt>
-                <dd>
-                    @if (Session.Can(CoreAccess.ReadAutomation))
-                    {
-                        <a href="yonetim/otomasyon/@run.RuleId">@run.RuleName</a>
-                    }
-                    else
-                    {
-                        @run.RuleName
-                    }
-                    (v@(run.VersionNo))
-                </dd>
-                <dt>@Texts.Get("admin.automation.entity")</dt>
-                <dd>@AutomationLabels.EntityName(entities, run.EntityKey)</dd>
-                <dt>@Texts.Get("admin.automation.source")</dt>
-                <dd>@AutomationLabels.Origin(run.Origin)</dd>
-                <dt>@Texts.Get("admin.automation.started")</dt>
-                <dd>@CrmLabels.Time(run.CreatedAt)</dd>
-                <dt>@Texts.Get("admin.automation.finished")</dt>
-                <dd>@(run.CompletedAt is { } done ? CrmLabels.Time(done) : "—")</dd>
+                <div>
+                    <dt>@Texts.Get("admin.automation.rule")</dt>
+                    <dd>
+                        @if (Session.Can(CoreAccess.ReadAutomation))
+                        {
+                            <a href="yonetim/otomasyon/@run.RuleId">@run.RuleName</a>
+                        }
+                        else
+                        {
+                            @run.RuleName
+                        }
+                        (v@(run.VersionNo))
+                    </dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("admin.automation.entity")</dt>
+                    <dd>@AutomationLabels.EntityName(entities, run.EntityKey)</dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("admin.automation.source")</dt>
+                    <dd>@AutomationLabels.Origin(run.Origin)</dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("admin.automation.started")</dt>
+                    <dd>@CrmLabels.Time(run.CreatedAt)</dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("admin.automation.finished")</dt>
+                    <dd>@(run.CompletedAt is { } done ? CrmLabels.Time(done) : "—")</dd>
+                </div>
                 @if (run.Status == AutomationLabels.RunRunning)
                 {
-                    <dt>@(detail.Steps.Any(s => s.WaitingUntil is not null) ? Texts.Get("admin.automationRun.resumesAt") : Texts.Get("admin.automationRun.nextAttempt"))</dt>
-                    <dd>@CrmLabels.Time(detail.NextAttemptAt)</dd>
+                    <div>
+                        <dt>@(detail.Steps.Any(s => s.WaitingUntil is not null) ? Texts.Get("admin.automationRun.resumesAt") : Texts.Get("admin.automationRun.nextAttempt"))</dt>
+                        <dd>@CrmLabels.Time(detail.NextAttemptAt)</dd>
+                    </div>
                 }
                 @if (!string.IsNullOrWhiteSpace(run.Note))
                 {
-                    <dt>@Texts.Get("admin.automationRun.note")</dt>
-                    <dd>@run.Note</dd>
+                    <div class="span-all">
+                        <dt>@Texts.Get("admin.automationRun.note")</dt>
+                        <dd>@run.Note</dd>
+                    </div>
                 }
             </dl>
         </FormSection>

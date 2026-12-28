@@ -82,9 +82,9 @@
         <section aria-labelledby="order-summary-title">
             <h2 id="order-summary-title">@Texts.Get("logistics.fromorder.summary")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("logistics.fromorder.order")</dt><dd><strong>@preview.OrderNumber</strong></dd>
-                <dt>@Texts.Get("logistics.fromorder.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd>
-                <dt>@Texts.Get("logistics.fromquote.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
+                <div><dt>@Texts.Get("logistics.fromorder.order")</dt><dd><strong>@preview.OrderNumber</strong></dd></div>
+                <div><dt>@Texts.Get("logistics.fromorder.delivery")</dt><dd>@preview.DeliveryNumber · @OrderLabels.Date(preview.PlannedDate)</dd></div>
+                <div><dt>@Texts.Get("logistics.fromquote.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd></div>
             </dl>
         </section>
 

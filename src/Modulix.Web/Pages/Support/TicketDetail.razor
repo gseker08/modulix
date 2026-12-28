@@ -113,43 +113,45 @@
                 <aside aria-labelledby="info-title">
                     <h2 id="info-title">@Texts.Get("support.detail.info")</h2>
                     <dl class="detail-list">
-                        <dt>@Texts.Get("support.tickets.col.customer")</dt>
-                        <dd>
-                            @if (ticket.PartyId is { } party)
-                            {
-                                @(ticket.CustomerName ?? "—")
-                            }
-                            else
-                            {
-                                <span>
-                                    @if (Session.Can(SupportAccess.TicketReportersRead)) { @(ticket.ReporterName ?? "—") }
-                                    <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span>
-                                </span>
-                            }
-                        </dd>
-                        @if (ticket.ReporterEmail is { Length: > 0 }) { <dt>@Texts.Get("support.reporterEmail")</dt><dd>@ticket.ReporterEmail</dd> }
-                        @if (ticket.ReporterPhone is { Length: > 0 }) { <dt>@Texts.Get("support.reporterPhone")</dt><dd>@ticket.ReporterPhone</dd> }
-                        <dt>@Texts.Get("crm.contactPoint.channel")</dt><dd>@SupportLabels.Label(SupportLabels.Channels, ticket.Channel)</dd>
-                        <dt>@Texts.Get("support.detail.impactUrgency")</dt><dd>@SupportLabels.Label(SupportLabels.Levels, ticket.Impact) / @SupportLabels.Label(SupportLabels.Levels, ticket.Urgency)</dd>
-                        @if (ticket.PriorityReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.priorityReason")</dt><dd>@ticket.PriorityReason</dd> }
-                        @if (ticket.StatusReason is { Length: > 0 }) { <dt>@Texts.Get("support.detail.statusReason")</dt><dd>@ticket.StatusReason</dd> }
-                        @if (ticket.ParentTicketId is { } parent) { <dt>@Texts.Get("support.detail.related")</dt><dd><a href="destek/talepler/@parent">@Texts.Get("support.detail.previous")</a></dd> }
-                        @if (ticket.MergedIntoId is { } mergedInto) { <dt>@Texts.Get("support.status.merged")</dt><dd><a href="destek/talepler/@mergedInto">@Texts.Get("support.detail.target")</a></dd> }
-                        @if (ticket.EventDate is { } eventDate) { <dt>@Texts.Get("support.eventDate")</dt><dd>@SupportLabels.Date(eventDate)</dd> }
-                        @if (ticket.ExpectedOutcome is { Length: > 0 }) { <dt>@Texts.Get("support.expectedOutcome")</dt><dd>@ticket.ExpectedOutcome</dd> }
-                        @if (ticket.Description is { Length: > 0 }) { <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.Description</dd> }
+                        <div>
+                            <dt>@Texts.Get("support.tickets.col.customer")</dt>
+                            <dd>
+                                @if (ticket.PartyId is { } party)
+                                {
+                                    @(ticket.CustomerName ?? "—")
+                                }
+                                else
+                                {
+                                    <span>
+                                        @if (Session.Can(SupportAccess.TicketReportersRead)) { @(ticket.ReporterName ?? "—") }
+                                        <span class="badge stage-open">@Texts.Get("support.detail.customerUndefined")</span>
+                                    </span>
+                                }
+                            </dd>
+                        </div>
+                        @if (ticket.ReporterEmail is { Length: > 0 }) { <div><dt>@Texts.Get("support.reporterEmail")</dt><dd>@ticket.ReporterEmail</dd></div> }
+                        @if (ticket.ReporterPhone is { Length: > 0 }) { <div><dt>@Texts.Get("support.reporterPhone")</dt><dd>@ticket.ReporterPhone</dd></div> }
+                        <div><dt>@Texts.Get("crm.contactPoint.channel")</dt><dd>@SupportLabels.Label(SupportLabels.Channels, ticket.Channel)</dd></div>
+                        <div><dt>@Texts.Get("support.detail.impactUrgency")</dt><dd>@SupportLabels.Label(SupportLabels.Levels, ticket.Impact) / @SupportLabels.Label(SupportLabels.Levels, ticket.Urgency)</dd></div>
+                        @if (ticket.PriorityReason is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("support.detail.priorityReason")</dt><dd>@ticket.PriorityReason</dd></div> }
+                        @if (ticket.StatusReason is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("support.detail.statusReason")</dt><dd>@ticket.StatusReason</dd></div> }
+                        @if (ticket.ParentTicketId is { } parent) { <div><dt>@Texts.Get("support.detail.related")</dt><dd><a href="destek/talepler/@parent">@Texts.Get("support.detail.previous")</a></dd></div> }
+                        @if (ticket.MergedIntoId is { } mergedInto) { <div><dt>@Texts.Get("support.status.merged")</dt><dd><a href="destek/talepler/@mergedInto">@Texts.Get("support.detail.target")</a></dd></div> }
+                        @if (ticket.EventDate is { } eventDate) { <div><dt>@Texts.Get("support.eventDate")</dt><dd>@SupportLabels.Date(eventDate)</dd></div> }
+                        @if (ticket.ExpectedOutcome is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("support.expectedOutcome")</dt><dd>@ticket.ExpectedOutcome</dd></div> }
+                        @if (ticket.Description is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.Description</dd></div> }
                     </dl>
 
                     @if (ticket.ResolutionCode is not null)
                     {
                         <h3 class="h6">@Texts.Get("support.sla-metric.resolution")</h3>
                         <dl class="detail-list">
-                            <dt>@Texts.Get("support.detail.code")</dt><dd>@Lookups.Label(SupportLabels.ResolutionCodeList, ticket.ResolutionCode)</dd>
-                            <dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.ResolutionNote</dd>
-                            @if (ticket.RootCause is { Length: > 0 }) { <dt>@Texts.Get("support.rootCause")</dt><dd>@ticket.RootCause</dd> }
-                            @if (ticket.CorrectiveAction is { Length: > 0 }) { <dt>@Texts.Get("support.correctiveAction")</dt><dd>@ticket.CorrectiveAction</dd> }
-                            <dt>@Texts.Get("support.detail.resolvedBy")</dt><dd>@Lookups.MemberName(ticket.ResolvedBy) · @(ticket.ResolvedAt is { } at ? CrmLabels.Time(at) : "—")</dd>
-                            @if (ticket.ReopenCount > 0) { <dt>@Texts.Get("support.detail.reopens")</dt><dd>@Texts.Get("support.detail.reopenCount", ticket.ReopenCount)</dd> }
+                            <div><dt>@Texts.Get("support.detail.code")</dt><dd>@Lookups.Label(SupportLabels.ResolutionCodeList, ticket.ResolutionCode)</dd></div>
+                            <div class="span-all"><dt>@Texts.Get("common.field.description")</dt><dd class="message-body">@ticket.ResolutionNote</dd></div>
+                            @if (ticket.RootCause is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("support.rootCause")</dt><dd>@ticket.RootCause</dd></div> }
+                            @if (ticket.CorrectiveAction is { Length: > 0 }) { <div class="span-all"><dt>@Texts.Get("support.correctiveAction")</dt><dd>@ticket.CorrectiveAction</dd></div> }
+                            <div><dt>@Texts.Get("support.detail.resolvedBy")</dt><dd>@Lookups.MemberName(ticket.ResolvedBy) · @(ticket.ResolvedAt is { } at ? CrmLabels.Time(at) : "—")</dd></div>
+                            @if (ticket.ReopenCount > 0) { <div><dt>@Texts.Get("support.detail.reopens")</dt><dd>@Texts.Get("support.detail.reopenCount", ticket.ReopenCount)</dd></div> }
                         </dl>
                     }
 
