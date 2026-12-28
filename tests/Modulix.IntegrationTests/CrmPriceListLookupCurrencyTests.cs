@@ -12,7 +12,8 @@ using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 namespace Modulix.IntegrationTests;
 
 /// <summary>
-/// Fırsat ve teklif formundaki fiyat listesi seçicisi belgenin para birimine göre süzülür (<c>parentValue</c>): mutlu yol, geçersiz değer,
+/// Fırsat ve teklif formundaki fiyat listesi seçicisi yalnızca yayımlanmış listeleri getirir ve belgenin para birimine göre süzülür
+/// (<c>parentValue</c>): mutlu yol, geçersiz değer,
 /// tenant izolasyonu ve yetki. Uyuşmayan listenin kayıtta reddedilmesi OpportunityLineTests'te denetlenir.
 /// </summary>
 public class CrmPriceListLookupCurrencyTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
@@ -32,6 +33,22 @@ public class CrmPriceListLookupCurrencyTests(ModulixApiFactory factory) : IClass
         Assert.Equal([dollar.Id], (await SearchAsync(admin, key, "USD")).Items.Select(i => i.Id));
         Assert.Equal([lira.Id], (await SearchAsync(admin, key, " try ")).Items.Select(i => i.Id));
         Assert.Equal(new[] { lira.Id, dollar.Id }.Order(), (await SearchAsync(admin, key, null)).Items.Select(i => i.Id).Order());
+    }
+
+    [Theory]
+    [InlineData("crm.opportunity.price-list")]
+    [InlineData("crm.quote.price-list")]
+    public async Task Price_list_lookup_returns_only_published_lists(string key)
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        await CreateDraftListAsync(admin, "Taslak liste", "USD");
+        var published = await CreateListAsync(admin, "Yayımlanmış liste", "USD");
+        var archived = await CreateListAsync(admin, "Arşiv liste", "USD");
+        await SetStatusAsync(admin, archived, "Archived");
+
+        Assert.Equal([published.Id], (await SearchAsync(admin, key, "USD")).Items.Select(i => i.Id));
+        Assert.Equal([published.Id], (await SearchAsync(admin, key, null)).Items.Select(i => i.Id));
     }
 
     [Fact]
@@ -96,11 +113,33 @@ public class CrmPriceListLookupCurrencyTests(ModulixApiFactory factory) : IClass
         return client;
     }
 
+    // Yayım en az bir kalem ister: listeye yeni bir ürün fiyatı eklenip yayımlanır.
     private static async Task<PriceListDto> CreateListAsync(HttpClient client, string name, string currency)
     {
-        var response = await client.PostAsJsonAsync("/api/crm/price-lists", new SavePriceListRequest(name, currency));
-        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var list = await CreateDraftListAsync(client, name, currency);
+        var code = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var unit = await PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest(code, code, "count"));
+        var product = await PostAsync<ProductDto>(client, "/api/crm/products", new SaveProductRequest(code, code, unit.Id, Status: "Active"));
+        await PostAsync<PriceListItemDto>(client, "/api/crm/price-list-items", new SavePriceListItemRequest(list.Id, product.Id, 1m, 100m));
+        return await SetStatusAsync(client, list, "Published");
+    }
+
+    private static Task<PriceListDto> CreateDraftListAsync(HttpClient client, string name, string currency) =>
+        PostAsync<PriceListDto>(client, "/api/crm/price-lists", new SavePriceListRequest(name, currency));
+
+    private static async Task<PriceListDto> SetStatusAsync(HttpClient client, PriceListDto list, string status)
+    {
+        var response = await client.PutAsJsonAsync($"/api/crm/price-lists/{list.Id}",
+            new SavePriceListRequest(list.Name, list.Currency, list.Scope, list.CompanyId, list.Segment, list.ValidFrom, list.ValidTo, status, list.TierMethod, list.Version));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<PriceListDto>())!;
+    }
+
+    private static async Task<T> PostAsync<T>(HttpClient client, string url, object request)
+    {
+        var response = await client.PostAsJsonAsync(url, request);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
     private static async Task<LookupPageDto> SearchAsync(HttpClient client, string key, string? currency)

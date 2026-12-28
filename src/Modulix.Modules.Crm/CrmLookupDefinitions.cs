@@ -142,6 +142,9 @@ public static class CrmLookupDefinitions
             // Yalnızca teklifin para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
             DependsOnField = "currency",
             DependsOnFilter = "currency",
+            // Fiyat hesabı yalnızca yayımlanmış listeden yapılır (PriceCalculator); kayıtta seçili eski liste kimlikten çözülmeye devam eder.
+            FixedFilterName = "status",
+            FixedFilterValue = PricingRules.ListPublished,
         },
         Owner(QuoteOwner, CrmModule.Entities.Quote, "Sorumlu"),
         new(QuoteRuleApprover, CrmModule.Entities.QuoteApprovalRule, "approverId", "Onaylayan", LookupTargetKind.Member)
@@ -178,6 +181,9 @@ public static class CrmLookupDefinitions
             // Yalnızca fırsatın para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
             DependsOnField = "currency",
             DependsOnFilter = "currency",
+            // Fiyat hesabı yalnızca yayımlanmış listeden yapılır (PriceCalculator); kayıtta seçili eski liste kimlikten çözülmeye devam eder.
+            FixedFilterName = "status",
+            FixedFilterValue = PricingRules.ListPublished,
         },
         new(OpportunityLineProduct, CrmModule.Entities.OpportunityLine, "productId", "Ürün", LookupTargetKind.Record, CrmModule.Entities.Product)
         {
