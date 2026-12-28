@@ -39,7 +39,12 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
 
         HttpResponseMessage present = await client.PostAsJsonAsync($"/api/crm/quotes/{quote.Id}/present", new QuoteTransitionRequest(totals.Version));
         Assert.True(present.StatusCode == HttpStatusCode.OK, await present.Content.ReadAsStringAsync());
-        await PostAsync<DiscountListRangeDto>(client, "/api/crm/discount-list-ranges", new SaveDiscountListRangeRequest(discountListId, 1000m, 50m));
+        // Satırın düştüğü "50 ve üzeri" kademesi sonradan değişse de sunulmuş teklif sabit kalır.
+        DiscountListRangeDto top = (await client.GetFromJsonAsync<CrmPage<DiscountListRangeDto>>($"/api/crm/discount-list-ranges?discountListId={discountListId}"))!
+            .Items.Single(r => r.BeginQuantity == 50m);
+        HttpResponseMessage change = await client.PutAsJsonAsync($"/api/crm/discount-list-ranges/{top.Id}",
+            new SaveDiscountListRangeRequest(discountListId, top.BeginQuantity, 50m, top.EndQuantity, top.Version));
+        Assert.True(change.StatusCode == HttpStatusCode.OK, await change.Content.ReadAsStringAsync());
         Assert.Equal(440m, (await GetQuoteAsync(client, quote.Id)).NetTotal);
     }
 
@@ -76,7 +81,7 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         HttpResponseMessage response = await client.PostAsJsonAsync(Lines,
             new SaveQuoteLineRequest(quote.Id, ProductId: productId, Quantity: 12m, DiscountKind: "Amount", DiscountValue: 115m));
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Contains("discountValue", await response.Content.ReadAsStringAsync());
     }
 
@@ -112,9 +117,11 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(6m, line.VolumeDiscount);
 
         HttpResponseMessage discount = await repClient.PutAsJsonAsync($"{Lines}/{line.Id}", Echo(line) with { DiscountKind = "Percent", DiscountValue = 10m });
-        Assert.Equal(HttpStatusCode.BadRequest, discount.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, discount.StatusCode);
+        Assert.Contains("discountValue", await discount.Content.ReadAsStringAsync());
         HttpResponseMessage price = await repClient.PutAsJsonAsync($"{Lines}/{line.Id}", Echo(line) with { UnitPrice = 1m });
-        Assert.Equal(HttpStatusCode.BadRequest, price.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, price.StatusCode);
+        Assert.Contains("unitPrice", await price.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -207,7 +214,7 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         foreach (SaveQuoteLineRequest change in changes)
         {
             HttpResponseMessage response = await repClient.PutAsJsonAsync($"{Lines}/{line.Id}", change);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
             Assert.Contains("unitPrice", await response.Content.ReadAsStringAsync());
         }
     }

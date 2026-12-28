@@ -354,7 +354,8 @@ public class OrderFromQuoteTests(ModulixApiFactory factory) : IClassFixture<Modu
 
         Assert.Equal((114m, 114m), (order.NetTotal, order.GrossTotal));
         var line = Assert.Single((await admin.GetFromJsonAsync<PagedResult<OrderLineDto>>($"/api/orders/order-lines?orderId={order.Id}"))!.Items);
-        Assert.Equal((10m, 114m), (line.UnitPrice, line.Net));
+        // Sipariş satırı birim fiyatı net / miktar olarak alır: hacim indirimi fiyata gömülür (114 / 12 = 9,5).
+        Assert.Equal((9.5m, 114m), (line.UnitPrice, line.Net));
     }
 
     // Katalog fiyatı 10, 12 adet: %5 hacim indirimiyle net 114.
