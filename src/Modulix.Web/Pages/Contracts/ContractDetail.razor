@@ -62,7 +62,7 @@
                     </HeaderActions>
                     @foreach (var action in actions.Where(IsHeaderPrimary))
                     {
-                        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
+                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
                     }
                 }
             </div>
