@@ -10,6 +10,42 @@
 <NavigationLock ConfirmExternalNavigation="@dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsWrite">
+    @* Adım düğmeleri başlığın sağındaki yuvada ikon olarak durur (StepActions); son adımın karar düğmeleri içerikte kalır. *@
+    <div class="record-actions-dock">
+        @if (loading)
+        {
+            @* Yüklenirken adım düğmesi çizilmez; boş yuva gizlenir. *@
+        }
+        else if (step == 0)
+        {
+            @if (source != "quote")
+            {
+                <StepActions Disabled="@(source == "template" && templateId == "")" OnNext="() => GoAsync(1)" NextLabel="@Texts.Get("contracts.wizard.continue")" />
+            }
+        }
+        else if (step == 1)
+        {
+            <StepActions Busy="busy" OnBack="() => GoAsync(0)" BackLabel="@Texts.Get("contracts.wizard.back")" FormId="wizard-step-form" Icon="save"
+                         NextLabel="@Texts.Get(contract is null ? "contracts.wizard.createAndContinue" : "contracts.wizard.saveAndContinue")" />
+        }
+        else if (step == 2)
+        {
+            <StepActions Busy="busy" OnBack="() => GoAsync(1)" BackLabel="@Texts.Get("contracts.wizard.back")" OnNext="() => GoAsync(3)" NextLabel="@Texts.Get("contracts.wizard.continue")" />
+        }
+        else if (step == 3)
+        {
+            <StepActions Busy="busy" OnBack="() => GoAsync(2)" BackLabel="@Texts.Get("contracts.wizard.back")" FormId="wizard-step-form" Icon="save" NextLabel="@Texts.Get("contracts.wizard.saveAndContinue")" />
+        }
+        else if (step == 4)
+        {
+            <StepActions Busy="busy" OnBack="() => GoAsync(3)" BackLabel="@Texts.Get("contracts.wizard.back")" OnNext="() => GoAsync(5)" NextLabel="@Texts.Get("contracts.wizard.continue")" />
+        }
+        else if (step == 5 && contract is not null)
+        {
+            <StepActions Busy="busy" OnBack="() => GoAsync(4)" BackLabel="@Texts.Get("contracts.wizard.back")" />
+        }
+    </div>
+
     <div class="page-header">
         <div>
             <h1>@Texts.Get("contracts.wizard.title")</h1>
@@ -118,18 +154,11 @@
                     <p class="small text-muted">@Texts.Get("contracts.wizard.quoteHelp")</p>
                 }
             }
-
-            <div class="form-actions">
-                @if (source != "quote")
-                {
-                    <button type="button" class="btn btn-primary" disabled="@(source == "template" && templateId == "")" @onclick="() => GoAsync(1)">@Texts.Get("contracts.wizard.continue")</button>
-                }
-            </div>
         </section>
     }
     else if (step == 1)
     {
-        <form class="record-form" novalidate @onsubmit="() => NextAsync(2)" @onsubmit:preventDefault aria-labelledby="step-title">
+        <form id="wizard-step-form" class="record-form" novalidate @onsubmit="() => NextAsync(2)" @onsubmit:preventDefault aria-labelledby="step-title">
             <h2 id="step-title" tabindex="-1" @ref="stepHeading">@Texts.Get("contracts.wizard.step.parties")</h2>
             <ErrorSummary Errors="errors" />
             <div @oninput="() => dirty = true" @onchange="() => dirty = true">
@@ -197,11 +226,6 @@
                     <FieldError Field="role" Errors="partyErrors" />
                 </fieldset>
             }
-
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => GoAsync(0)">@Texts.Get("contracts.wizard.back")</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get(contract is null ? "contracts.wizard.createAndContinue" : "contracts.wizard.saveAndContinue")</button>
-            </div>
         </form>
     }
     else if (step == 2)
@@ -263,16 +287,11 @@
                 </div>
                 <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("contracts.wizard.addLineSubmit")</button></div>
             </form>
-
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => GoAsync(1)">@Texts.Get("contracts.wizard.back")</button>
-                <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => GoAsync(3)">@Texts.Get("contracts.wizard.continue")</button>
-            </div>
         </section>
     }
     else if (step == 3)
     {
-        <form class="record-form" novalidate @onsubmit="() => NextAsync(4)" @onsubmit:preventDefault aria-labelledby="step-title">
+        <form id="wizard-step-form" class="record-form" novalidate @onsubmit="() => NextAsync(4)" @onsubmit:preventDefault aria-labelledby="step-title">
             <h2 id="step-title" tabindex="-1" @ref="stepHeading">@Texts.Get("contracts.wizard.step.dates")</h2>
             <ErrorSummary Errors="errors" />
             <div @oninput="() => dirty = true" @onchange="() => dirty = true">
@@ -345,10 +364,6 @@
                     <FieldError Field="paymentTerms" Errors="errors" />
                 </div>
             </div>
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => GoAsync(2)">@Texts.Get("contracts.wizard.back")</button>
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.wizard.saveAndContinue")</button>
-            </div>
         </form>
     }
     else if (step == 4)
@@ -396,11 +411,6 @@
                     <div class="form-actions"><button type="submit" class="btn btn-outline-secondary" disabled="@busy">@Texts.Get("contracts.wizard.addCommitment")</button></div>
                 </form>
             }
-
-            <div class="form-actions">
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => GoAsync(3)">@Texts.Get("contracts.wizard.back")</button>
-                <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => GoAsync(5)">@Texts.Get("contracts.wizard.continue")</button>
-            </div>
         </section>
     }
     else if (step == 5 && contract is not null)
@@ -445,7 +455,6 @@
             }
 
             <div class="form-actions" role="group" aria-label="@Texts.Get("contracts.wizard.submitActions")">
-                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => GoAsync(4)">@Texts.Get("contracts.wizard.back")</button>
                 <a class="btn btn-outline-secondary" href="sozlesmeler/@contract.Id">@Texts.Get("contracts.wizard.leaveAsDraft")</a>
                 @foreach (var a in actions.Where(a => a.Allowed && WizardActions.Contains(a.Action)))
                 {
@@ -537,7 +546,14 @@
         if (focusHeading)
         {
             focusHeading = false;
-            await stepHeading.FocusAsync();
+            try
+            {
+                await stepHeading.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // Sayfa açılır açılmaz tıklanırsa başlık henüz belgeye bağlanmamış olabilir; odak taşınamaz ama adım geçişi bozulmaz.
+            }
         }
     }
 
