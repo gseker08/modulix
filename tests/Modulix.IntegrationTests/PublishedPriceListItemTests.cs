@@ -98,15 +98,70 @@ public class PublishedPriceListItemTests(ModulixApiFactory factory) : IClassFixt
     {
         var s = await SetUpAsync();
         using var admin = await LoginAsync(s.Admin);
-        var unit = await UnitAsync(admin);
-        var product = await ProductAsync(admin, "P-1", unit.Id);
-        var list = await PostAsync<PriceListDto>(admin, "/api/crm/price-lists", new SavePriceListRequest("Kademeli", TierMethod: "Graduated"));
-        await PostAsync<PriceListItemDto>(admin, Items, new SavePriceListItemRequest(list.Id, product.Id, 1m, 100m, 10m));
-        var middle = await PostAsync<PriceListItemDto>(admin, Items, new SavePriceListItemRequest(list.Id, product.Id, 10m, 90m, 20m));
-        await PostAsync<PriceListItemDto>(admin, Items, new SavePriceListItemRequest(list.Id, product.Id, 20m, 80m));
-        await SetStatusAsync(admin, list, "Published");
+        var (_, _, middle) = await GraduatedListAsync(admin);
 
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{Items}/{middle.Id}?version={middle.Version}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Cost_based_line_of_a_published_list_cannot_be_changed_or_read_without_the_cost_permission()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var (list, product, _) = await PublishedListAsync(admin);
+        var costed = await PostAsync<ProductDto>(admin, "/api/crm/products",
+            new SaveProductRequest("P-2", "Maliyetli", product.BaseUnitId, Status: "Active", Cost: 100m, CostCurrency: "TRY"));
+        var line = await PostAsync<PriceListItemDto>(admin, Items,
+            new SavePriceListItemRequest(list.Id, costed.Id, 1m, 0m, PricingMethod: "MarkupCurrentCost", CostPercent: 25m));
+        var writer = await factory.CreateUserAsync(s.Tenant);
+        await factory.CreateRoleAsync(s.Tenant.Id, [PricesRead, PricesWrite, ProductsRead], Scope.All, writer);
+        using var noCost = await LoginAsync(writer);
+
+        foreach (var method in new[] { "MarkupCurrentCost", "Amount" })
+        {
+            var response = await noCost.PutAsJsonAsync($"{Items}/{line.Id}",
+                new SavePriceListItemRequest(list.Id, costed.Id, 1m, 10m, PricingMethod: method, Version: line.Version));
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{method}: {response.StatusCode} {body}");
+            Assert.Contains("pricingMethod", body);
+        }
+
+        var seen = (await noCost.GetFromJsonAsync<PriceListItemDto>($"{Items}/{line.Id}"))!;
+        Assert.Null(seen.CostPercent);
+        Assert.Null(seen.Percent);
+        var stored = (await admin.GetFromJsonAsync<PriceListItemDto>($"{Items}/{line.Id}"))!;
+        Assert.Equal("MarkupCurrentCost", stored.PricingMethod);
+        Assert.Equal(25m, stored.CostPercent);
+        Assert.Equal(125m, stored.UnitPrice);
+    }
+
+    [Fact]
+    public async Task A_band_of_a_published_graduated_list_cannot_be_changed_to_leave_a_gap()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var (list, product, middle) = await GraduatedListAsync(admin);
+
+        var response = await admin.PutAsJsonAsync($"{Items}/{middle.Id}",
+            new SavePriceListItemRequest(list.Id, product.Id, 10m, 90m, 15m, Version: middle.Version));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("minQuantity", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Middle_band_of_a_published_graduated_list_cannot_be_moved_to_another_product()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var (list, product, middle) = await GraduatedListAsync(admin);
+        var other = await ProductAsync(admin, "P-2", product.BaseUnitId);
+
+        var response = await admin.PutAsJsonAsync($"{Items}/{middle.Id}",
+            new SavePriceListItemRequest(list.Id, other.Id, 10m, 90m, 20m, Version: middle.Version));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("productId", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -179,6 +234,18 @@ public class PublishedPriceListItemTests(ModulixApiFactory factory) : IClassFixt
         return (await SetStatusAsync(client, list, "Published"), product, line);
     }
 
+    // 1-10, 10-20 ve 20 üzeri bantlı yayımlanmış kademeli liste; orta bandı döner.
+    private static async Task<(PriceListDto List, ProductDto Product, PriceListItemDto Middle)> GraduatedListAsync(HttpClient client)
+    {
+        var unit = await UnitAsync(client);
+        var product = await ProductAsync(client, "P-1", unit.Id);
+        var list = await PostAsync<PriceListDto>(client, "/api/crm/price-lists", new SavePriceListRequest("Kademeli", TierMethod: "Graduated"));
+        await PostAsync<PriceListItemDto>(client, Items, new SavePriceListItemRequest(list.Id, product.Id, 1m, 100m, 10m));
+        var middle = await PostAsync<PriceListItemDto>(client, Items, new SavePriceListItemRequest(list.Id, product.Id, 10m, 90m, 20m));
+        await PostAsync<PriceListItemDto>(client, Items, new SavePriceListItemRequest(list.Id, product.Id, 20m, 80m));
+        return (await SetStatusAsync(client, list, "Published"), product, middle);
+    }
+
     private static Task<MeasureUnitDto> UnitAsync(HttpClient client) =>
         PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest("ADT", "Adet", "count"));
 
@@ -209,7 +276,7 @@ public class PublishedPriceListItemTests(ModulixApiFactory factory) : IClassFixt
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
-    private async Task<(ModulixUser Admin, ModulixUser Reader)> SetUpAsync()
+    private async Task<(Core.Platform.Tenant Tenant, ModulixUser Admin, ModulixUser Reader)> SetUpAsync()
     {
         var tenant = await factory.CreateTenantAsync();
         await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
@@ -223,7 +290,7 @@ public class PublishedPriceListItemTests(ModulixApiFactory factory) : IClassFixt
         }
 
         await factory.CreateRoleAsync(tenant.Id, ReadOnlyPrices, Scope.All, reader);
-        return (admin, reader);
+        return (tenant, admin, reader);
     }
 
     private async Task<HttpClient> LoginAsync(ModulixUser user)
