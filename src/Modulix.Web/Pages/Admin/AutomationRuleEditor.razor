@@ -13,7 +13,7 @@
    taslak yazar (core.automation.manage); taslak yayınlanana kadar hiçbir şey çalıştırmaz. Alan, operatör ve izin doğrulaması
    sunucudadır: "Doğrula" yan etkisiz önizlemeyi çağırır. Düzenleyicinin gösteremediği parçalar silinmeden korunur. *@
 <AuthGate Permission="@CoreAccess.ManageAutomation">
-    <a class="back-link" href="@(IsNew ? "yonetim/otomasyon" : $"yonetim/otomasyon/{RuleId}")">← @(IsNew ? Texts.Get("admin.automationRules.title") : Texts.Get("admin.automationEditor.ruleDetail"))</a>
+    <a class="back-link" href="@ReturnPath">← @(ReturnJourneyId is not null ? Texts.Get("marketing.journeyRules.backToRules") : IsNew ? Texts.Get("admin.automationRules.title") : Texts.Get("admin.automationEditor.ruleDetail"))</a>
 
     @if (catalog is null)
     {
@@ -32,7 +32,7 @@
         <div class="record-actions-dock">
             @if (entity is not null)
             {
-                <RecordActions Busy="busy" OnSave="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(name)" CancelHref="@(IsNew ? "yonetim/otomasyon" : $"yonetim/otomasyon/{RuleId}")" SaveLabel="@Texts.Get("admin.automationEditor.saveDraft")" />
+                <RecordActions Busy="busy" OnSave="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(name)" CancelHref="@ReturnPath" SaveLabel="@Texts.Get("admin.automationEditor.saveDraft")" />
             }
         </div>
         <PageHeader Title="@(IsNew ? Texts.Get("admin.automationEditor.newTitle") : Texts.Get("admin.automationEditor.editTitle"))" Icon="zap"
@@ -563,7 +563,15 @@
 
     [Parameter] public Guid? RuleId { get; set; }
 
+    /// <summary>Yeni kural yolculuğun Kurallar sekmesinden açıldıysa yolculuk kimliği; tanım ön dolu gelir ve aynı yere dönülür.</summary>
+    [SupplyParameterFromQuery(Name = "yolculuk")] public Guid? JourneyId { get; set; }
+
     private bool IsNew => RuleId is null;
+
+    private Guid? ReturnJourneyId => IsNew ? JourneyId : null;
+
+    private string ReturnPath => ReturnJourneyId is { } journey ? JourneyRuleLinks.RulesPath(journey)
+        : IsNew ? "yonetim/otomasyon" : $"yonetim/otomasyon/{RuleId}";
 
     private AutomationCatalogDto? catalog;
     private string? loadError;
@@ -643,6 +651,14 @@
         templates = (await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value;
 
         catalog = catalogResult.Value;
+
+        // Yolculuk kaydı bu kullanıcıya kapalıysa (modül ya da izin) boş düzenleyici açılır.
+        if (ReturnJourneyId is { } journeyId
+            && catalog.Entities.Any(e => e.EntityKey == JourneyRuleLinks.EntityKey && e.Events.Any(v => v.EventType == JourneyRuleLinks.EnteredEvent)))
+        {
+            entityKey = JourneyRuleLinks.EntityKey;
+            definition = JourneyRuleLinks.NewDefinition(journeyId);
+        }
     }
 
     private void ChooseEntity(string? key)
@@ -1090,7 +1106,7 @@
         busy = false;
         if (result.Value is { } saved)
         {
-            Navigation.NavigateTo($"yonetim/otomasyon/{saved.Rule.Id}");
+            Navigation.NavigateTo(ReturnJourneyId is not null ? ReturnPath : $"yonetim/otomasyon/{saved.Rule.Id}");
             return;
         }
 

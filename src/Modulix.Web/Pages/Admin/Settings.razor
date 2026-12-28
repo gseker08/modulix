@@ -55,6 +55,16 @@
             string tabKey = GroupTabKey(index);
             <TabPanel State="tabs" Key="@tabKey">
                 <form class="record-form settings-group" novalidate @onsubmit="() => SaveAsync(group.Key)" @onsubmit:preventDefault>
+                    @if (canEdit)
+                    {
+                        <div class="form-actions at-top">
+                            @if (IsChanged(group))
+                            {
+                                <ToolbarButton Icon="undo" Label="@Texts.Get("common.dismiss")" Disabled="busy" OnClick="() => Reset(group)" />
+                            }
+                            <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(!IsChanged(group))" />
+                        </div>
+                    }
                     @if (notices.TryGetValue(group.Key, out var notice))
                     {
                         <div class="alert alert-success" role="status">@notice</div>
@@ -91,16 +101,6 @@
                         sectionIndex++;
                     }
 
-                    @if (canEdit)
-                    {
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary" disabled="@(busy || !IsChanged(group))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                            @if (IsChanged(group))
-                            {
-                                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Reset(group)">@Texts.Get("common.dismiss")</button>
-                            }
-                        </div>
-                    }
                 </form>
             </TabPanel>
         }

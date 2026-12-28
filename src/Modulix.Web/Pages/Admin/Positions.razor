@@ -22,6 +22,12 @@
     @if (settingsLoaded)
     {
         <form class="record-form settings-group" novalidate @onsubmit="SaveHierarchyAsync" @onsubmit:preventDefault>
+            @if (canWriteSettings)
+            {
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("admin.positions.hierarchy.save")" Submit="true" Busy="hierarchyBusy" />
+                </div>
+            }
             <div class="form-grid">
                 <div>
                     <label class="form-label" for="pos-mode">@Texts.Get("admin.positions.hierarchy.mode")</label>
@@ -39,12 +45,6 @@
                 </div>
             </div>
             <p class="text-muted small">@Texts.Get(canWriteSettings ? "admin.positions.hierarchy.help" : "admin.positions.hierarchy.readonly")</p>
-            @if (canWriteSettings)
-            {
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-tonal" disabled="@hierarchyBusy" aria-busy="@(hierarchyBusy ? "true" : "false")">@Texts.Get("admin.positions.hierarchy.save")</button>
-                </div>
-            }
         </form>
     }
 
@@ -125,6 +125,9 @@
 
                     <TabPanel State="tabs" Key="genel">
                         <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <div class="form-actions at-top">
+                                <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(string.IsNullOrWhiteSpace(name))" />
+                            </div>
                             <h2>@Texts.Get("admin.positions.section")</h2>
                             <div class="form-grid">
                                 <div>
@@ -132,9 +135,6 @@
                                     <input id="pos-name" class="form-control" maxlength="200" @bind="name" @bind:event="oninput" />
                                     <FieldError Field="name" Errors="errors" />
                                 </div>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                             </div>
                         </form>
                     </TabPanel>

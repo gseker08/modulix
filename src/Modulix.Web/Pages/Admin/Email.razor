@@ -44,6 +44,12 @@
                     </div>
                     <div class="section-card-body">
                         <form novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            @if (CanManage)
+                            {
+                                <div class="form-actions at-top">
+                                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" />
+                                </div>
+                            }
                             <ErrorSummary Errors="@errors" />
                             <div class="form-grid">
                                 <div class="span-12">
@@ -59,12 +65,6 @@
                                     <FieldError Field="replyTo" Errors="errors" />
                                 </div>
                             </div>
-                            @if (CanManage)
-                            {
-                                <div class="form-actions">
-                                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                                </div>
-                            }
                         </form>
                         <p class="text-muted mt-3">@Texts.Get("emailadmin.sender.note")</p>
                     </div>

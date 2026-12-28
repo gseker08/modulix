@@ -13,7 +13,8 @@ namespace Modulix.Modules.Orders.Endpoints;
 
 /// <summary>
 /// Sipariş uç noktaları (/api/orders/...; ADR-0023). Liste, detay ve taslak düzenleme kayıt boru hattından geçer; genel uçtan sipariş
-/// oluşturulamaz ve silinemez (depo reddeder). Sipariş yalnızca kabul edilmiş tekliften oluşur (<c>POST /api/orders/from-quote/{quoteId}</c>).
+/// oluşturulamaz ve silinemez (depo reddeder). Sipariş kabul edilmiş tekliften (<c>POST /api/orders/from-quote/{quoteId}</c>) ya da doğrudan
+/// (<c>POST /api/orders/direct</c>) oluşur.
 /// Tenant her istekte oturumdan çözülür; istemciden gelen kayıt kimliği tek başına yetki kanıtı değildir (kapsam boru hattında uygulanır).
 /// Uç noktalar modüldedir (ADR-0046); grup host tarafından açılır.
 /// </summary>
@@ -72,6 +73,19 @@ internal static class OrdersEndpoints
                 ? Results.Ok(JsonSerializer.Deserialize<OrderSourceDto>(JsonSerializer.Serialize(result.Value, Json), Json))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        fromQuote.MapGet("/{quoteId:guid}/status", async (Guid quoteId, IOrderFromQuote service, CancellationToken ct) =>
+        {
+            var result = await service.StatusAsync(quoteId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        // Yazmaz (yolu /preview ile biter: salt okunur lisansta da çalışır). Oluşturma ve finansal izin serviste denetlenir.
+        fromQuote.MapPost("/{quoteId:guid}/preview", async (Guid quoteId, CreateOrderFromQuoteRequest r, IOrderFromQuote service, CancellationToken ct) =>
+        {
+            var result = await service.CalculateAsync(quoteId, new OrderFromQuoteOptions(
+                string.IsNullOrWhiteSpace(r.Mode) ? ConversionMode.Full : r.Mode,
+                r.Lines?.Select(l => new ConversionLineRequest(l.LineKey, l.Quantity)).ToList()), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
         fromQuote.MapPost("/{quoteId:guid}", async (Guid quoteId, CreateOrderFromQuoteRequest r, IOrderFromQuote service, CancellationToken ct) =>
         {
             var result = await service.CreateAsync(quoteId, new OrderFromQuoteOptions(
@@ -81,6 +95,37 @@ internal static class OrdersEndpoints
             return result.IsSuccess
                 ? Results.Created($"{Prefix}/orders/{result.Value!.Id}", ResourceEndpoints.ToDto<OrderDto>(result.Value))
                 : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+
+        // Doğrudan (tekliften bağımsız) sipariş: belge bütünü olarak yazılır. İzinler ve kapsam serviste denetlenir.
+        var direct = group.MapGroup("/direct");
+        direct.MapPost(string.Empty, async (SaveDirectOrderRequest r, IDirectOrders service, CancellationToken ct) =>
+        {
+            var result = await service.CreateAsync(r, ct);
+            return result.IsSuccess
+                ? Results.Created($"{Prefix}/orders/{result.Value!.Id}", ResourceEndpoints.ToDto<OrderDto>(result.Value))
+                : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        direct.MapPut("/{id:guid}", async (Guid id, SaveDirectOrderRequest r, IDirectOrders service, CancellationToken ct) =>
+        {
+            var result = await service.UpdateAsync(id, r, ct);
+            return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<OrderDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        direct.MapPost("/preview", async (SaveDirectOrderRequest r, IDirectOrders service, CancellationToken ct) =>
+        {
+            var result = await service.PreviewAsync(r, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        direct.MapGet("/catalog", async (string? search, int? take, IDirectOrders service, CancellationToken ct) =>
+        {
+            var result = await service.SearchCatalogAsync(search, take ?? 20, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        direct.MapGet("/catalog/{productId:guid}/price", async (
+            Guid productId, decimal? quantity, string? currency, Guid? partyId, bool? priceIncludesTax, IDirectOrders service, CancellationToken ct) =>
+        {
+            var result = await service.PriceAsync(productId, quantity ?? 1m, currency ?? "TRY", partyId, priceIncludesTax ?? false, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(OrdersModule.Permissions.OrdersRead);
 
         // Durum geçişleri (dilim 2): eylem izinleri serviste, kayıt bulunduktan SONRA denetlenir (kapsam dışı kayıt 404, izinsiz eylem 403).

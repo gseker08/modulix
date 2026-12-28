@@ -28,6 +28,9 @@
         else
         {
             <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(value == setting.Value)" />
+                </div>
                 <h2>@setting.Group</h2>
                 @if (notice is not null)
                 {
@@ -49,9 +52,6 @@
                         <FieldError Field="@setting.Key" Errors="errors" />
                     </div>
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || value == setting.Value)" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
-                </div>
             </form>
         }
     </TabPanel>
@@ -60,6 +60,9 @@
         @if (connector is not null)
         {
             <form class="record-form settings-group" novalidate @onsubmit="SaveConnectorAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="connectorBusy" Disabled="@(connectorValue == connector.Value)" />
+                </div>
                 <h2>@Texts.Get("admin.aiAccess.connector.title")</h2>
                 @if (connectorNotice is not null)
                 {
@@ -93,9 +96,6 @@
                         <p class="mb-0">@Texts.Get("admin.aiAccess.connector.kvkk3")</p>
                     </div>
                 }
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(connectorBusy || connectorValue == connector.Value)" aria-busy="@(connectorBusy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
             </form>
         }
     </TabPanel>
@@ -104,6 +104,9 @@
         @if (connector is not null && proposals is not null)
         {
             <form class="record-form settings-group" novalidate @onsubmit="SaveProposalsAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="proposalsBusy" Disabled="@(connector.Value != "true" || proposalsValue == proposals.Value)" />
+                </div>
                 <h2>@Texts.Get("admin.aiAccess.proposals.title")</h2>
                 @if (proposalsNotice is not null)
                 {
@@ -138,9 +141,6 @@
                 {
                     <div class="alert alert-warning" role="note">@Texts.Get("admin.aiAccess.proposals.warning")</div>
                 }
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-tonal" disabled="@(proposalsBusy || connector.Value != "true" || proposalsValue == proposals.Value)" aria-busy="@(proposalsBusy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
             </form>
         }
     </TabPanel>

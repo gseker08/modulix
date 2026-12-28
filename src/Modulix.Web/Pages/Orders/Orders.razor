@@ -27,9 +27,9 @@
         </form>
         <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
         <GridColumnPicker State="grid" Changed="@(() => Task.CompletedTask)" />
-        @if (Session.Can(OrdersAccess.OrdersCreate) && Session.IsEntityOpen(CrmEntityKeys.Quote))
+        @if (CanCreateDirect)
         {
-            <a class="btn btn-primary" href="crm/teklifler"><AppIcon Name="plus" Size="16" /> @Texts.Get("orders.list.pick-quote")</a>
+            <a class="btn btn-primary" href="siparisler/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("orders.editor.new-title")</a>
         }
     </div>
 
@@ -56,7 +56,7 @@
     }
     else if (page is not null && page.Items.Count == 0)
     {
-        <p class="text-muted" role="status">@Texts.Get("orders.list.empty")@(Session.Can(OrdersAccess.OrdersCreate) ? Texts.Get("orders.list.empty-hint") : null)</p>
+        <p class="text-muted" role="status">@Texts.Get("orders.list.empty")@(CanCreateDirect ? Texts.Get("orders.list.empty-hint") : null)</p>
     }
     else if (page is not null)
     {
@@ -100,6 +100,8 @@
 
     /// <summary>Etkin süzgeç sayısı ("Filtrele" rozeti); süzgeç satırı etkin süzgeç varken açık kalır.</summary>
     private int ActiveFilters => (string.IsNullOrEmpty(status) ? 0 : 1);
+
+    private bool CanCreateDirect => Session.Can(OrdersAccess.OrdersCreate) && Session.Can(OrdersAccess.FinancialsRead);
 
     private const string DefaultSort = "-createdAt";
     private const string AllViews = "all";
@@ -257,7 +259,9 @@
     {
         "order" => @<text><a href="siparisler/@o.Id">@o.Title</a> <small class="text-muted">@o.Number</small></text>,
         "customer" => @<text>@(o.CustomerName ?? "—")</text>,
-        "quote" => @<a href="crm/teklifler/@o.SourceQuoteId">@o.SourceQuoteNumber · V@(o.SourceQuoteRevisionNo)</a>,
+        "quote" => o.SourceQuoteId is null
+            ? @<text>@Texts.Get("orders.direct.source")</text>
+            : @<a href="crm/teklifler/@o.SourceQuoteId">@o.SourceQuoteNumber · V@(o.SourceQuoteRevisionNo)</a>,
         "statuses" => @<text>
             <span class="badge stage-@OrderLabels.StatusBadge(o.Status)">@OrderLabels.Label(OrderLabels.Statuses, o.Status)</span>
             <span class="badge stage-@OrderLabels.HandoverBadge(o.HandoverStatus)">@OrderLabels.Label(OrderLabels.Handovers, o.HandoverStatus)</span>

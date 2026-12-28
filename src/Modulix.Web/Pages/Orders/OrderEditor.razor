@@ -1,0 +1,716 @@
+@page "/siparisler/yeni"
+@page "/siparisler/{Id:guid}/duzenle"
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+@* Doğrudan (tekliften bağımsız) siparişin tam sayfa formu (ADR-0023 eki). Teklif seçimi yoktur; tekliften sipariş teklif sayfasından açılır.
+   Kaydet sayfada kalır: sipariş Taslak oluşur ve adres düzenleme adresine geçer. Tutarlar sunucu önizlemesinden gelir. *@
+
+<PageTitle>@Heading · Modulix</PageTitle>
+
+<AuthGate Module="@OrdersAccess.ModuleKey" Permission="@OrdersAccess.OrdersRead">
+    @if (!Allowed)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("orders.editor.no-permission") <a href="siparisler">@Texts.Get("orders.detail.back-to-list")</a></div>
+    }
+    else if (notFound)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("orders.detail.not-found") <a href="siparisler">@Texts.Get("orders.detail.back-to-list")</a></div>
+    }
+    else if (loading)
+    {
+        <LoadingState />
+    }
+    else if (order is not null && (order.SourceQuoteId is not null || order.Status != "Draft"))
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("orders.editor.locked") <a href="siparisler/@order.Id">@Texts.Get("orders.editor.open-order")</a></div>
+    }
+    else
+    {
+        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="MarkDirty">
+            <div class="form-toolbar">
+                <div>
+                    <h2>@Heading</h2>
+                    <p>
+                        @if (order is null)
+                        {
+                            <span>@Texts.Get("orders.editor.new-hint")</span>
+                            <span class="badge stage-open">@Texts.Get("orders.editor.new-badge")</span>
+                        }
+                        else
+                        {
+                            <span>@order.Number@(order.CustomerName is { Length: > 0 } customer ? " · " + customer : null)</span>
+                            <span class="badge stage-@OrderLabels.StatusBadge(order.Status)">@OrderLabels.Label(OrderLabels.Statuses, order.Status)</span>
+                            <span class="badge stage-open">@Texts.Get("orders.direct.badge")</span>
+                        }
+                    </p>
+                </div>
+                <div class="form-toolbar-actions">
+                    <UnsavedChanges IsDirty="() => dirty" />
+                    <a class="btn btn-outline-secondary" href="siparisler">@Texts.Get("orders.editor.back")</a>
+                    @if (order is not null)
+                    {
+                        <a class="btn btn-tonal" href="siparisler/@order.Id">@Texts.Get("orders.editor.open-order")</a>
+                    }
+                    <ToolbarButton Icon="undo" Label="@Texts.Get("common.view.discard")" Disabled="@(busy || !dirty)" OnClick="RevertAsync" />
+                    <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="busy" />
+                </div>
+            </div>
+
+            <Notice Text="@message" Failed="true" />
+
+            <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("orders.editor.tabs")" />
+
+            <fieldset disabled="@busy">
+                <legend class="visually-hidden">@Heading</legend>
+
+                <TabPanel State="tabs" Key="@TabGeneral">
+                    <div class="form-grid">
+                        <div class="span-4">
+                            <label class="form-label required" for="o-party">@Texts.Get("orders.list.col.customer")</label>
+                            <LookupPicker Id="o-party" LookupKey="orders.order.party" @bind-Value="partyId" @bind-Value:after="PartyChanged" Required="true"
+                                          Disabled="@HeaderLocked" Invalid="@Has("partyId")" />
+                            <FieldError Field="partyId" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="o-person">@Texts.Get("orders.editor.field.person")</label>
+                            <LookupPicker Id="o-person" LookupKey="orders.order.person" @bind-Value="personId" @bind-Value:after="MarkDirty" ParentId="partyId" Placeholder="—" Invalid="@Has("personId")" />
+                            <FieldError Field="personId" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="o-owner">@Texts.Get("orders.detail.owner")</label>
+                            <LookupPicker Id="o-owner" LookupKey="orders.order.owner" @bind-Value="ownerId" @bind-Value:after="MarkDirty" Placeholder="—" Invalid="@Has("ownerId")" />
+                            <FieldError Field="ownerId" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <label class="form-label" for="o-title">@Texts.Get("orders.fromquote.field.title")</label>
+                            <input id="o-title" class="form-control" maxlength="200" placeholder="@Texts.Get("orders.editor.title-placeholder")" @bind="title" />
+                            <FieldError Field="title" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label required" for="o-currency">@Texts.Get("orders.editor.field.currency")</label>
+                            <input id="o-currency" class="form-control" maxlength="3" disabled="@HeaderLocked" aria-required="true" @bind="currency" @bind:after="PreviewAsync" />
+                            <FieldError Field="currency" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="o-delivery">@Texts.Get("orders.header-field.planneddeliverydate")</label>
+                            <input id="o-delivery" type="date" class="form-control" @bind="deliveryDate" />
+                            <FieldError Field="plannedDeliveryDate" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="o-tax" disabled="@HeaderLocked" @bind="priceIncludesTax" @bind:after="PreviewAsync" />
+                                <label class="form-check-label" for="o-tax">@Texts.Get("orders.editor.field.tax-included")</label>
+                            </div>
+                            <FieldError Field="priceIncludesTax" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <label class="form-label" for="o-payment">@Texts.Get("orders.header-field.paymentterms")</label>
+                            <textarea id="o-payment" class="form-control" rows="2" maxlength="4000" @bind="paymentTerms"></textarea>
+                            <FieldError Field="paymentTerms" Errors="errors" />
+                        </div>
+                    </div>
+                    <p class="text-muted">@Texts.Get(HeaderLocked ? "orders.editor.header-locked" : "orders.editor.general-note")</p>
+                </TabPanel>
+
+                <TabPanel State="tabs" Key="@TabLines">
+                    <p><button type="button" class="btn btn-tonal" @onclick="OpenPickerAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("orders.editor.add-line")</button></p>
+                    <FieldError Field="lines" Errors="LineErrors" />
+                    @if (lines.Count == 0)
+                    {
+                        <EmptyState Title="@Texts.Get("orders.detail.lines-empty")" />
+                    }
+                    else
+                    {
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("orders.detail.lines-caption")</caption>
+                                <thead><tr>
+                                    <th scope="col">@Texts.Get("orders.change.col.line")</th>
+                                    <th scope="col">@Texts.Get("orders.jobs.col.kind")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.detail.col.quantity")</th>
+                                    <th scope="col">@Texts.Get("orders.editor.col.unit")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.detail.col.unit-price")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.editor.col.discount")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.editor.col.tax-rate")</th>
+                                    <th scope="col" class="text-end">@Texts.Get("orders.detail.col.net")</th>
+                                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                </tr></thead>
+                                <tbody>
+                                    @for (int i = 0; i < lines.Count; i++)
+                                    {
+                                        int index = i;
+                                        LineModel line = lines[index];
+                                        string prefix = $"lines[{index}].";
+                                        <tr @key="line.Key">
+                                            <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                                                @line.Name
+                                                @if (line.ProductCode is not null) { <small class="text-muted">@($" · {line.ProductCode}")</small> }
+                                                @if (line.Warning is not null) { <small class="text-warning-emphasis d-block">@line.Warning</small> }
+                                                <FieldError Field="@(prefix + "productId")" Errors="LineErrors" />
+                                                <FieldError Field="@(prefix + "name")" Errors="LineErrors" />
+                                                <FieldError Field="@(prefix + "id")" Errors="LineErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
+                                            <td data-label="@Texts.Get("orders.detail.col.quantity")" class="text-end">
+                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" style="min-width:7rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.quantity"), line.Name)"
+                                                       @bind="line.Quantity" @bind:after="PreviewAsync" />
+                                                <FieldError Field="@(prefix + "quantity")" Errors="LineErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.editor.col.unit")">@(line.UnitName ?? "—")</td>
+                                            <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">
+                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" style="min-width:7rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.unit-price"), line.Name)"
+                                                       @bind="line.UnitPrice" @bind:after="PreviewAsync" />
+                                                <FieldError Field="@(prefix + "unitPrice")" Errors="LineErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.editor.col.discount")" class="text-end">
+                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" style="min-width:5rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.discount"), line.Name)"
+                                                       @bind="line.Discount" @bind:after="PreviewAsync" />
+                                                <FieldError Field="@(prefix + "discountPercent")" Errors="LineErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.editor.col.tax-rate")" class="text-end">
+                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" style="min-width:5rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.tax-rate"), line.Name)"
+                                                       @bind="line.TaxRate" @bind:after="PreviewAsync" />
+                                                <FieldError Field="@(prefix + "taxRatePercent")" Errors="LineErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(preview is not null && index < preview.Lines.Count ? OrderLabels.Money(preview.Lines[index].Net, currency) : "—")</td>
+                                            <td class="actions">
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("orders.editor.remove-line", line.Name)" OnConfirm="() => RemoveLineAsync(line)">@Texts.Get("common.delete")</ConfirmAction>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="text-end" role="status">
+                            @Texts.Get("orders.detail.col.net") <strong>@Total(preview?.NetTotal)</strong> ·
+                            @Texts.Get("orders.detail.col.tax") <strong>@Total(preview?.TaxTotal)</strong> ·
+                            @Texts.Get("orders.editor.grand-total") <strong>@Total(preview?.GrossTotal)</strong>
+                        </p>
+                    }
+                    <p class="text-muted">@Texts.Get("orders.editor.lines-note")</p>
+                </TabPanel>
+
+                <TabPanel State="tabs" Key="@TabDelivery">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label" for="o-start">@Texts.Get("orders.jobs.field.start")</label>
+                            <input id="o-start" type="date" class="form-control" @bind="startDate" />
+                            <FieldError Field="plannedStartDate" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="o-location">@Texts.Get("orders.header-field.location")</label>
+                            <input id="o-location" class="form-control" maxlength="1000" @bind="location" />
+                            <FieldError Field="location" Errors="errors" />
+                        </div>
+                        <div class="span-12">
+                            <label class="form-label" for="o-address">@Texts.Get("orders.header-field.deliveryaddress")</label>
+                            <textarea id="o-address" class="form-control" rows="2" maxlength="1000" placeholder="@(order is null ? Texts.Get("orders.editor.address-placeholder") : null)" @bind="deliveryAddress"></textarea>
+                            <FieldError Field="deliveryAddress" Errors="errors" />
+                        </div>
+                    </div>
+                    @if (order is not null)
+                    {
+                        <dl class="detail-list">
+                            <div class="span-all"><dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd></div>
+                        </dl>
+                    }
+                </TabPanel>
+
+                <TabPanel State="tabs" Key="@TabTerms">
+                    <div class="form-grid">
+                        <div class="span-6">
+                            <label class="form-label" for="o-delivery-terms">@Texts.Get("orders.header-field.deliveryterms")</label>
+                            <textarea id="o-delivery-terms" class="form-control" rows="3" maxlength="4000" @bind="deliveryTerms"></textarea>
+                            <FieldError Field="deliveryTerms" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="o-commercial">@Texts.Get("orders.header-field.commercialterms")</label>
+                            <textarea id="o-commercial" class="form-control" rows="3" maxlength="4000" @bind="commercialTerms"></textarea>
+                            <FieldError Field="commercialTerms" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="o-commitments">@Texts.Get("orders.header-field.commitments")</label>
+                            <textarea id="o-commitments" class="form-control" rows="3" maxlength="4000" @bind="commitments"></textarea>
+                            <FieldError Field="commitments" Errors="errors" />
+                        </div>
+                        <div class="span-6">
+                            <label class="form-label" for="o-notes">@Texts.Get("orders.header-field.operationsnotes")</label>
+                            <textarea id="o-notes" class="form-control" rows="3" maxlength="4000" @bind="operationsNotes"></textarea>
+                            <FieldError Field="operationsNotes" Errors="errors" />
+                        </div>
+                    </div>
+                </TabPanel>
+            </fieldset>
+        </form>
+
+        <Modal Open="picking" Title="@Texts.Get("orders.editor.add-line")" KeepOpen="true" OnClose="() => picking = false">
+            <ChildContent>
+                @if (catalog is not null)
+                {
+                    <section aria-labelledby="catalog-title">
+                        <h3 id="catalog-title" class="h6">@Texts.Get("orders.editor.catalog")</h3>
+                        <label class="visually-hidden" for="p-search">@Texts.Get("orders.editor.catalog-search")</label>
+                        <input id="p-search" type="search" class="form-control" placeholder="@Texts.Get("orders.editor.catalog-search")" value="@term" @oninput="SearchAsync" />
+                        @if (pickError is not null)
+                        {
+                            <div class="alert alert-danger" role="alert">@pickError</div>
+                        }
+                        @if (catalog.Count == 0)
+                        {
+                            <EmptyState Compact="true" />
+                        }
+                        else
+                        {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("orders.editor.catalog")</caption>
+                                    <thead><tr>
+                                        <th scope="col">@Texts.Get("orders.change.col.line")</th><th scope="col">@Texts.Get("orders.jobs.col.kind")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                                    </tr></thead>
+                                    <tbody>
+                                        @foreach (var item in catalog)
+                                        {
+                                            <tr @key="item.ProductId">
+                                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary w-100">@item.Name<small class="text-muted">@($" · {item.Code}")</small></td>
+                                                <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, item.Kind)</td>
+                                                <td class="actions"><button type="button" class="btn btn-tonal btn-sm" disabled="@adding" @onclick="() => AddProductAsync(item)">@Texts.Get("common.add")</button></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+                }
+                <section aria-labelledby="free-title">
+                    <h3 id="free-title" class="h6">@Texts.Get("orders.editor.free-line")</h3>
+                    <div class="form-grid">
+                        <div class="span-12">
+                            <label class="form-label required" for="f-name">@Texts.Get("orders.editor.field.name")</label>
+                            <input id="f-name" class="form-control" maxlength="200" aria-required="true" @bind="freeName" />
+                            @if (freeNameMissing)
+                            {
+                                <div class="invalid-feedback d-block">@Texts.Get("orders.editor.name-required")</div>
+                            }
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="f-kind">@Texts.Get("orders.jobs.col.kind")</label>
+                            <select id="f-kind" class="form-select" @bind="freeKind">
+                                <option value="Product">@OrderLabels.Label(OrderLabels.LineKinds, "Product")</option>
+                                <option value="Service">@OrderLabels.Label(OrderLabels.LineKinds, "Service")</option>
+                            </select>
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="f-unit">@Texts.Get("orders.editor.col.unit")</label>
+                            <input id="f-unit" class="form-control" maxlength="30" @bind="freeUnit" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="f-tax">@Texts.Get("orders.editor.col.tax-rate")</label>
+                            <input id="f-tax" type="number" min="0" max="100" step="any" class="form-control" @bind="freeTax" />
+                        </div>
+                    </div>
+                </section>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => picking = false">@Texts.Get("common.close")</button>
+                <button type="button" class="btn btn-primary" @onclick="AddFreeLineAsync">@Texts.Get("orders.editor.add-free-line")</button>
+            </Footer>
+        </Modal>
+    }
+</AuthGate>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private const string TabGeneral = "genel";
+    private const string TabLines = "kalemler";
+    private const string TabDelivery = "teslimat";
+    private const string TabTerms = "kosullar";
+    private const int DefaultTaxRate = 20;
+
+    private sealed class LineModel
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+        public Guid? Id { get; init; }
+        public Guid? ProductId { get; init; }
+        public string? ProductCode { get; init; }
+        public string Kind { get; init; } = "Product";
+        public string Name { get; init; } = string.Empty;
+        public string? Description { get; init; }
+        public decimal? Quantity { get; set; } = 1m;
+        public string? UnitName { get; init; }
+        public decimal? UnitPrice { get; set; }
+        public decimal? Discount { get; set; }
+        public decimal? TaxRate { get; set; }
+        public DateOnly? PlannedDate { get; init; }
+        public string? Warning { get; init; }
+    }
+
+    private readonly TabState tabs = new(TabGeneral);
+    private readonly List<LineModel> lines = [];
+    private OrderDto? order;
+    private Guid? loadedId;
+    private bool initialized;
+    private bool loading = true;
+    private bool notFound;
+    private bool busy;
+    private bool dirty;
+    private string? message;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private IReadOnlyDictionary<string, string[]>? previewErrors;
+    private DirectOrderPreviewDto? preview;
+    private int previewSequence;
+    private bool hasStoredLines;
+
+    private Guid? partyId;
+    private Guid? personId;
+    private Guid? ownerId;
+    private string title = string.Empty;
+    private string currency = Regional.Currency;
+    private bool priceIncludesTax;
+    private string deliveryAddress = string.Empty;
+    private string location = string.Empty;
+    private DateOnly? startDate;
+    private DateOnly? deliveryDate;
+    private string paymentTerms = string.Empty;
+    private string deliveryTerms = string.Empty;
+    private string commercialTerms = string.Empty;
+    private string commitments = string.Empty;
+    private string operationsNotes = string.Empty;
+
+    private bool picking;
+    private bool adding;
+    private IReadOnlyList<DirectOrderCatalogItemDto>? catalog;
+    private string term = string.Empty;
+    private int searchSequence;
+    private string? pickError;
+    private string freeName = string.Empty;
+    private string freeKind = "Product";
+    private string freeUnit = string.Empty;
+    private decimal? freeTax = DefaultTaxRate;
+    private bool freeNameMissing;
+
+    private bool Allowed => Session.Can(Id is null ? OrdersAccess.OrdersCreate : OrdersAccess.OrdersWrite) && Session.Can(OrdersAccess.FinancialsRead);
+
+    private string Heading => order?.Title ?? Texts.Get("orders.editor.new-title");
+
+    // Kayıtlı kalem varken sunucu müşteri, para birimi ve vergi kipini değiştirmez.
+    private bool HeaderLocked => hasStoredLines;
+
+    private IReadOnlyDictionary<string, string[]>? LineErrors => errors is not null && errors.Keys.Any(IsLineField) ? errors : previewErrors;
+
+    private static bool IsLineField(string key) => key == "lines" || key.StartsWith("lines[", StringComparison.Ordinal);
+
+    private bool Has(string field) => errors?.ContainsKey(field) == true;
+
+    private int ErrorCount(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
+
+    private IReadOnlyList<TabItem> FormTabs =>
+    [
+        new(TabGeneral, Texts.Get("orders.detail.tab.general"), Errors: ErrorCount("partyId", "personId", "ownerId", "title", "currency", "priceIncludesTax", "plannedDeliveryDate", "paymentTerms")),
+        new(TabLines, Texts.Get("orders.detail.lines"), lines.Count, errors?.Keys.Count(IsLineField) ?? 0),
+        new(TabDelivery, Texts.Get("orders.editor.tab.delivery"), Errors: ErrorCount("plannedStartDate", "location", "deliveryAddress")),
+        new(TabTerms, Texts.Get("orders.editor.tab.terms"), Errors: ErrorCount("deliveryTerms", "commercialTerms", "commitments", "operationsNotes")),
+    ];
+
+    private string Total(decimal? value) => value is null ? "—" : OrderLabels.Money(value, currency);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Session.EnsureLoadedAsync();
+
+        // İlk kayıttan sonra adres düzenlemeye geçer; yüklü kayıt yeniden okunmaz.
+        if (initialized && loadedId == Id)
+        {
+            return;
+        }
+
+        initialized = true;
+        loadedId = Id;
+        picking = false;
+        tabs.Select(TabGeneral);
+        await ResetAsync();
+    }
+
+    /// <summary>Formu sunucudaki kayda (yeni siparişte boş forma) döndürür.</summary>
+    private async Task ResetAsync()
+    {
+        loading = true;
+        // Seçiciler yeniden kurulsun diye önce bekleme görünümü çizilir.
+        await Task.Yield();
+        notFound = false;
+        dirty = false;
+        message = null;
+        errors = null;
+        previewErrors = null;
+        preview = null;
+        previewSequence++;
+        order = null;
+        lines.Clear();
+        hasStoredLines = false;
+        partyId = null;
+        personId = null;
+        ownerId = null;
+        title = string.Empty;
+        currency = Regional.Currency;
+        priceIncludesTax = false;
+        deliveryAddress = location = paymentTerms = deliveryTerms = commercialTerms = commitments = operationsNotes = string.Empty;
+        startDate = null;
+        deliveryDate = null;
+
+        if (Id is { } id && Allowed)
+        {
+            var result = await Api.GetAsync<OrderDto>($"/api/orders/orders/{id}");
+            if (!result.IsSuccess)
+            {
+                notFound = true;
+                loading = false;
+                return;
+            }
+
+            await ApplyAsync(result.Value!);
+        }
+
+        loading = false;
+    }
+
+    private async Task RevertAsync() => await ResetAsync();
+
+    private async Task ApplyAsync(OrderDto source)
+    {
+        var page = await Api.GetAsync<PagedResult<OrderLineDto>>($"/api/orders/order-lines?orderId={source.Id}&pageSize=200");
+        if (!page.IsSuccess)
+        {
+            // Kalemler okunamadan kaydetmek listedeki kalemleri sildirirdi.
+            notFound = true;
+            return;
+        }
+
+        order = source;
+        partyId = source.PartyId;
+        personId = source.PersonId;
+        ownerId = source.OwnerId;
+        title = source.Title;
+        currency = source.Currency;
+        priceIncludesTax = source.PriceIncludesTax;
+        deliveryAddress = source.DeliveryAddress ?? string.Empty;
+        location = source.Location ?? string.Empty;
+        startDate = source.PlannedStartDate;
+        deliveryDate = source.PlannedDeliveryDate;
+        paymentTerms = source.PaymentTerms ?? string.Empty;
+        deliveryTerms = source.DeliveryTerms ?? string.Empty;
+        commercialTerms = source.CommercialTerms ?? string.Empty;
+        commitments = source.Commitments ?? string.Empty;
+        operationsNotes = source.OperationsNotes ?? string.Empty;
+
+        lines.Clear();
+        lines.AddRange(page.Value!.Items.OrderBy(l => l.Position).Select(l => new LineModel
+        {
+            Id = l.Id, ProductId = l.ProductId, ProductCode = l.ProductCode, Kind = l.Kind, Name = l.Name, Description = l.Description,
+            Quantity = Plain(l.Quantity), UnitName = l.UnitName, UnitPrice = Plain(l.UnitPrice), TaxRate = Plain(l.TaxRatePercent), PlannedDate = l.PlannedDate,
+            Discount = Plain(DiscountPercent(l.ListAmount, l.LineDiscount)),
+        }));
+        hasStoredLines = lines.Count > 0;
+        await PreviewAsync(markDirty: false);
+    }
+
+    /// <summary>Kayıtlı indirim tutarını aynen veren en kısa yüzde (tutar kuruşa yuvarlandığından oran geri hesaplanırken sapabilir).</summary>
+    private static decimal? DiscountPercent(decimal? listAmount, decimal? discount)
+    {
+        if (listAmount is not { } list || discount is not { } amount || list <= 0m || amount <= 0m)
+        {
+            return null;
+        }
+
+        decimal exact = amount * 100m / list;
+        for (int decimals = 0; decimals < 4; decimals++)
+        {
+            decimal candidate = Math.Round(exact, decimals, MidpointRounding.AwayFromZero);
+            if (Math.Round(list * candidate / 100m, 2, MidpointRounding.AwayFromZero) == amount)
+            {
+                return candidate;
+            }
+        }
+
+        return Math.Round(exact, 4, MidpointRounding.AwayFromZero);
+    }
+
+    // Girişte "1200.0000" görünmesin: sondaki sıfırlar atılır.
+    private static decimal? Plain(decimal? value) => value / 1.0000000000000000000000000000m;
+
+    private void MarkDirty() => dirty = true;
+
+    private void PartyChanged()
+    {
+        personId = null;
+        dirty = true;
+    }
+
+    private SaveDirectOrderRequest BuildRequest() => new(
+        partyId ?? Guid.Empty, order?.Version ?? 0, Blank(title), personId, ownerId, currency.Trim(), priceIncludesTax, Blank(deliveryAddress), Blank(location),
+        startDate, deliveryDate, Blank(paymentTerms), Blank(deliveryTerms), Blank(commercialTerms), Blank(commitments), Blank(operationsNotes),
+        [.. lines.Select(l => new SaveDirectOrderLine(
+            l.Id, l.ProductId, l.Kind, l.Name, l.Description, l.Quantity ?? 0m, l.UnitName, l.UnitPrice, l.Discount, l.TaxRate, l.PlannedDate))]);
+
+    private static string? Blank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private Task PreviewAsync() => PreviewAsync(markDirty: true);
+
+    private async Task PreviewAsync(bool markDirty)
+    {
+        if (markDirty)
+        {
+            dirty = true;
+            // Kalem değişti: kayıttan kalan kalem hataları eskimiştir, yenileri önizlemeden gelir.
+            errors = errors?.Where(e => !IsLineField(e.Key)).ToDictionary(e => e.Key, e => e.Value);
+        }
+
+        int mine = ++previewSequence;
+        previewErrors = null;
+        preview = null;
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        var result = await Api.PostAsync<DirectOrderPreviewDto>("/api/orders/direct/preview", BuildRequest());
+        if (mine != previewSequence)
+        {
+            return;
+        }
+
+        preview = result.Value;
+        previewErrors = result.FieldErrors;
+    }
+
+    private async Task RemoveLineAsync(LineModel line)
+    {
+        lines.Remove(line);
+        errors = null;
+        await PreviewAsync();
+    }
+
+    private async Task OpenPickerAsync()
+    {
+        picking = true;
+        pickError = null;
+        freeName = freeUnit = string.Empty;
+        freeKind = "Product";
+        freeTax = DefaultTaxRate;
+        freeNameMissing = false;
+        term = string.Empty;
+        await LoadCatalogAsync();
+    }
+
+    private async Task SearchAsync(ChangeEventArgs e)
+    {
+        term = e.Value?.ToString() ?? string.Empty;
+        await LoadCatalogAsync();
+    }
+
+    // Katalog yoksa (CRM kapalı ya da ürün bölümü kapalı) yalnızca serbest kalem sunulur.
+    private async Task LoadCatalogAsync()
+    {
+        int mine = ++searchSequence;
+        var result = await Api.GetAsync<List<DirectOrderCatalogItemDto>>($"/api/orders/direct/catalog?take=20&search={Uri.EscapeDataString(term.Trim())}");
+        if (mine == searchSequence)
+        {
+            catalog = result.IsSuccess ? result.Value : null;
+        }
+    }
+
+    private async Task AddProductAsync(DirectOrderCatalogItemDto item)
+    {
+        if (adding)
+        {
+            return;
+        }
+
+        adding = true;
+        pickError = null;
+        string url = $"/api/orders/direct/catalog/{item.ProductId}/price?quantity=1&currency={Uri.EscapeDataString(currency.Trim().ToUpperInvariant())}&priceIncludesTax={(priceIncludesTax ? "true" : "false")}";
+        if (partyId is { } party)
+        {
+            url += $"&partyId={party}";
+        }
+
+        var result = await Api.GetAsync<DirectOrderCatalogPriceDto>(url);
+        adding = false;
+        if (!result.IsSuccess)
+        {
+            pickError = result.Error;
+            return;
+        }
+
+        var price = result.Value!;
+        lines.Add(new LineModel
+        {
+            ProductId = item.ProductId, ProductCode = item.Code, Kind = item.Kind, Name = item.Name, UnitName = item.UnitName,
+            UnitPrice = Plain(price.UnitPrice), TaxRate = Plain(price.Item.TaxRatePercent), Warning = price.Warning,
+        });
+        picking = false;
+        errors = null;
+        await PreviewAsync();
+    }
+
+    private async Task AddFreeLineAsync()
+    {
+        freeNameMissing = string.IsNullOrWhiteSpace(freeName);
+        if (freeNameMissing)
+        {
+            return;
+        }
+
+        lines.Add(new LineModel { Kind = freeKind, Name = freeName.Trim(), UnitName = Blank(freeUnit), TaxRate = freeTax });
+        picking = false;
+        errors = null;
+        await PreviewAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        message = null;
+        errors = null;
+        if (partyId is null)
+        {
+            errors = new Dictionary<string, string[]> { ["partyId"] = [Texts.Get("orders.editor.party-required")] };
+            tabs.RevealFirstFailing(FormTabs);
+            busy = false;
+            return;
+        }
+
+        bool creating = order is null;
+        var request = BuildRequest();
+        var result = creating
+            ? await Api.PostAsync<OrderDto>("/api/orders/direct", request)
+            : await Api.PutAsync<OrderDto>($"/api/orders/direct/{order!.Id}", request);
+        if (!result.IsSuccess)
+        {
+            busy = false;
+            errors = result.FieldErrors;
+            message = result.Error;
+            tabs.RevealFirstFailing(FormTabs);
+            return;
+        }
+
+        dirty = false;
+        await ApplyAsync(result.Value!);
+        busy = false;
+        Toasts.Success(Texts.Get(creating ? "orders.editor.created" : "orders.detail.saved"));
+        if (creating)
+        {
+            loadedId = result.Value!.Id;
+            Navigation.NavigateTo($"siparisler/{result.Value.Id}/duzenle", replace: true);
+        }
+    }
+}
