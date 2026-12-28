@@ -94,6 +94,28 @@
     private bool adding;
     private IReadOnlyDictionary<string, string[]>? errors;
 
+    /// <summary>Kayıt ekranındaki "+ Yeni" bağlantısı formu açık getirir (<c>yonetim/ekipler?yeni=1</c>).</summary>
+    [SupplyParameterFromQuery(Name = "yeni")] public string? NewRequested { get; set; }
+
+    private bool initialized;
+
+    protected override void OnParametersSet()
+    {
+        // Sayfa zaten açıkken "+ Yeni" adresine gidilirse yalnızca sorgu değişir; ilk açılışta form yükleme bitince açılır.
+        if (initialized)
+        {
+            OpenNewFromQuery();
+        }
+    }
+
+    private void OpenNewFromQuery()
+    {
+        if (!string.IsNullOrEmpty(NewRequested) && !adding && Session.Can(CoreAccess.ManageUsers))
+        {
+            Start();
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
@@ -103,6 +125,9 @@
             teams = result.Value;
             message = result.Error;
         }
+
+        initialized = true;
+        OpenNewFromQuery();
     }
 
     private void Start()

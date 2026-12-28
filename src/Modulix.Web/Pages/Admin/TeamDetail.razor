@@ -45,6 +45,10 @@
                     }
                 </span>
             </div>
+            @if (Session.Can(CoreAccess.ManageUsers))
+            {
+                <NewRecordLink Href="yonetim/ekipler?yeni=1" Title="@Texts.Get("admin.teams.new")" />
+            }
         </div>
 
         @* Komut çubuğu: bağlantıyı kopyala solda, yıkıcı Sil en sağda (onay aşağıdaki bölümde açılır). *@

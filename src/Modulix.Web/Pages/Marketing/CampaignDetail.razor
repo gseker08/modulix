@@ -25,6 +25,10 @@
                 </p>
             </div>
             <div class="header-actions">
+                @if (Session.Can(MarketingAccess.CampaignsWrite))
+                {
+                    <NewRecordLink Href="pazarlama/kampanyalar/yeni" Title="@Texts.Get("marketing.campaigns.new")" />
+                }
                 <a class="btn btn-outline-secondary" href="pazarlama/kampanyalar">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanAudience)
                 {

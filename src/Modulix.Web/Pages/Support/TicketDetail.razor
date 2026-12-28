@@ -28,6 +28,10 @@
                 <p class="small text-muted mb-0">@Texts.Strong("support.detail.owner", ticket.OwnerId is null ? Texts.Get("support.unassigned") : Lookups.MemberName(ticket.OwnerId)) · @Texts.Get("support.detail.opened", CrmLabels.Time(ticket.CreatedAt), ticket.FirstResponseAt is { } first ? CrmLabels.Time(first) : Texts.Get("support.detail.notYet"))</p>
             </div>
             <div class="header-actions">
+                @if (Session.Can(SupportAccess.TicketsCreate))
+                {
+                    <NewRecordLink Href="destek/talepler/yeni" Title="@Texts.Get("nav.app.support.new")" />
+                }
                 <a class="btn btn-outline-secondary" href="destek/talepler">@Texts.Get("support.backToTickets")</a>
                 @if (Session.Can(SupportAccess.TicketsCreate))
                 {

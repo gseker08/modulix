@@ -43,6 +43,10 @@
                     </p>
                 </div>
                 <div class="form-toolbar-actions">
+                    @if (invoice is not null && !Kind.IsReturn && Session.Can(Kind.Write))
+                    {
+                        <NewRecordLink Href="@($"{Kind.Route}/yeni")" Title="@Kind.Text("new")" />
+                    }
                     @if (Editable)
                     {
                         <UnsavedChanges IsDirty="() => dirty" />
