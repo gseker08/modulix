@@ -4,7 +4,7 @@
    detay ekranları da aynı bileşeni kullanır. Version değişince (kayıt düzenlenince) yeniden yüklenir. *@
 <section class="detail-section record-history">
     <div class="section-header">
-        <h2>@Texts.Get("common.history.title")</h2>
+        <h2>@(Title ?? Texts.Get("common.history.title"))</h2>
     </div>
     @if (error is not null)
     {
@@ -96,6 +96,9 @@
     [Parameter, EditorRequired] public Guid RecordId { get; set; }
 
     [Parameter] public long Version { get; set; }
+
+    // Aynı sekmede başka bir geçmiş tablosu varsa başlıklar ayrışsın diye; verilmezse "Denetim geçmişi".
+    [Parameter] public string? Title { get; set; }
 
     protected override async Task OnParametersSetAsync()
     {

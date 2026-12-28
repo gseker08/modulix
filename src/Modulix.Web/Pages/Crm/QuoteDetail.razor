@@ -715,17 +715,34 @@
                     }
                     else
                     {
-                        <ol class="timeline">
-                            @foreach (var item in history)
-                            {
-                                <li>
-                                    <strong>@QuoteLabels.EventLabel(item.Kind)</strong>
-                                    <span class="text-muted">@CrmLabels.Time(item.At) · @Lookups.MemberName(item.ActorId)</span>
-                                    @if (item.FromStatus is not null && item.FromStatus != item.ToStatus && item.ToStatus is not null) { <span>(@QuoteLabels.Label(QuoteLabels.Statuses, item.FromStatus) → @QuoteLabels.Label(QuoteLabels.Statuses, item.ToStatus))</span> }
-                                    @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small">@item.Reason</div> }
-                                </li>
-                            }
-                        </ol>
+                        <div class="table-frame">
+                            <table class="table record-table history-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                        <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                                        <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.oldStatus")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.newStatus")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.note")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in history)
+                                    {
+                                        bool changed = item.FromStatus is not null && item.FromStatus != item.ToStatus && item.ToStatus is not null;
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(item.At)</td>
+                                            <td data-label="@Texts.Get("admin.lookups.user")">@Lookups.MemberName(item.ActorId)</td>
+                                            <td data-label="@Texts.Get("admin.automationRun.col.action")">@QuoteLabels.EventLabel(item.Kind)</td>
+                                            <td data-label="@Texts.Get("common.history.col.oldStatus")">@(changed ? QuoteLabels.Label(QuoteLabels.Statuses, item.FromStatus) : null)</td>
+                                            <td data-label="@Texts.Get("common.history.col.newStatus")">@(changed ? QuoteLabels.Label(QuoteLabels.Statuses, item.ToStatus) : null)</td>
+                                            <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@item.Reason</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
                 </section>
             </TabPanel>
