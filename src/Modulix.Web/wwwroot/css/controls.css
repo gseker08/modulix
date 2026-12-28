@@ -1063,6 +1063,43 @@ code {
     min-width: 0;
 }
 
+/* Sayfa sekmesiyle form bölümleri arasında ikinci boşluk olmaz: ilk kart sol sekmelerle aynı hizadan başlar. */
+.record-form .form-side .section-card:first-child {
+    margin-top: 0;
+}
+
+/* Kayıt sayfasında form bölümleri (LayoutForm Nested): özet kartı olan sayfada (Firma, Kişi) sol sütun daralır, alanlar satırda en çok ikidir. */
+@media (min-width: 992px) and (max-width: 1799.98px) {
+    .record-summary + .record-main .form-side {
+        grid-template-columns: 10.5rem minmax(0, 1fr);
+        gap: var(--mx-space-4);
+    }
+
+        .record-summary + .record-main .form-side .form-grid > .span-3,
+        .record-summary + .record-main .form-side .form-grid > .span-4 {
+            grid-column: span 6;
+        }
+}
+
+/* Dar masaüstünde özet kartının yanında iki sütuna yer yoktur: bölümler forma üstten eklenir. */
+@media (min-width: 992px) and (max-width: 1279.98px) {
+    .record-summary + .record-main .form-side {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--mx-space-3);
+    }
+
+        .record-summary + .record-main .form-side > .side-tabs {
+            position: static;
+            flex-direction: row;
+            overflow-x: auto;
+        }
+
+        .record-summary + .record-main .form-side .side-tab {
+            flex: none;
+            width: auto;
+        }
+}
+
 /* Pencere içi bölümler: sekmeler pencere gövdesiyle kaymaz, izin satırları iki sütun. */
 .modal-sections {
     gap: var(--mx-space-4);

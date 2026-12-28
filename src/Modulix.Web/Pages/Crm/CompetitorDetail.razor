@@ -88,22 +88,8 @@
         <div role="@(ShowTabs ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(ShowTabs ? "record-tabpanel" : null)" hidden="@(ShowTabs && tabs.Hidden(TabGeneral))">
             <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                 <div class="record-layout">
-                    @if (competitor is not null)
-                    {
-                        <aside class="record-summary" aria-label="@Texts.Get("crm.competitors.identity")">
-                            <div class="summary-card">
-                                <h3 class="summary-heading">@Texts.Get("crm.competitors.identity")</h3>
-                                <dl class="summary-facts">
-                                    <div><dt>@Texts.Get("common.field.city")</dt><dd>@(competitor.City ?? "—")</dd></div>
-                                    <div><dt>@Texts.Get("crm.competitors.country")</dt><dd>@(competitor.Country ?? "—")</dd></div>
-                                    <div><dt>@Texts.Get("crm.competitors.website")</dt><dd>@(competitor.Website ?? "—")</dd></div>
-                                </dl>
-                            </div>
-                        </aside>
-                    }
-
                     <div class="record-main">
-                        <LayoutForm Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.competitors.form.sections")">
+                        <LayoutForm Nested="ShowTabs" Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.competitors.form.sections")">
                             <Field Context="f">
                                 @switch (f.Key)
                                 {

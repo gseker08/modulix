@@ -49,7 +49,7 @@
         <div class="alert alert-danger" role="alert">@layoutError</div>
     }
 
-    <LayoutForm Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("crm.lead.editor.tabs")">
+    <LayoutForm Nested="Embedded" Layout="layout" Shows="Shows" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("crm.lead.editor.tabs")">
         <Field Context="f">
             @switch (f.Key)
             {

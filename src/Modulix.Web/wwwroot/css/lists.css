@@ -932,6 +932,40 @@ tr.done td.primary {
     text-align: left;
 }
 
+/* Dar ekranda başlık düğmeleri sola yaslanır: işlem menüsü düğmeye değil düğme satırının soluna hizalanır, ekrandan taşmaz. */
+@media (max-width: 991.98px) {
+    .page-header .header-actions {
+        position: relative;
+    }
+
+    .page-header .header-actions .row-menu {
+        position: static;
+    }
+
+    .page-header .header-actions .row-menu-list {
+        right: auto;
+        left: 0;
+        max-width: 100%;
+    }
+}
+
+/* Altında açıklaması olan menü (HeaderActions): uzun neden listesi menünün içinde kayar. */
+.row-menu-list.has-footer {
+    max-height: min(32rem, 70vh);
+    overflow-y: auto;
+}
+
+.menu-note {
+    max-width: 21rem;
+    margin: 0;
+    padding: var(--mx-space-2) var(--mx-space-3);
+}
+
+[role="menu"] + .menu-note {
+    margin-top: var(--mx-space-2);
+    border-top: 1px solid var(--mx-border);
+}
+
 .row-menu-list .view-menu-item {
     justify-content: flex-start;
     text-decoration: none;

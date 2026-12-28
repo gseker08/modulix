@@ -52,6 +52,19 @@
                     }
                     <button type="button" class="btn btn-outline-danger" @onclick="DeleteAsync" disabled="@busy">@Texts.Get("contracts.detail.deleteDraft")</button>
                 }
+                @if (contract is not null)
+                {
+                    <HeaderActions Label="@Texts.Get("contracts.detail.actionsLabel")" Any="actions.Any(a => a.Allowed && !IsHeaderPrimary(a))" Blocked="BlockedActions">
+                        @foreach (var action in actions.Where(a => a.Allowed && !IsHeaderPrimary(a)))
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
+                        }
+                    </HeaderActions>
+                    @foreach (var action in actions.Where(IsHeaderPrimary))
+                    {
+                        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
+                    }
+                }
             </div>
         </div>
 
@@ -59,58 +72,36 @@
 
         @if (contract is not null)
         {
-            <div class="kpi-strip" role="list" aria-label="@Texts.Get("contracts.detail.criticalDates")">
-                <div role="listitem"><span class="kpi-label">@Texts.Get("contracts.field.startdate")</span><span class="kpi-value">@ContractLabels.Date(contract.StartDate)</span></div>
-                <div role="listitem"><span class="kpi-label">@Texts.Get("contracts.field.enddate")</span><span class="kpi-value">@(contract.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(contract.EndDate))</span></div>
-                <div role="listitem"><span class="kpi-label">@Texts.Get("contracts.field.noticedeadline")</span><span class="kpi-value">@ContractLabels.Date(contract.NoticeDeadline)</span></div>
-                <div role="listitem"><span class="kpi-label">@Texts.Get("contracts.detail.oneTimeTotal")</span><span class="kpi-value">@ContractLabels.Money(contract.GrossTotal, contract.Currency)</span></div>
+            <div class="kpi-strip compact" role="list" aria-label="@Texts.Get("contracts.detail.criticalDates")">
+                <div class="kpi-item" role="listitem"><span><span class="kpi-item-label">@Texts.Get("contracts.field.startdate")</span><strong>@ContractLabels.Date(contract.StartDate)</strong></span></div>
+                <div class="kpi-item" role="listitem"><span><span class="kpi-item-label">@Texts.Get("contracts.field.enddate")</span><strong>@(contract.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(contract.EndDate))</strong></span></div>
+                <div class="kpi-item" role="listitem"><span><span class="kpi-item-label">@Texts.Get("contracts.field.noticedeadline")</span><strong>@ContractLabels.Date(contract.NoticeDeadline)</strong></span></div>
+                <div class="kpi-item" role="listitem"><span><span class="kpi-item-label">@Texts.Get("contracts.detail.oneTimeTotal")</span><strong>@ContractLabels.Money(contract.GrossTotal, contract.Currency)</strong></span></div>
             </div>
 
             @if (!Editable)
             {
-                <div class="alert alert-info" role="status">
+                <div class="alert alert-info py-2 mb-3" role="status">
                     @Texts.Get("contracts.detail.readOnly")
-                    @if (!string.IsNullOrWhiteSpace(contract.StatusReason)) { <span> @Texts.Get("contracts.detail.readOnlyReason", contract.StatusReason)</span> }
+                    @if (!string.IsNullOrWhiteSpace(contract.StatusReason)) { @(" " + Texts.Get("contracts.detail.readOnlyReason", contract.StatusReason)) }
                 </div>
             }
 
-            <section aria-labelledby="actions-title" class="contract-actions">
-                <h2 id="actions-title" class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</h2>
-                @if (reasonAction is not null)
-                {
-                    <RecordDialog Label="@ContractActionLabels.Action(reasonAction)" Message="@(noticeFailed ? notice : null)">
-                        <form class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
-                            <h2>@ContractActionLabels.Action(reasonAction)</h2>
-                            <label class="form-label" for="reason">@Texts.Get(actions.FirstOrDefault(a => a.Action == reasonAction)?.RequiresReason == true ? "crm.quoteDetail.reasonFor" : "contracts.detail.reasonForOptional", ContractActionLabels.Action(reasonAction))</label>
-                            <textarea id="reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
-                            <FieldError Field="reason" Errors="actionErrors" />
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
-                                <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
-                            </div>
-                        </form>
-                    </RecordDialog>
-                }
-                <div class="header-actions" role="group" aria-label="@Texts.Get("contracts.detail.actionsLabel")">
-                    @foreach (var action in actions.Where(a => a.Allowed))
-                    {
-                        <button type="button" class="btn @(ContractActionLabels.IsPrimary(action.Action) ? "btn-primary" : "btn-outline-secondary")" disabled="@busy"
-                                @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
-                    }
-                </div>
-                @if (actions.Any(a => !a.Allowed))
-                {
-                    <details class="small text-muted">
-                        <summary>@Texts.Get("contracts.detail.unavailableActions", actions.Count(a => !a.Allowed))</summary>
-                        <ul class="action-reasons">
-                            @foreach (var action in actions.Where(a => !a.Allowed))
-                            {
-                                <li><strong>@ContractActionLabels.Action(action.Action):</strong> @action.Message</li>
-                            }
-                        </ul>
-                    </details>
-                }
-            </section>
+            @if (reasonAction is not null)
+            {
+                <RecordDialog Label="@ContractActionLabels.Action(reasonAction)" Message="@(noticeFailed ? notice : null)">
+                    <form class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
+                        <h2>@ContractActionLabels.Action(reasonAction)</h2>
+                        <label class="form-label" for="reason">@Texts.Get(actions.FirstOrDefault(a => a.Action == reasonAction)?.RequiresReason == true ? "crm.quoteDetail.reasonFor" : "contracts.detail.reasonForOptional", ContractActionLabels.Action(reasonAction))</label>
+                        <textarea id="reason" class="form-control" rows="2" maxlength="500" @bind="reasonText"></textarea>
+                        <FieldError Field="reason" Errors="actionErrors" />
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
+                        </div>
+                    </form>
+                </RecordDialog>
+            }
 
             <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("contracts.detail.sections")" Changed="_ => { }" />
         }
@@ -118,8 +109,8 @@
         @if (contract is null || tabs.Rendered(TabGeneral))
         {
             <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@(contract is not null && tabs.Hidden(TabGeneral))">
-                <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                    <fieldset disabled="@(!CanEditHeader || busy)">
+                <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <fieldset>
                         <legend class="visually-hidden">@Texts.Get("crm.quoteDetail.generalInfo")</legend>
                         @if (errors is { Count: > 0 })
                         {
@@ -134,7 +125,7 @@
                             </div>
                         }
                         <div @oninput="() => dirty = true" @onchange="() => dirty = true">
-                            <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" Shows="ShowsField" TabsLabel="@Texts.Get("contracts.fromQuote.formSections")">
+                            <LayoutForm Nested="contract is not null" ReadOnly="@(!CanEditHeader || busy)" Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" Shows="ShowsField" TabsLabel="@Texts.Get("contracts.fromQuote.formSections")">
                                 <Field Context="f">
                                     @switch (f.Key)
                                     {
@@ -331,7 +322,7 @@
                         <div class="table-frame">
                             <table class="table record-table">
                                 <caption class="visually-hidden">@Texts.Get("contracts.detail.partiesCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.party")</th><th scope="col">@Texts.Get("contracts.detail.person")</th><th scope="col">@Texts.Get("contracts.field.notes")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.field.role")</th><th scope="col">@Texts.Get("contracts.detail.party")</th><th scope="col">@Texts.Get("contracts.detail.person")</th><th scope="col">@Texts.Get("contracts.field.notes")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.actionsMenu")</span></th></tr></thead>
                                 <tbody>
                                     @foreach (var p in parties)
                                     {
@@ -340,7 +331,7 @@
                                             <td data-label="@Texts.Get("contracts.detail.party")">@Name(partyNames, p.PartyId)</td>
                                             <td data-label="@Texts.Get("contracts.detail.person")">@Name(personNames, p.PersonId)</td>
                                             <td data-label="@Texts.Get("contracts.field.notes")">@p.Notes</td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                            <td data-label="@Texts.Get("common.actionsMenu")">
                                                 @if (Editable && CanWrite)
                                                 {
                                                     <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditParty(p)">@Texts.Get("common.edit")</button>
@@ -448,7 +439,7 @@
                                     <tr>
                                         <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col">@Texts.Get("contracts.field.billingperiod")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th><th scope="col" class="text-end">@Texts.Get("contracts.field.gross")</th>
-                                        <th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actionsMenu")</span></th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -464,7 +455,7 @@
                                             <td data-label="@Texts.Get("contracts.field.billingperiod")">@ContractLabels.Label(ContractLabels.Periods, l.BillingPeriod ?? "")</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Net, contract.Currency))</td>
                                             <td data-label="@Texts.Get("contracts.field.gross")" class="text-end">@(l.Kind == "Text" ? "—" : ContractLabels.Money(l.Gross, contract.Currency))</td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                            <td data-label="@Texts.Get("common.actionsMenu")">
                                                 @if (Editable && CanWrite)
                                                 {
                                                     <button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditLine(l)">@Texts.Get("common.edit")</button>
@@ -540,7 +531,7 @@
                         <div class="table-frame">
                             <table class="table record-table">
                                 <caption class="visually-hidden">@Texts.Get("contracts.detail.versionsCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("contracts.approvalPanel.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.frozenAt")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th><th scope="col"><span class="visually-hidden">@Texts.Get("crm.quoteDetail.actions.title")</span></th></tr></thead>
+                                <thead><tr><th scope="col">@Texts.Get("contracts.approvalPanel.version")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.detail.col.frozenAt")</th><th scope="col">@Texts.Get("contracts.detail.col.hash")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th><th scope="col"><span class="visually-hidden">@Texts.Get("common.actionsMenu")</span></th></tr></thead>
                                 <tbody>
                                     @foreach (var v in versions)
                                     {
@@ -550,7 +541,7 @@
                                             <td data-label="@Texts.Get("contracts.detail.col.frozenAt")">@CrmLabels.Time(v.FrozenAt) · @Lookups.MemberName(v.CreatedBy)</td>
                                             <td data-label="@Texts.Get("contracts.templates.col.hashShort")"><code title="@v.Sha256">@v.Sha256[..12]…</code></td>
                                             <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@v.Reason</td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.actions.title")">
+                                            <td data-label="@Texts.Get("common.actionsMenu")">
                                                 <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => CompareAsync(v.VersionNo, 0)">@Texts.Get("contracts.detail.compareWithDraft")</button>
                                                 @if (versions.FirstOrDefault(o => o.VersionNo < v.VersionNo) is { } previous)
                                                 {
@@ -800,6 +791,11 @@
     private bool ShowsField(FormFieldDto field) => field.Key != "contractValue" || Session.Can(ContractsAccess.FinancialsRead);
 
     private bool CanWrite => Session.Can(ContractsAccess.ContractsWrite);
+
+    /// <summary>Sıradaki adım: menünün yanında dolu düğme olarak durur.</summary>
+    private static bool IsHeaderPrimary(ContractActionDto action) => action.Allowed && ContractActionLabels.IsPrimary(action.Action);
+
+    private IReadOnlyList<(string Label, string? Reason)> BlockedActions => [.. actions.Where(a => !a.Allowed).Select(a => (ContractActionLabels.Action(a.Action), (string?)a.Message))];
 
     /// <summary>İçerik düzenlemesi: sunucu kuralının (ContractRules.CanEditContent) arayüzdeki karşılığı; API yine de denetler.</summary>
     private bool Editable => contract is null

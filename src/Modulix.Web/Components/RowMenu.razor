@@ -13,7 +13,7 @@
         @if (ButtonText is not null)
         {
             @* Metinli açıcı ("Adres ekle ▾"): satır menüsü değil, bölüm başlığındaki seçenekli eylem içindir. *@
-            <button type="button" class="btn btn-outline-primary btn-sm" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")"
+            <button type="button" class="@ButtonClass" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")"
                     aria-label="@LabelText" @onclick="Toggle">
                 @ButtonText <AppIcon Name="chevron-down" Size="16" />
             </button>
@@ -36,9 +36,21 @@
         else if (open)
         {
             <div class="view-selector-backdrop" aria-hidden="true" @onclick="Close"></div>
-            <div class="view-menu row-menu-list" role="menu" aria-label="@LabelText" @onclick="Close">
-                <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
-            </div>
+            @if (Footer is null)
+            {
+                <div class="view-menu row-menu-list" role="menu" aria-label="@LabelText" @onclick="Close">
+                    <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
+                </div>
+            }
+            else
+            {
+                <div class="view-menu row-menu-list has-footer">
+                    <div role="menu" aria-label="@LabelText" @onclick="Close">
+                        <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
+                    </div>
+                    @Footer
+                </div>
+            }
         }
     </div>
 }
@@ -55,6 +67,12 @@
 
     /// <summary>Doluysa "⋯" yerine bu metinli düğme çizilir (ör. "Adres ekle ▾").</summary>
     [Parameter] public string? ButtonText { get; set; }
+
+    /// <summary>Metinli düğmenin sınıfı (sayfa başlığında "btn btn-tonal").</summary>
+    [Parameter] public string ButtonClass { get; set; } = "btn btn-outline-primary btn-sm";
+
+    /// <summary>Menü öğelerinin altındaki bilgi (ör. şu an yapılamayan işlemler); tıklanınca menü kapanmaz.</summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
 
     private string LabelText => Label ?? Texts.Get("common.rowActions");
 
