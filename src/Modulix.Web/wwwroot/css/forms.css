@@ -1188,15 +1188,18 @@
         }
 
 /* ---- Kayıt formu penceresi (RecordDialog): başlık/araç çubuğu üstte, form düğmeleri altta sabit; arası kayar. ----
-   transform kullanılmaz: içeride açılan ikinci pencere ve seçiciler (position: fixed) ekrana göre yerleşir. */
+   transform kullanılmaz: içeride açılan ikinci pencere ve seçiciler (position: fixed) ekrana göre yerleşir.
+   Pencere ekranın ortasında açılır (28.12.2026): dört kenar sabit + margin: auto + içeriğe göre yükseklik; ekrandan uzun form
+   max-height ile sınırlanır (üstü kesilmez) ve pencerenin içinde kayar. */
 .mx-modal.record-dialog {
     --dialog-gap: var(--mx-space-5);
     --dialog-top: 0;
-    inset: var(--mx-space-6) var(--mx-space-4) auto;
+    inset: 0 var(--mx-space-4);
     width: auto;
     max-width: 68rem;
+    height: fit-content;
     min-height: min(30rem, calc(100vh - 2 * var(--mx-space-6)));
-    margin: 0 auto;
+    margin: auto;
     padding: 0 var(--dialog-gap) var(--mx-space-5);
     overflow-y: auto;
     transform: none;
@@ -1303,6 +1306,8 @@
         --dialog-gap: var(--mx-space-4);
         inset: 0;
         max-width: none;
+        height: auto;
+        margin: 0;
     }
 }
 
