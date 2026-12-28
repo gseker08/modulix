@@ -149,6 +149,7 @@ public static class CrmLists
     public const string OpportunityStage = "crm.opportunity-stage";
     public const string CompanyStatus = "crm.company-status";
     public const string CompanySource = "crm.company-source";
+    public const string CustomerGroup = "crm.customer-group";
     public const string ActivityType = "crm.activity-type";
     public const string OpportunityType = "crm.opportunity-type";
     public const string OpportunityLossReason = "crm.opportunity-loss-reason";

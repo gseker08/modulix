@@ -155,10 +155,10 @@ public class PricingTests(ModulixApiFactory factory) : IClassFixture<ModulixApiF
 
         // Ücretsiz satış, eksik fiyattan ayrıdır.
         var freeProduct = await PostAsync<ProductDto>(admin, "/api/crm/products", Product("P-3", adt.Id) with { Status = "Active" });
-        var freeList = await PostAsync<PriceListDto>(admin, "/api/crm/price-lists", new SavePriceListRequest("Ücretsiz", Segment: null, Scope: "Segment") with { Scope = "Segment", Segment = "hediye" });
+        var freeList = await PostAsync<PriceListDto>(admin, "/api/crm/price-lists", new SavePriceListRequest("Ücretsiz", Segment: null, Scope: "Segment") with { Scope = "Segment", Segment = "Kurumsal" });
         await AddTierAsync(admin, freeList.Id, freeProduct.Id, 1m, 0m, free: true);
         await PublishAsync(admin, freeList);
-        var free = await CalculateAsync(admin, new PriceCalculationRequestDto(freeProduct.Id, 1m, "TRY", Segment: "hediye"));
+        var free = await CalculateAsync(admin, new PriceCalculationRequestDto(freeProduct.Id, 1m, "TRY", Segment: "Kurumsal"));
         Assert.True(free.IsFree);
         Assert.Equal(0m, free.Gross);
     }

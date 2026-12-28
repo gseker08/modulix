@@ -1032,7 +1032,7 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.pricing.customer-list-company", "Müşteriye özel liste için firma seçin.");
 
         public static ServerMessage SegmentRequired =>
-            ServerMessage.Of("crm.server.pricing.segment-required", "Segment/kanal listesi için segment adı girin.");
+            ServerMessage.Of("crm.server.pricing.segment-required", "Müşteri grubu listesi için müşteri grubu seçin.");
 
         public static ServerMessage PublishNeedsLines => ServerMessage.Of("crm.server.pricing.publish-needs-lines", "Satırı olmayan fiyat listesi yayımlanamaz.");
 

@@ -137,7 +137,7 @@ public static class CrmLookupDefinitions
         {
             LabelFields = ["name"],
             SecondaryFields = ["currency"],
-            SearchDescription = "Fiyat listesi adı ve segment",
+            SearchDescription = "Fiyat listesi adı ve müşteri grubu",
             ViewPath = "crm/fiyat-listeleri",
             // Yalnızca teklifin para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
             DependsOnField = "currency",
@@ -176,7 +176,7 @@ public static class CrmLookupDefinitions
         {
             LabelFields = ["name"],
             SecondaryFields = ["currency"],
-            SearchDescription = "Fiyat listesi adı ve segment",
+            SearchDescription = "Fiyat listesi adı ve müşteri grubu",
             ViewPath = "crm/fiyat-listeleri",
             // Yalnızca fırsatın para birimindeki listeler gelir; uyuşmayan liste kayıtta da reddedilir.
             DependsOnField = "currency",

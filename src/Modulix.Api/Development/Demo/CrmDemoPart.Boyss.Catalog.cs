@@ -543,7 +543,7 @@ internal sealed partial class CrmDemoRun
         await PublishAsync(api, lira);
 
         // Bayi listesi: liste fiyatının yüzdesi; fiyat yayımda hesaplanıp dondurulur, sente yuvarlanır.
-        Guid dealer = await CreateListAsync(api, BoyssCrmData.BayiListe, "USD", "Segment", segment: "bayi", from: yearStart);
+        Guid dealer = await CreateListAsync(api, BoyssCrmData.BayiListe, "USD", "Segment", segment: "Bayi", from: yearStart);
         string[] dealerProducts =
         [
             BoyssCrmData.Lldpe, BoyssCrmData.Hdpe, BoyssCrmData.PpHomo, BoyssCrmData.PpCopo, BoyssCrmData.SPvc, BoyssCrmData.Dotp, BoyssCrmData.Dinp,

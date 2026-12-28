@@ -1,10 +1,12 @@
+using Modulix.Shared.Customization;
+
 namespace Modulix.Web.Services;
 
 /// <summary>Fiyatlandırma sabit listelerinin Türkçe etiketleri (ADR-0018); anahtarlar sunucudaki PricingRules ile aynıdır.</summary>
 public static class PricingLabels
 {
     private static readonly (string Key, string Label)[] ScopeSource =
-        [("Default", "Varsayılan"), ("Customer", "Müşteriye özel"), ("Segment", "Segment / kanal")];
+        [("Default", "Varsayılan"), ("Customer", "Müşteriye özel"), ("Segment", "Müşteri grubu")];
 
     private static readonly (string Key, string Label)[] TierMethodSource =
         [("Volume", "Hacim (tüm miktar tek kademe fiyatından)"), ("Graduated", "Kademeli (her aralık kendi fiyatından)"), ("Flat", "Sabit tutar (bant başına tek tutar)")];
@@ -80,6 +82,33 @@ public static class PricingLabels
 
     public static string Label(IReadOnlyList<(string Key, string Label)> list, string? key) =>
         list.FirstOrDefault(x => x.Key == key).Label ?? key ?? "—";
+
+    /// <summary>Müşteri grubunun görünen adı; listede olmayan eski değer olduğu gibi gösterilir.</summary>
+    public static string CustomerGroupLabel(ChoiceListDto? groups, string value) =>
+        groups?.Values.FirstOrDefault(v => string.Equals(v.Key, value, StringComparison.OrdinalIgnoreCase))?.Label ?? value;
+
+    /// <summary>
+    /// Müşteri grubu seçenekleri: etkin değerler ve kayıtlarda duran değerler. Kayıtlı değer anahtarla yalnız harf farkı taşıyorsa
+    /// seçeneğin değeri kayıttaki hâlidir (değiştirilmeden gönderilir); listede hiç olmayan değer "(listede yok)" ile görünür.
+    /// </summary>
+    public static IReadOnlyList<(string Key, string Label)> CustomerGroups(ChoiceListDto? groups, IEnumerable<string?> stored)
+    {
+        List<(string Key, string Label)> options = [.. (groups?.Values ?? []).Where(v => v.Active).Select(v => (v.Key, v.Label))];
+        foreach (string value in stored.OfType<string>().Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            int index = options.FindIndex(o => string.Equals(o.Key, value, StringComparison.OrdinalIgnoreCase));
+            if (index >= 0)
+            {
+                options[index] = (value, options[index].Label);
+                continue;
+            }
+
+            bool listed = groups?.Values.Any(v => string.Equals(v.Key, value, StringComparison.OrdinalIgnoreCase)) ?? true;
+            options.Add((value, listed ? CustomerGroupLabel(groups, value) : Texts.Get("crm.priceLists.customerGroup.notInList", value)));
+        }
+
+        return options;
+    }
 
     public static string ListBadge(string? status) => status switch
     {
