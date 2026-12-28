@@ -201,4 +201,19 @@ public class QuoteDocumentComposerTests
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(QuotePdf.Render(snapshot, new LocalizedTexts("tr", new KeyCatalog())), 0, 5));
         Assert.Null(snapshot.ReportingGross);
     }
+
+    [Fact]
+    public void The_snapshot_line_carries_the_volume_discount_amount_only()
+    {
+        QuoteLine line = Manual("Kalem", null, 114m);
+        line.VolumeDiscountListId = Guid.NewGuid();
+        line.VolumeDiscountListName = "İç liste adı";
+        line.VolumeDiscount = 6m;
+
+        QuoteSnapshotLine snapshot = Assert.Single(QuoteDocumentComposer.Compose([line]).Lines);
+
+        Assert.Equal(6m, snapshot.VolumeDiscount);
+        // İndirim listesinin adı ve kimliği müşteri belgesine girmez.
+        Assert.DoesNotContain("İç liste adı", System.Text.Json.JsonSerializer.Serialize(snapshot));
+    }
 }

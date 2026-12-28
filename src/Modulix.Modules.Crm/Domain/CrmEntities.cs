@@ -369,6 +369,25 @@ public sealed class OpportunityLine : CrmEntity
 
     public decimal DiscountValue { get; internal set; }
 
+    /// <summary>
+    /// Birim fiyat elle mi verildi? null: bu alandan önceki satır (bilinmiyor), false: sistem fiyatı, true: elle. Elle fiyatlı satıra
+    /// hacim indirimi uygulanmaz.
+    /// </summary>
+    public bool? PriceOverridden { get; internal set; }
+
+    // ---- Hacim indirimi anlık görüntüsü (sunucu yazar)
+
+    public Guid? VolumeDiscountListId { get; internal set; }
+
+    public string? VolumeDiscountListName { get; internal set; }
+
+    public decimal VolumeDiscountPercent { get; internal set; }
+
+    public decimal VolumeDiscountUnitAmount { get; internal set; }
+
+    /// <summary>Satırın toplam hacim indirimi tutarı.</summary>
+    public decimal VolumeDiscount { get; internal set; }
+
     /// <summary>Miktar × birim fiyat − indirim (sunucuda hesaplanır).</summary>
     public decimal LineTotal { get; internal set; }
 

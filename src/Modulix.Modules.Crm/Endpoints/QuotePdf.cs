@@ -26,6 +26,7 @@ public static class QuotePdf
     private static readonly string Accent = "#1F4E79";
     private static readonly string Muted = "#5F6B7A";
     private static readonly string Line = "#C9D1DA";
+    private const string NoDiscount = "—";
 
     static QuotePdf()
     {
@@ -216,7 +217,19 @@ public static class QuotePdf
                 });
                 table.Cell().Element(Cell).AlignRight().Text(Quantity(line.Quantity, line.Unit));
                 table.Cell().Element(Cell).AlignRight().Text(line.UnitPrice.ToString("N2", Numbers));
-                table.Cell().Element(Cell).AlignRight().Text(DiscountText(line));
+                table.Cell().Element(Cell).Column(discount =>
+                {
+                    // Elle indirim yoksa ve hacim indirimi varsa yalnız hacim satırı yazılır (tire gösterilmez).
+                    if (line.VolumeDiscount <= 0 || DiscountText(line) != NoDiscount)
+                    {
+                        discount.Item().AlignRight().Text(DiscountText(line));
+                    }
+
+                    if (VolumeDiscountText(line, t) is { } volume)
+                    {
+                        discount.Item().AlignRight().Text(volume).FontSize(7.5f).FontColor(Muted);
+                    }
+                });
                 table.Cell().Element(Cell).AlignRight().Text($"%{line.TaxRatePercent.ToString("0.##", Numbers)}");
                 table.Cell().Element(Cell).AlignRight().Text(muted ? "—" : line.Net.ToString("N2", Numbers)).FontColor(muted ? Muted : "#1B2430");
 
@@ -356,8 +369,12 @@ public static class QuotePdf
     {
         "Percent" when line.DiscountValue > 0 => $"%{line.DiscountValue.ToString("0.##", Numbers)}",
         "Amount" when line.DiscountValue > 0 => line.DiscountValue.ToString("N2", Numbers),
-        _ => "—",
+        _ => NoDiscount,
     };
+
+    /// <summary>Müşteri belgesindeki hacim indirimi satırı; indirim listesinin adı yazılmaz.</summary>
+    internal static string? VolumeDiscountText(QuoteSnapshotLine line, LocalizedTexts t) =>
+        line.VolumeDiscount > 0 ? t.Get("crm.quote-pdf.volume-discount", line.VolumeDiscount.ToString("N2", Numbers)) : null;
 
     private static bool HasOneTime(QuoteDocumentSnapshot quote) => quote.PeriodTotals is not { Count: > 0 } periods || periods.Any(p => p.Period is null);
 

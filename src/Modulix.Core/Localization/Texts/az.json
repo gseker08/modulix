@@ -14448,6 +14448,7 @@
   "crm.quote-pdf.to": "HÖRMƏTLİ",
   "crm.quote-pdf.tax-number": "VÖEN: {0}",
   "crm.quote-pdf.recurring": "Təkrarlanan: {0}",
+  "crm.quote-pdf.volume-discount": "Həcm endirimi: {0}",
   "crm.quote-pdf.period.monthly": "aylıq",
   "crm.quote-pdf.period.quarterly": "rüblük",
   "crm.quote-pdf.period.yearly": "illik",

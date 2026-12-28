@@ -78,6 +78,7 @@ public static class QuoteComparer
         Add(changes, "quantity", "Miktar", Number(a.Quantity), Number(b.Quantity));
         Add(changes, "unit", "Birim", a.UnitName, b.UnitName);
         Add(changes, "unitPrice", "Birim fiyat", Money(a.UnitPrice), Money(b.UnitPrice));
+        Add(changes, "volumeDiscount", "Hacim indirimi", Volume(a.VolumeDiscount), Volume(b.VolumeDiscount));
         Add(changes, "discount", "İndirim", Discount(a.DiscountKind, a.DiscountValue), Discount(b.DiscountKind, b.DiscountValue));
         Add(changes, "taxRatePercent", "Vergi oranı", $"%{Number(a.TaxRatePercent)}", $"%{Number(b.TaxRatePercent)}");
         Add(changes, "role", "Rol", a.Role, b.Role);
@@ -98,6 +99,8 @@ public static class QuoteComparer
     }
 
     private static string Money(decimal value) => value.ToString("N2", Numbers);
+
+    private static string? Volume(decimal value) => value > 0 ? Money(value) : null;
 
     private static string Number(decimal value) => value.ToString("0.####", Numbers);
 

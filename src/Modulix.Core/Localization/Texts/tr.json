@@ -14448,6 +14448,7 @@
   "crm.quote-pdf.to": "SAYIN",
   "crm.quote-pdf.tax-number": "VKN/TCKN: {0}",
   "crm.quote-pdf.recurring": "Tekrarlayan: {0}",
+  "crm.quote-pdf.volume-discount": "Hacim indirimi: {0}",
   "crm.quote-pdf.period.monthly": "aylık",
   "crm.quote-pdf.period.quarterly": "üç aylık",
   "crm.quote-pdf.period.yearly": "yıllık",
