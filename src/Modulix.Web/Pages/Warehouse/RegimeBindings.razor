@@ -21,45 +21,47 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("warehouse.regimeBindings.caption")</caption>
-            <thead>
-                <tr><th scope="col">@Texts.Get("warehouse.regime")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.profile")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.rule")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.onViolation")</th><th scope="col"></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var regime in regimes)
-                {
-                    var binding = bindings.GetValueOrDefault(regime.Key);
-                    var profile = binding is null ? null : profiles.FirstOrDefault(p => p.ProfileId == WarehouseLabels.Id(binding, "profileId"));
-                    <tr>
-                        <td data-label="@Texts.Get("warehouse.regime")" class="primary">@regime.Label</td>
-                        <td data-label="@Texts.Get("warehouse.regimeBindings.profile")">
-                            @if (binding is null)
-                            {
-                                <span class="text-muted">@Texts.Get("warehouse.regimeBindings.notBound")</span>
-                            }
-                            else if (profile is null)
-                            {
-                                <span class="text-muted">@Texts.Get("warehouse.regimeBindings.notPublished")</span>
-                            }
-                            else
-                            {
-                                <span>@Texts.Get("warehouse.regimeBindings.profileVersion", profile.Name, profile.VersionNumber)</span>
-                                <span class="badge @(profile.IsVerified ? "status-customer" : "stage-qualified")">@(profile.IsVerified ? Texts.Get("warehouse.verified") : Texts.Get("warehouse.unverified"))</span>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("warehouse.regimeBindings.rule")">@(profile is null ? "—" : RuleText(profile.RegistrationNo))</td>
-                        <td data-label="@Texts.Get("warehouse.regimeBindings.onViolation")">@(binding is null || profile is null ? "—" : LevelText(profile, WarehouseLabels.Text(binding, "enforcement")))</td>
-                        <td class="actions">
-                            @if (Session.Can(WarehouseAccess.RegimesWrite))
-                            {
-                                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(regime.Key)">@(binding is null ? Texts.Get("warehouse.regimeBindings.bind") : Texts.Get("common.edit"))</button>
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.regimeBindings.caption")</caption>
+                <thead>
+                    <tr><th scope="col">@Texts.Get("warehouse.regime")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.profile")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.rule")</th><th scope="col">@Texts.Get("warehouse.regimeBindings.onViolation")</th><th scope="col"></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var regime in regimes)
+                    {
+                        var binding = bindings.GetValueOrDefault(regime.Key);
+                        var profile = binding is null ? null : profiles.FirstOrDefault(p => p.ProfileId == WarehouseLabels.Id(binding, "profileId"));
+                        <tr>
+                            <td data-label="@Texts.Get("warehouse.regime")" class="primary">@regime.Label</td>
+                            <td data-label="@Texts.Get("warehouse.regimeBindings.profile")">
+                                @if (binding is null)
+                                {
+                                    <span class="text-muted">@Texts.Get("warehouse.regimeBindings.notBound")</span>
+                                }
+                                else if (profile is null)
+                                {
+                                    <span class="text-muted">@Texts.Get("warehouse.regimeBindings.notPublished")</span>
+                                }
+                                else
+                                {
+                                    <span>@Texts.Get("warehouse.regimeBindings.profileVersion", profile.Name, profile.VersionNumber)</span>
+                                    <span class="badge @(profile.IsVerified ? "status-customer" : "stage-qualified")">@(profile.IsVerified ? Texts.Get("warehouse.verified") : Texts.Get("warehouse.unverified"))</span>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("warehouse.regimeBindings.rule")">@(profile is null ? "—" : RuleText(profile.RegistrationNo))</td>
+                            <td data-label="@Texts.Get("warehouse.regimeBindings.onViolation")">@(binding is null || profile is null ? "—" : LevelText(profile, WarehouseLabels.Text(binding, "enforcement")))</td>
+                            <td class="actions">
+                                @if (Session.Can(WarehouseAccess.RegimesWrite))
+                                {
+                                    <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => Open(regime.Key)">@(binding is null ? Texts.Get("warehouse.regimeBindings.bind") : Texts.Get("common.edit"))</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         @if (profiles.Count == 0)
         {
             <p class="text-muted" role="status">@Texts.Get("warehouse.regimeBindings.noProfiles")</p>
@@ -68,39 +70,41 @@
 
     @if (editingKey is { } key)
     {
-        <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("warehouse.regimeBindings.formTitle", Lookups.Label(WarehouseAccess.CustomsRegimeList, key))</h2>
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="binding-profile">@Texts.Get("warehouse.regimeBindings.profileRequired")</label>
-                    <select id="binding-profile" class="form-select" @bind="profileId">
-                        <option value="">@Texts.Get("common.choose")</option>
-                        @foreach (var p in profiles)
-                        {
-                            <option value="@p.ProfileId">@Texts.Get("warehouse.regimeBindings.profileVersion", p.Name, p.VersionNumber)@(p.IsVerified ? null : " · " + Texts.Get("warehouse.unverified"))</option>
-                        }
-                    </select>
-                    <FieldError Field="profileId" Errors="errors" />
+        <RecordDialog Message="@(failed ? notice : null)">
+            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("warehouse.regimeBindings.formTitle", Lookups.Label(WarehouseAccess.CustomsRegimeList, key))</h2>
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="binding-profile">@Texts.Get("warehouse.regimeBindings.profileRequired")</label>
+                        <select id="binding-profile" class="form-select" @bind="profileId">
+                            <option value="">@Texts.Get("common.choose")</option>
+                            @foreach (var p in profiles)
+                            {
+                                <option value="@p.ProfileId">@Texts.Get("warehouse.regimeBindings.profileVersion", p.Name, p.VersionNumber)@(p.IsVerified ? null : " · " + Texts.Get("warehouse.unverified"))</option>
+                            }
+                        </select>
+                        <FieldError Field="profileId" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="binding-level">@Texts.Get("warehouse.regimeBindings.onViolation")</label>
+                        <select id="binding-level" class="form-select" @bind="level">
+                            <option value="Inherit">@Texts.Get("warehouse.regimeBindings.inherit")</option>
+                            <option value="Block">@Texts.Get("warehouse.regimeBindings.block")</option>
+                        </select>
+                        <FieldError Field="enforcement" Errors="errors" />
+                        <div class="form-text">@Texts.Get("warehouse.regimeBindings.levelHelp")</div>
+                    </div>
                 </div>
-                <div>
-                    <label class="form-label" for="binding-level">@Texts.Get("warehouse.regimeBindings.onViolation")</label>
-                    <select id="binding-level" class="form-select" @bind="level">
-                        <option value="Inherit">@Texts.Get("warehouse.regimeBindings.inherit")</option>
-                        <option value="Block">@Texts.Get("warehouse.regimeBindings.block")</option>
-                    </select>
-                    <FieldError Field="enforcement" Errors="errors" />
-                    <div class="form-text">@Texts.Get("warehouse.regimeBindings.levelHelp")</div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(profileId))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.cancel")</button>
+                    @if (editingBinding is not null)
+                    {
+                        <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="RemoveAsync">@Texts.Get("warehouse.regimeBindings.remove")</button>
+                    }
                 </div>
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrEmpty(profileId))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.cancel")</button>
-                @if (editingBinding is not null)
-                {
-                    <button type="button" class="btn btn-outline-danger ms-auto" disabled="@busy" @onclick="RemoveAsync">@Texts.Get("warehouse.regimeBindings.remove")</button>
-                }
-            </div>
-        </form>
+            </form>
+        </RecordDialog>
     }
 </AuthGate>
 

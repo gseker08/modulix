@@ -46,44 +46,46 @@
                         @Texts.Get("admin.choiceLists.categoriesHint", string.Join(", ", current.Categories.Select(c => c.Name)))
                     </p>
                 }
-                <div class="choice-rows">
-                    @for (var i = 0; i < rows.Count; i++)
-                    {
-                        var row = rows[i];
-                        var index = i;
-                        <div class="option-row choice-row @(row.Active ? null : "is-archived")">
-                            <input class="form-control" maxlength="60" aria-label="@Texts.Get("admin.choiceLists.valueN", index + 1)" @bind="row.Label" />
-                            @if (current.Categories.Count > 0)
-                            {
-                                @if (row.Key is null || row.CanCategorize)
+                <div class="scroll-frame" data-label="@current.Name">
+                    <div class="choice-rows">
+                        @for (var i = 0; i < rows.Count; i++)
+                        {
+                            var row = rows[i];
+                            var index = i;
+                            <div class="option-row choice-row @(row.Active ? null : "is-archived")">
+                                <input class="form-control" maxlength="60" aria-label="@Texts.Get("admin.choiceLists.valueN", index + 1)" @bind="row.Label" />
+                                @if (current.Categories.Count > 0)
                                 {
-                                    <select class="form-select" aria-label="@Texts.Get("admin.subProfiles.category")" @bind="row.Category">
-                                        <option value="">@Texts.Get("admin.choiceLists.chooseCategory")</option>
-                                        @foreach (var category in current.Categories)
-                                        {
-                                            <option value="@category.Key">@category.Name</option>
-                                        }
-                                    </select>
+                                    @if (row.Key is null || row.CanCategorize)
+                                    {
+                                        <select class="form-select" aria-label="@Texts.Get("admin.subProfiles.category")" @bind="row.Category">
+                                            <option value="">@Texts.Get("admin.choiceLists.chooseCategory")</option>
+                                            @foreach (var category in current.Categories)
+                                            {
+                                                <option value="@category.Key">@category.Name</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge category">@CategoryName(row.Category)</span>
+                                    }
                                 }
-                                else
+                                <label class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="row.Active" />
+                                    <span class="form-check-label">@Texts.Get("admin.customFields.active")</span>
+                                </label>
+                                <span class="order">
+                                    <IconAction Icon="arrow-up" Label="@Texts.Get("admin.automationEditor.moveUp")" Disabled="@(index == 0)" OnClick="() => Move(index, -1)" />
+                                    <IconAction Icon="arrow-down" Label="@Texts.Get("admin.automationEditor.moveDown")" Disabled="@(index == rows.Count - 1)" OnClick="() => Move(index, 1)" />
+                                </span>
+                                @if (row.Key is null)
                                 {
-                                    <span class="badge category">@CategoryName(row.Category)</span>
+                                    <IconAction Icon="trash" Label="@Texts.Get("admin.subProfiles.remove")" OnClick="() => rows.RemoveAt(index)" />
                                 }
-                            }
-                            <label class="form-check">
-                                <input class="form-check-input" type="checkbox" @bind="row.Active" />
-                                <span class="form-check-label">@Texts.Get("admin.customFields.active")</span>
-                            </label>
-                            <span class="order">
-                                <IconAction Icon="arrow-up" Label="@Texts.Get("admin.automationEditor.moveUp")" Disabled="@(index == 0)" OnClick="() => Move(index, -1)" />
-                                <IconAction Icon="arrow-down" Label="@Texts.Get("admin.automationEditor.moveDown")" Disabled="@(index == rows.Count - 1)" OnClick="() => Move(index, 1)" />
-                            </span>
-                            @if (row.Key is null)
-                            {
-                                <IconAction Icon="trash" Label="@Texts.Get("admin.subProfiles.remove")" OnClick="() => rows.RemoveAt(index)" />
-                            }
-                        </div>
-                    }
+                            </div>
+                        }
+                    </div>
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Add">@Texts.Get("admin.choiceLists.addValue")</button>
                 <FieldError Field="values" Errors="errors" />

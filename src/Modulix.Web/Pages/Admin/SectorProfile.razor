@@ -38,162 +38,175 @@
     }
     else
     {
-        <FormSection Title="@Texts.Get("admin.sectorSetup.step1.title")" Marker="1" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step1.description")">
-            @* Sektör tek seçimli atama penceresinde seçilir (PickField Single); seçilen sektör etiket olarak durur. *@
-            <label class="visually-hidden" for="sector-profile">@Texts.Get("admin.sectorSetup.step1.title")</label>
-            <PickField TKey="string" Id="sector-profile" Single="true" Title="@Texts.Get("admin.sectorSetup.step1.title")" Icon="briefcase" Disabled="busy"
-                       Items="@([.. profiles.Profiles.Select(p => new PickItem<string>(p.Key, p.Name))])"
-                       Selected="@(selectedProfile is null ? [] : new[] { selectedProfile })" SelectedChanged="SelectProfileAsync" />
+        <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
 
-            @* Seçim firmanın uygulanmış profilinden farklıysa hangisinin yürürlükte olduğu söylenir; aynıysa seçili etiket yeterlidir. *@
-            @if (selectedProfile != profiles.Current)
-            {
-                <p class="form-text">
-                    @Texts.Get("admin.sectorProfile.current")
-                    <strong>@(CurrentName ?? Texts.Get("admin.sectorProfile.notApplied"))</strong>
-                    @if (profiles.AppliedAt is { } appliedAt)
+        <TabPanel State="tabs" Key="kurulum">
+            <FormSection Title="@Texts.Get("admin.sectorSetup.step1.title")" Marker="1" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step1.description")">
+                @* Sektör tek seçimli atama penceresinde seçilir (PickField Single); seçilen sektör etiket olarak durur. *@
+                <label class="visually-hidden" for="sector-profile">@Texts.Get("admin.sectorSetup.step1.title")</label>
+                <PickField TKey="string" Id="sector-profile" Single="true" Title="@Texts.Get("admin.sectorSetup.step1.title")" Icon="briefcase" Disabled="busy"
+                           Items="@([.. profiles.Profiles.Select(p => new PickItem<string>(p.Key, p.Name))])"
+                           Selected="@(selectedProfile is null ? [] : new[] { selectedProfile })" SelectedChanged="SelectProfileAsync" />
+
+                @* Seçim firmanın uygulanmış profilinden farklıysa hangisinin yürürlükte olduğu söylenir; aynıysa seçili etiket yeterlidir. *@
+                @if (selectedProfile != profiles.Current)
+                {
+                    <p class="form-text">
+                        @Texts.Get("admin.sectorProfile.current")
+                        <strong>@(CurrentName ?? Texts.Get("admin.sectorProfile.notApplied"))</strong>
+                        @if (profiles.AppliedAt is { } appliedAt)
+                        {
+                            <span> · @CrmLabels.Time(appliedAt)</span>
+                        }
+                    </p>
+                }
+            </FormSection>
+
+            <div id="faaliyetler">
+                <FormSection Title="@Texts.Get("admin.sectorSetup.step2.title")" Marker="2" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step2.description")">
+                    @if (catalog.Nodes.Count == 0)
                     {
-                        <span> · @CrmLabels.Time(appliedAt)</span>
+                        <p class="text-muted">@Texts.Get("admin.activities.emptyCatalog")</p>
+                    }
+                    else
+                    {
+                        @if (SectorRoot is null && !showAll)
+                        {
+                            <p class="text-muted">@Texts.Get(selectedProfile is null ? "admin.sectorSetup.chooseSector" : "admin.sectorSetup.noSectorCatalog")</p>
+                        }
+
+                        @* Faaliyetler atama penceresinde seçilir (PickField): pencerede gruplu ve aramalı, burada seçilenler etiket olarak durur.
+                           Profilin öne çıkardığı ayrımın açıklamaları ve birlikte seçilen faaliyetlerin önerdiği paketler alanın altında kalır. *@
+                        <label class="visually-hidden" for="sector-activities">@Texts.Get("admin.activities.legend")</label>
+                        <PickField TKey="Guid" Id="sector-activities" Title="@Texts.Get("admin.sectorSetup.step2.title")" ButtonLabel="@Texts.Get("pick.activity.choose")"
+                                   SearchPlaceholder="@Texts.Get("pick.activity.search")" GroupLabel="@Texts.Get("pick.activity.group")" Disabled="busy"
+                                   Items="ActivityItems" Selected="selectedNodes" SelectedChanged="SetActivitiesAsync" UnknownName="NameOf" />
+                        @foreach (var item in Groups().SelectMany(g => g.Hints))
+                        {
+                            <p class="form-text"><strong>@item.Label:</strong> @item.Hint</p>
+                        }
+                        @foreach (var hint in ComboHints())
+                        {
+                            <div class="alert alert-info alert-inline" role="status"><AppIcon Name="shuffle" Size="18" /><span>@hint.Text</span></div>
+                        }
+
+                        @if (preview is not null)
+                        {
+                            @if (preview.CatalogOnlyNodeIds.Count > 0)
+                            {
+                                <p class="form-text">@Texts.Get("admin.activities.catalogOnlyNote", string.Join(", ", preview.CatalogOnlyNodeIds.Select(NameOf)))</p>
+                            }
+                            @foreach (var gap in preview.Gaps)
+                            {
+                                <p class="form-text">@((MarkupString)Texts.Get("admin.activities.gap", $"<code>{System.Net.WebUtility.HtmlEncode(gap.Capability)}</code>", System.Net.WebUtility.HtmlEncode(string.Join(", ", gap.RequiredByNodes.Select(NameOf)))))</p>
+                            }
+                            @foreach (var error in preview.Errors)
+                            {
+                                <p class="text-danger">@error</p>
+                            }
+                        }
+
+                        @if (HasOtherSectors)
+                        {
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-ghost" disabled="@busy" @onclick="() => showAll = !showAll">
+                                    @Texts.Get(showAll ? "admin.sectorSetup.showMine" : "admin.sectorSetup.showAll")
+                                </button>
+                            </div>
+                        }
+                    }
+                </FormSection>
+            </div>
+
+            <FormSection Title="@Texts.Get("admin.sectorSetup.step3.title")" Marker="3" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step3.description")">
+                @if (VisibleStarters.Count == 0)
+                {
+                    <EmptyState Title="@Texts.Get("admin.sectorSetup.noStarters")" />
+                }
+                else
+                {
+                    @* Hazır alt profiller de atama penceresinde seçilir; zaten eklenmiş ya da modülü kapalı olan satır kilitlidir. *@
+                    <label class="visually-hidden" for="sector-starters">@Texts.Get("admin.sectorSetup.step3.title")</label>
+                    <PickField TKey="string" Id="sector-starters" Title="@Texts.Get("admin.sectorSetup.step3.title")" Icon="layers" Disabled="busy"
+                               Items="StarterItems" Selected="SelectedStarterKeys" SelectedChanged="SetStarters" />
+                }
+                <p class="form-text"><button type="button" class="btn btn-link p-0" @onclick="@(() => tabs.Select("alt"))">@Texts.Get("admin.sectorSetup.createOwn")</button></p>
+            </FormSection>
+
+            @if (previewing && PendingParts.Count > 0)
+            {
+                <FormSection Title="@Texts.Get("admin.sectorSetup.preview.title")" Icon="eye" Description="@Texts.Get("admin.sectorSetup.preview.description")">
+                    <div aria-live="polite">
+                        @if (plan is not null && ProfilePending)
+                        {
+                            <h3 class="form-label">@plan.ProfileName</h3>
+                            <ProfilePreview Plan="plan" Applied="false" />
+                        }
+
+                        @if (AddedActivityNames.Count > 0 || RemovedActivityNames.Count > 0 || chosenStarters.Count > 0)
+                        {
+                            <ul class="profile-plan">
+                                @if (AddedActivityNames.Count > 0)
+                                {
+                                    <li>@Texts.Get("admin.sectorSetup.preview.added", string.Join(", ", AddedActivityNames))</li>
+                                }
+                                @if (RemovedActivityNames.Count > 0)
+                                {
+                                    <li>@Texts.Get("admin.sectorSetup.preview.removed", string.Join(", ", RemovedActivityNames))</li>
+                                }
+                                @foreach (var starter in starters.Where(s => chosenStarters.Contains(s.Key)))
+                                {
+                                    <li>@Texts.Get("admin.sectorSetup.preview.package", starter.Name, string.Join(", ", starter.Options))</li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </FormSection>
+            }
+
+            <div class="form-toolbar form-toolbar-summary">
+                <p aria-live="polite">
+                    @if (PendingParts.Count == 0)
+                    {
+                        @Texts.Get("admin.sectorSetup.pending.none")
+                    }
+                    else
+                    {
+                        <strong>@Texts.Get("admin.sectorSetup.pending.label")</strong>
+                        @(" " + string.Join(" · ", PendingParts))
                     }
                 </p>
-            }
-        </FormSection>
-
-        <div id="faaliyetler">
-            <FormSection Title="@Texts.Get("admin.sectorSetup.step2.title")" Marker="2" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step2.description")">
-                @if (catalog.Nodes.Count == 0)
-                {
-                    <p class="text-muted">@Texts.Get("admin.activities.emptyCatalog")</p>
-                }
-                else
-                {
-                    @if (SectorRoot is null && !showAll)
+                <div class="form-toolbar-actions">
+                    @if (previewing && PendingParts.Count > 0)
                     {
-                        <p class="text-muted">@Texts.Get(selectedProfile is null ? "admin.sectorSetup.chooseSector" : "admin.sectorSetup.noSectorCatalog")</p>
+                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => previewing = false">@Texts.Get("common.dismiss")</button>
+                        <button type="button" class="btn btn-primary" aria-busy="@(busy ? "true" : "false")" disabled="@busy" @onclick="ApplyAllAsync">@Texts.Get("admin.sectorSetup.applyAll")</button>
                     }
-
-                    @* Faaliyetler atama penceresinde seçilir (PickField): pencerede gruplu ve aramalı, burada seçilenler etiket olarak durur.
-                       Profilin öne çıkardığı ayrımın açıklamaları ve birlikte seçilen faaliyetlerin önerdiği paketler alanın altında kalır. *@
-                    <label class="visually-hidden" for="sector-activities">@Texts.Get("admin.activities.legend")</label>
-                    <PickField TKey="Guid" Id="sector-activities" Title="@Texts.Get("admin.sectorSetup.step2.title")" ButtonLabel="@Texts.Get("pick.activity.choose")"
-                               SearchPlaceholder="@Texts.Get("pick.activity.search")" GroupLabel="@Texts.Get("pick.activity.group")" Disabled="busy"
-                               Items="ActivityItems" Selected="selectedNodes" SelectedChanged="SetActivitiesAsync" UnknownName="NameOf" />
-                    @foreach (var item in Groups().SelectMany(g => g.Hints))
+                    else
                     {
-                        <p class="form-text"><strong>@item.Label:</strong> @item.Hint</p>
-                    }
-                    @foreach (var hint in ComboHints())
-                    {
-                        <div class="alert alert-info alert-inline" role="status"><AppIcon Name="shuffle" Size="18" /><span>@hint.Text</span></div>
-                    }
-
-                    @if (preview is not null)
-                    {
-                        @if (preview.CatalogOnlyNodeIds.Count > 0)
-                        {
-                            <p class="form-text">@Texts.Get("admin.activities.catalogOnlyNote", string.Join(", ", preview.CatalogOnlyNodeIds.Select(NameOf)))</p>
-                        }
-                        @foreach (var gap in preview.Gaps)
-                        {
-                            <p class="form-text">@((MarkupString)Texts.Get("admin.activities.gap", $"<code>{System.Net.WebUtility.HtmlEncode(gap.Capability)}</code>", System.Net.WebUtility.HtmlEncode(string.Join(", ", gap.RequiredByNodes.Select(NameOf)))))</p>
-                        }
-                        @foreach (var error in preview.Errors)
-                        {
-                            <p class="text-danger">@error</p>
-                        }
-                    }
-
-                    @if (HasOtherSectors)
-                    {
-                        <div class="form-actions">
-                            <button type="button" class="btn btn-ghost" disabled="@busy" @onclick="() => showAll = !showAll">
-                                @Texts.Get(showAll ? "admin.sectorSetup.showMine" : "admin.sectorSetup.showAll")
-                            </button>
-                        </div>
-                    }
-                }
-            </FormSection>
-        </div>
-
-        <FormSection Title="@Texts.Get("admin.sectorSetup.step3.title")" Marker="3" Class="section-card-step" Description="@Texts.Get("admin.sectorSetup.step3.description")">
-            @if (VisibleStarters.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("admin.sectorSetup.noStarters")" />
-            }
-            else
-            {
-                @* Hazır alt profiller de atama penceresinde seçilir; zaten eklenmiş ya da modülü kapalı olan satır kilitlidir. *@
-                <label class="visually-hidden" for="sector-starters">@Texts.Get("admin.sectorSetup.step3.title")</label>
-                <PickField TKey="string" Id="sector-starters" Title="@Texts.Get("admin.sectorSetup.step3.title")" Icon="layers" Disabled="busy"
-                           Items="StarterItems" Selected="SelectedStarterKeys" SelectedChanged="SetStarters" />
-            }
-            <p class="form-text"><a href="yonetim/sektor-profili#alt-profiller">@Texts.Get("admin.sectorSetup.createOwn")</a></p>
-        </FormSection>
-
-        @if (previewing && PendingParts.Count > 0)
-        {
-            <FormSection Title="@Texts.Get("admin.sectorSetup.preview.title")" Icon="eye" Description="@Texts.Get("admin.sectorSetup.preview.description")">
-                <div aria-live="polite">
-                    @if (plan is not null && ProfilePending)
-                    {
-                        <h3 class="form-label">@plan.ProfileName</h3>
-                        <ProfilePreview Plan="plan" Applied="false" />
-                    }
-
-                    @if (AddedActivityNames.Count > 0 || RemovedActivityNames.Count > 0 || chosenStarters.Count > 0)
-                    {
-                        <ul class="profile-plan">
-                            @if (AddedActivityNames.Count > 0)
-                            {
-                                <li>@Texts.Get("admin.sectorSetup.preview.added", string.Join(", ", AddedActivityNames))</li>
-                            }
-                            @if (RemovedActivityNames.Count > 0)
-                            {
-                                <li>@Texts.Get("admin.sectorSetup.preview.removed", string.Join(", ", RemovedActivityNames))</li>
-                            }
-                            @foreach (var starter in starters.Where(s => chosenStarters.Contains(s.Key)))
-                            {
-                                <li>@Texts.Get("admin.sectorSetup.preview.package", starter.Name, string.Join(", ", starter.Options))</li>
-                            }
-                        </ul>
+                        <button type="button" class="btn btn-outline-secondary" disabled="@(busy || PendingParts.Count == 0)" @onclick="ResetAsync">@Texts.Get("common.dismiss")</button>
+                        <button type="button" class="btn btn-primary" disabled="@(busy || PendingParts.Count == 0)" @onclick="() => previewing = true">@Texts.Get("admin.sectorSetup.previewApply")</button>
                     }
                 </div>
-            </FormSection>
-        }
-
-        <div class="form-toolbar form-toolbar-summary">
-            <p aria-live="polite">
-                @if (PendingParts.Count == 0)
-                {
-                    @Texts.Get("admin.sectorSetup.pending.none")
-                }
-                else
-                {
-                    <strong>@Texts.Get("admin.sectorSetup.pending.label")</strong>
-                    @(" " + string.Join(" · ", PendingParts))
-                }
-            </p>
-            <div class="form-toolbar-actions">
-                @if (previewing && PendingParts.Count > 0)
-                {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => previewing = false">@Texts.Get("common.dismiss")</button>
-                    <button type="button" class="btn btn-primary" aria-busy="@(busy ? "true" : "false")" disabled="@busy" @onclick="ApplyAllAsync">@Texts.Get("admin.sectorSetup.applyAll")</button>
-                }
-                else
-                {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@(busy || PendingParts.Count == 0)" @onclick="ResetAsync">@Texts.Get("common.dismiss")</button>
-                    <button type="button" class="btn btn-primary" disabled="@(busy || PendingParts.Count == 0)" @onclick="() => previewing = true">@Texts.Get("admin.sectorSetup.previewApply")</button>
-                }
             </div>
-        </div>
-
-        <div id="alt-profiller">
-            <SubProfilesSection @key="subProfilesVersion" ShowStarters="false" />
-        </div>
+        </TabPanel>
+        <TabPanel State="tabs" Key="alt">
+            <div id="alt-profiller">
+                <SubProfilesSection @key="subProfilesVersion" ShowStarters="false" />
+            </div>
+        </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("kurulum");
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("kurulum", Texts.Get("admin.sectorSetup.tab")),
+        new("alt", Texts.Get("admin.subProfiles.title")),
+    ];
+
     private const string ActivityKind = "Activity";
 
     private SectorProfilesResponse? profiles;

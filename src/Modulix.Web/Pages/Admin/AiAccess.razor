@@ -15,42 +15,47 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (setting is null)
-    {
-        @if (message is null)
-        {
-            <LoadingState />
-        }
-    }
-    else
-    {
-        <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h2>@setting.Group</h2>
-            @if (notice is not null)
-            {
-                <div class="alert alert-success" role="status">@notice</div>
-            }
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="ai-enabled">@setting.Label</label>
-                    <select id="ai-enabled" class="form-select" value="@value" @onchange="e => value = e.Value as string ?? setting.Value">
-                        @foreach (var option in setting.Options)
-                        {
-                            <option value="@option.Value">@option.Label</option>
-                        }
-                    </select>
-                    @if (setting.Description is { } description)
-                    {
-                        <div class="form-text">@description</div>
-                    }
-                    <FieldError Field="@setting.Key" Errors="errors" />
-                </div>
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || value == setting.Value)" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
-            </div>
-        </form>
+    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
 
+    <TabPanel State="tabs" Key="genel">
+        @if (setting is null)
+        {
+            @if (message is null)
+            {
+                <LoadingState />
+            }
+        }
+        else
+        {
+            <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <h2>@setting.Group</h2>
+                @if (notice is not null)
+                {
+                    <div class="alert alert-success" role="status">@notice</div>
+                }
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="ai-enabled">@setting.Label</label>
+                        <select id="ai-enabled" class="form-select" value="@value" @onchange="e => value = e.Value as string ?? setting.Value">
+                            @foreach (var option in setting.Options)
+                            {
+                                <option value="@option.Value">@option.Label</option>
+                            }
+                        </select>
+                        @if (setting.Description is { } description)
+                        {
+                            <div class="form-text">@description</div>
+                        }
+                        <FieldError Field="@setting.Key" Errors="errors" />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || value == setting.Value)" aria-busy="@(busy ? "true" : null)">@Texts.Get("common.save")</button>
+                </div>
+            </form>
+        }
+    </TabPanel>
+    <TabPanel State="tabs" Key="baglayici">
         @* Dış asistan bağlayıcısı (core.ai-connector.enabled): kendi seçici ve kayıt düğmesi vardır. *@
         @if (connector is not null)
         {
@@ -93,7 +98,8 @@
                 </div>
             </form>
         }
-
+    </TabPanel>
+    <TabPanel State="tabs" Key="oneri">
         @* Asistan önerileri (core.ai-connector.proposals.enabled): bağlayıcı kapalıyken etkisizdir ve pasif çizilir. *@
         @if (connector is not null && proposals is not null)
         {
@@ -137,13 +143,24 @@
                 </div>
             </form>
         }
-    }
-
-    @* Firmadaki kişisel erişim anahtarları: yukarıdaki ayar bloklarının durumundan bağımsızdır. *@
-    <TenantAccessKeysSection />
+    </TabPanel>
+    @* Firmadaki kişisel erişim anahtarları: ayar sekmelerinin durumundan bağımsızdır. *@
+    <TabPanel State="tabs" Key="anahtar">
+        <TenantAccessKeysSection />
+    </TabPanel>
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("genel");
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("genel", Texts.Get("admin.aiAccess.tab.features")),
+        .. connector is null ? Array.Empty<TabItem>() : [new TabItem("baglayici", Texts.Get("admin.aiAccess.connector.title"))],
+        .. connector is null || proposals is null ? Array.Empty<TabItem>() : [new TabItem("oneri", Texts.Get("admin.aiAccess.proposals.title"))],
+        new("anahtar", Texts.Get("admin.aiAccess.keys.title")),
+    ];
+
     private const string Key = SettingKeys.AiEnabled;
 
     private SettingDto? setting;

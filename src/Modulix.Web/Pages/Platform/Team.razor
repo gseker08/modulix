@@ -23,25 +23,36 @@
     {
         <Notice Text="@notice" Failed="failed" />
 
-        <form class="record-form settings-group" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
-            <h2>@Texts.Get("platform.team.add")</h2>
-            <p class="text-muted">@Texts.Get("platform.team.addIntro")</p>
-            <div class="form-grid">
-                <div>
-                    <label class="form-label" for="teamEmail">@Texts.Get("admin.invite.email")</label>
-                    <input id="teamEmail" class="form-control" type="email" autocomplete="off" @bind="email" @bind:event="oninput" />
-                    <FieldError Field="email" Errors="errors" />
-                </div>
-            </div>
-            <div class="mt-3">
-                <label class="form-label" for="new-roles">@Texts.Get("nav.app.admin.roles")</label>
-                <PickField TKey="string" Id="new-roles" Title="@Texts.Get("nav.app.admin.roles")" Icon="shield" Items="RoleItems" Selected="newRoles" SelectedChanged="SetNewRoles" />
-                <FieldError Field="roles" Errors="errors" />
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(email) || newRoles.Count == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.add")</button>
-            </div>
-        </form>
+        <div class="list-toolbar">
+            <span class="list-toolbar-spacer"></span>
+            <button type="button" class="btn btn-primary" @onclick="Start"><AppIcon Name="plus" Size="16" /> @Texts.Get("platform.team.add")</button>
+        </div>
+
+        @if (adding)
+        {
+            <RecordDialog Message="@(failed ? notice : null)">
+                <form class="record-form" novalidate @onsubmit="AddAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("platform.team.add")</h2>
+                    <p class="text-muted">@Texts.Get("platform.team.addIntro")</p>
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="teamEmail">@Texts.Get("admin.invite.email")</label>
+                            <input id="teamEmail" class="form-control" type="email" autocomplete="off" @bind="email" @bind:event="oninput" />
+                            <FieldError Field="email" Errors="errors" />
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label class="form-label" for="new-roles">@Texts.Get("nav.app.admin.roles")</label>
+                        <PickField TKey="string" Id="new-roles" Title="@Texts.Get("nav.app.admin.roles")" Icon="shield" Items="RoleItems" Selected="newRoles" SelectedChanged="SetNewRoles" />
+                        <FieldError Field="roles" Errors="errors" />
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => adding = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(email) || newRoles.Count == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.add")</button>
+                    </div>
+                </form>
+            </RecordDialog>
+        }
 
         @if (members is null)
         {
@@ -49,45 +60,47 @@
         }
         else
         {
-            <table class="table record-table">
-                <thead><tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("common.field.email")</th><th>@Texts.Get("nav.app.admin.roles")</th><th>@Texts.Get("admin.users.col.twoFactor")</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var member in members)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("common.field.name")" class="primary">@member.DisplayName</td>
-                            <td data-label="@Texts.Get("common.field.email")">@member.Email</td>
-                            <td data-label="@Texts.Get("nav.app.admin.roles")">
-                                @if (member.Roles.Contains(PlatformRoleNames.Owner))
-                                {
-                                    <span class="badge user-active">@PlatformLabels.RoleOf(PlatformRoleNames.Owner)</span>
-                                }
-                                else if (pendingRemoval == member.UserId)
-                                {
-                                    @* Son rolü kaldırmak platform erişimini kapatır: ayrı adımda onaylanır, "Vazgeç" rolleri olduğu gibi bırakır. *@
-                                    <ConfirmBox Text="@Texts.Get("platform.team.lastRoleQuestion", member.DisplayName)" ConfirmLabel="@Texts.Get("platform.team.revoke")"
-                                                Busy="busy" Confirm="() => RemoveAsync(member)" Cancel="() => pendingRemoval = null" />
-                                }
-                                else
-                                {
-                                    @* Seçim uygulanınca hemen kaydedilir (eskiden her kutu tek tek kaydediyordu). *@
-                                    <PickField TKey="string" Id="@($"roles-{member.UserId}")" Title="@Texts.Get("nav.app.admin.roles")" Icon="shield" Disabled="busy"
-                                               Items="RoleItems" Selected="member.Roles.Where(r => Assignable.Contains(r))" SelectedChanged="roles => ChangeAsync(member, roles)" />
-                                }
-                            </td>
-                            <td data-label="@Texts.Get("admin.users.col.twoFactor")">
-                                <span class="badge @(member.TwoFactorEnabled ? "user-active" : "user-locked")">@(member.TwoFactorEnabled ? Texts.Get("two-factor.on") : Texts.Get("two-factor.off"))</span>
-                            </td>
-                            <td class="actions">
-                                @if (!member.Roles.Contains(PlatformRoleNames.Owner) && member.UserId != Session.User?.UserId)
-                                {
-                                    <ConfirmAction Disabled="@busy" OnConfirm="() => RemoveAsync(member)">@Texts.Get("platform.team.revoke")</ConfirmAction>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <thead><tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("common.field.email")</th><th>@Texts.Get("nav.app.admin.roles")</th><th>@Texts.Get("admin.users.col.twoFactor")</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var member in members)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("common.field.name")" class="primary">@member.DisplayName</td>
+                                <td data-label="@Texts.Get("common.field.email")">@member.Email</td>
+                                <td data-label="@Texts.Get("nav.app.admin.roles")">
+                                    @if (member.Roles.Contains(PlatformRoleNames.Owner))
+                                    {
+                                        <span class="badge user-active">@PlatformLabels.RoleOf(PlatformRoleNames.Owner)</span>
+                                    }
+                                    else if (pendingRemoval == member.UserId)
+                                    {
+                                        @* Son rolü kaldırmak platform erişimini kapatır: ayrı adımda onaylanır, "Vazgeç" rolleri olduğu gibi bırakır. *@
+                                        <ConfirmBox Text="@Texts.Get("platform.team.lastRoleQuestion", member.DisplayName)" ConfirmLabel="@Texts.Get("platform.team.revoke")"
+                                                    Busy="busy" Confirm="() => RemoveAsync(member)" Cancel="() => pendingRemoval = null" />
+                                    }
+                                    else
+                                    {
+                                        @* Seçim uygulanınca hemen kaydedilir (eskiden her kutu tek tek kaydediyordu). *@
+                                        <PickField TKey="string" Id="@($"roles-{member.UserId}")" Title="@Texts.Get("nav.app.admin.roles")" Icon="shield" Disabled="busy"
+                                                   Items="RoleItems" Selected="member.Roles.Where(r => Assignable.Contains(r))" SelectedChanged="roles => ChangeAsync(member, roles)" />
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("admin.users.col.twoFactor")">
+                                    <span class="badge @(member.TwoFactorEnabled ? "user-active" : "user-locked")">@(member.TwoFactorEnabled ? Texts.Get("two-factor.on") : Texts.Get("two-factor.off"))</span>
+                                </td>
+                                <td class="actions">
+                                    @if (!member.Roles.Contains(PlatformRoleNames.Owner) && member.UserId != Session.User?.UserId)
+                                    {
+                                        <ConfirmAction Disabled="@busy" OnConfirm="() => RemoveAsync(member)">@Texts.Get("platform.team.revoke")</ConfirmAction>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
 </PlatformGate>
@@ -102,6 +115,7 @@
     private string? notice;
     private bool failed;
     private bool busy;
+    private bool adding;
     private Guid? pendingRemoval;
 
     protected override async Task OnInitializedAsync()
@@ -131,6 +145,12 @@
         newRoles.UnionWith(roles);
     }
 
+    private void Start()
+    {
+        (adding, email, errors, notice) = (true, string.Empty, null, null);
+        newRoles.Clear();
+    }
+
     private async Task AddAsync()
     {
         busy = true;
@@ -144,6 +164,7 @@
         }
 
         (notice, failed, email) = (Texts.Get("platform.team.added", result.Value!.DisplayName), false, string.Empty);
+        adding = false;
         newRoles.Clear();
         await LoadAsync();
     }

@@ -33,7 +33,8 @@
         }
         else
         {
-            <div class="template-signature-layout">
+            <TabBar Tabs="SettingTabs" State="settingTabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
+            <TabPanel State="settingTabs" Key="gonderen">
                 <section class="section-card" aria-labelledby="email-sender-title">
                     <div class="section-card-head">
                         <div class="section-card-heading">
@@ -68,9 +69,11 @@
                         <p class="text-muted mt-3">@Texts.Get("emailadmin.sender.note")</p>
                     </div>
                 </section>
-
+            </TabPanel>
+            <TabPanel State="settingTabs" Key="sunucu">
                 <EmailSmtpPanel CanManage="@CanManage" />
-
+            </TabPanel>
+            <TabPanel State="settingTabs" Key="durum">
                 <section class="section-card" aria-labelledby="email-status-title">
                     <div class="section-card-head">
                         <div class="section-card-heading">
@@ -101,7 +104,7 @@
                         }
                     </div>
                 </section>
-            </div>
+            </TabPanel>
         }
     }
     else if (tab == mailboxesTab)
@@ -186,6 +189,15 @@
 </AuthGate>
 
 @code {
+    private readonly TabState settingTabs = new("gonderen");
+
+    private static IReadOnlyList<TabItem> SettingTabs =>
+    [
+        new("gonderen", Texts.Get("emailadmin.sender.title")),
+        new("sunucu", Texts.Get("emailadmin.smtp.title")),
+        new("durum", Texts.Get("emailadmin.status.title")),
+    ];
+
     private const string settingsTab = "settings";
     private const string messagesTab = "messages";
     private const string mailboxesTab = "mailboxes";

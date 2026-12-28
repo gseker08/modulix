@@ -12,26 +12,37 @@
 
     <p class="text-muted">@((MarkupString)Texts.Get("admin.companies.intro", "<a href=\"yonetim/kullanicilar\">", "</a>"))</p>
 
-    @if (message is not null)
+    @if (message is not null && !adding)
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    <form class="record-form settings-group" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-        <h2>@Texts.Get("admin.companies.new")</h2>
-        <FormTabs Title="@Texts.Get("admin.companies.section")" Label="@Texts.Get("admin.companies.sections")">
-        <div class="form-grid">
-            <div>
-                <label class="form-label" for="companyName">@Texts.Get("admin.companies.name")</label>
-                <input id="companyName" class="form-control" maxlength="200" placeholder="@Texts.Get("admin.companies.namePlaceholder")" @bind="name" @bind:event="oninput" />
-                <FieldError Field="name" Errors="errors" />
-            </div>
-        </div>
-        </FormTabs>
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.companies.add")</button>
-        </div>
-    </form>
+    <div class="list-toolbar">
+        <span class="list-toolbar-spacer"></span>
+        <button type="button" class="btn btn-primary" @onclick="Start"><AppIcon Name="plus" Size="16" /> @Texts.Get("admin.companies.new")</button>
+    </div>
+
+    @if (adding)
+    {
+        <RecordDialog Message="@(message)">
+            <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                <h2>@Texts.Get("admin.companies.new")</h2>
+                <FormTabs Title="@Texts.Get("admin.companies.section")" Label="@Texts.Get("admin.companies.sections")">
+                <div class="form-grid">
+                    <div>
+                        <label class="form-label" for="companyName">@Texts.Get("admin.companies.name")</label>
+                        <input id="companyName" class="form-control" maxlength="200" placeholder="@Texts.Get("admin.companies.namePlaceholder")" @bind="name" @bind:event="oninput" />
+                        <FieldError Field="name" Errors="errors" />
+                    </div>
+                </div>
+                </FormTabs>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="() => adding = false">@Texts.Get("common.cancel")</button>
+                    <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("admin.companies.add")</button>
+                </div>
+            </form>
+        </RecordDialog>
+    }
 
     @if (companies is null)
     {
@@ -42,87 +53,89 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr><th>@Texts.Get("admin.companies.col.company")</th><th>@Texts.Get("admin.companies.col.default")</th><th>@Texts.Get("admin.companies.col.branches")</th><th></th></tr>
-            </thead>
-            <tbody>
-                @foreach (var company in companies)
-                {
-                    <tr>
-                        <td data-label="@Texts.Get("admin.companies.col.company")" class="primary">
-                            @if (editingId == company.Id)
-                            {
-                                <input class="form-control" maxlength="200" @bind="editName" @bind:event="oninput" />
-                                <FieldError Field="name" Errors="errors" />
-                            }
-                            else
-                            {
-                                @company.Name
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("admin.companies.col.default")">@(company.IsDefault ? Texts.Get("common.yes") : "—")</td>
-                        <td data-label="@Texts.Get("admin.companies.col.branches")">
-                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleBranchesAsync(company.Id)">
-                                @(expandedCompanyId == company.Id ? Texts.Get("admin.companies.hide") : Texts.Get("admin.companies.col.branches"))@(branches.TryGetValue(company.Id, out var count) ? $" ({count.Count})" : "")
-                            </button>
-                        </td>
-                        <td class="row-actions">
-                            @if (editingId == company.Id)
-                            {
-                                <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(editName))"
-                                        @onclick="() => SaveRenameAsync(company.Id)">@Texts.Get("common.save")</button>
-                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelEdit">@Texts.Get("common.dismiss")</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(company)">@Texts.Get("admin.companies.rename")</button>
-                            }
-                        </td>
-                    </tr>
-                    @if (expandedCompanyId == company.Id)
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
+                    <tr><th>@Texts.Get("admin.companies.col.company")</th><th>@Texts.Get("admin.companies.col.default")</th><th>@Texts.Get("admin.companies.col.branches")</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var company in companies)
                     {
-                        <tr class="branch-detail">
-                            <td colspan="4">
-                                @* Şube = idari birim (ADR-0008); kapsam sınırı değildir. *@
-                                @if (branches.TryGetValue(company.Id, out var list) && list.Count > 0)
+                        <tr>
+                            <td data-label="@Texts.Get("admin.companies.col.company")" class="primary">
+                                @if (editingId == company.Id)
                                 {
-                                    <ul class="branch-list">
-                                        @foreach (var branch in list)
-                                        {
-                                            <li>
-                                                @if (editingBranchId == branch.Id)
-                                                {
-                                                    <input class="form-control form-control-sm" maxlength="200" @bind="editBranchName" @bind:event="oninput" />
-                                                    <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(editBranchName))"
-                                                            @onclick="() => SaveBranchRenameAsync(company.Id, branch.Id)">@Texts.Get("common.save")</button>
-                                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelBranchEdit">@Texts.Get("common.dismiss")</button>
-                                                }
-                                                else
-                                                {
-                                                    <span>@branch.Name</span>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEditBranch(branch)">@Texts.Get("admin.companies.rename")</button>
-                                                }
-                                            </li>
-                                        }
-                                    </ul>
+                                    <input class="form-control" maxlength="200" @bind="editName" @bind:event="oninput" />
+                                    <FieldError Field="name" Errors="errors" />
                                 }
                                 else
                                 {
-                                    <EmptyState Compact="true" Title="@Texts.Get("admin.companies.noBranches")" />
+                                    @company.Name
                                 }
-                                <div class="branch-add">
-                                    <input class="form-control form-control-sm" maxlength="200" placeholder="@Texts.Get("admin.companies.newBranch")" @bind="newBranchName" @bind:event="oninput" />
-                                    <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(newBranchName))"
-                                            @onclick="() => CreateBranchAsync(company.Id)">@Texts.Get("admin.companies.addBranch")</button>
-                                    <FieldError Field="name" Errors="branchErrors" />
-                                </div>
+                            </td>
+                            <td data-label="@Texts.Get("admin.companies.col.default")">@(company.IsDefault ? Texts.Get("common.yes") : "—")</td>
+                            <td data-label="@Texts.Get("admin.companies.col.branches")">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleBranchesAsync(company.Id)">
+                                    @(expandedCompanyId == company.Id ? Texts.Get("admin.companies.hide") : Texts.Get("admin.companies.col.branches"))@(branches.TryGetValue(company.Id, out var count) ? $" ({count.Count})" : "")
+                                </button>
+                            </td>
+                            <td class="row-actions">
+                                @if (editingId == company.Id)
+                                {
+                                    <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(editName))"
+                                            @onclick="() => SaveRenameAsync(company.Id)">@Texts.Get("common.save")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelEdit">@Texts.Get("common.dismiss")</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(company)">@Texts.Get("admin.companies.rename")</button>
+                                }
                             </td>
                         </tr>
+                        @if (expandedCompanyId == company.Id)
+                        {
+                            <tr class="branch-detail">
+                                <td colspan="4">
+                                    @* Şube = idari birim (ADR-0008); kapsam sınırı değildir. *@
+                                    @if (branches.TryGetValue(company.Id, out var list) && list.Count > 0)
+                                    {
+                                        <ul class="branch-list">
+                                            @foreach (var branch in list)
+                                            {
+                                                <li>
+                                                    @if (editingBranchId == branch.Id)
+                                                    {
+                                                        <input class="form-control form-control-sm" maxlength="200" @bind="editBranchName" @bind:event="oninput" />
+                                                        <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(editBranchName))"
+                                                                @onclick="() => SaveBranchRenameAsync(company.Id, branch.Id)">@Texts.Get("common.save")</button>
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CancelBranchEdit">@Texts.Get("common.dismiss")</button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@branch.Name</span>
+                                                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEditBranch(branch)">@Texts.Get("admin.companies.rename")</button>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else
+                                    {
+                                        <EmptyState Compact="true" Title="@Texts.Get("admin.companies.noBranches")" />
+                                    }
+                                    <div class="branch-add">
+                                        <input class="form-control form-control-sm" maxlength="200" placeholder="@Texts.Get("admin.companies.newBranch")" @bind="newBranchName" @bind:event="oninput" />
+                                        <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(newBranchName))"
+                                                @onclick="() => CreateBranchAsync(company.Id)">@Texts.Get("admin.companies.addBranch")</button>
+                                        <FieldError Field="name" Errors="branchErrors" />
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
-                }
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 
@@ -133,6 +146,7 @@
     private string editName = string.Empty;
     private string? message;
     private bool busy;
+    private bool adding;
     private IReadOnlyDictionary<string, string[]>? errors;
 
     // Şube yönetimi (ADR-0008, adım 5): şube idari birimdir, kapsam sınırı değildir.
@@ -159,6 +173,11 @@
         message = result.Error;
     }
 
+    private void Start()
+    {
+        (adding, name, errors, message) = (true, string.Empty, null, null);
+    }
+
     private async Task CreateAsync()
     {
         busy = true;
@@ -167,6 +186,7 @@
         errors = result.FieldErrors;
         if (result.IsSuccess)
         {
+            adding = false;
             name = string.Empty;
             errors = null;
             await LoadAsync();

@@ -12,8 +12,9 @@
 
     <Notice Text="@message" Failed="@failed" />
 
-    <section aria-labelledby="matrix-title">
-        <h2 id="matrix-title">@Texts.Get("support.routing.matrix")</h2>
+    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
+
+    <TabPanel State="tabs" Key="matris">
         @if (cells is null) { <LoadingState Kind="LoadingKind.Table" /> }
         else
         {
@@ -48,11 +49,14 @@
                 <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.routing.saveMatrix")</button></div>
             </form>
         }
-    </section>
+    </TabPanel>
 
-    <section aria-labelledby="rules-title">
-        <h2 id="rules-title">@Texts.Get("support.routing.rules")</h2>
+    <TabPanel State="tabs" Key="kural">
         <p class="small text-muted">@Texts.Strong("support.routing.rulesHelp", Texts.Get("support.routing.firstMatch"))</p>
+        <div class="list-toolbar">
+            <span class="list-toolbar-spacer"></span>
+            <button type="button" class="btn btn-primary" @onclick="StartRule"><AppIcon Name="plus" Size="16" /> @Texts.Get("support.routing.newRule")</button>
+        </div>
         @if (rules is null) { <LoadingState Kind="LoadingKind.Table" /> }
         else if (rules.Count == 0) { <EmptyState Compact="true" Title="@Texts.Get("support.routing.noRules")" /> }
         else
@@ -78,77 +82,81 @@
             </div>
         }
 
-        <form class="record-form" novalidate @onsubmit="SaveRuleAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@(rule.Id is null ? Texts.Get("support.routing.newRule") : Texts.Get("support.routing.editRule"))</legend>
-                <FormTabs Title="@Texts.Get("support.routing.ruleInfo")" Label="@Texts.Get("support.routing.ruleSections")">
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label" for="rule-name">@Texts.Get("common.field.name")</label>
-                        <input id="rule-name" class="form-control" maxlength="100" @bind="rule.Name" />
-                        <FieldError Field="name" Errors="ruleErrors" />
+        @if (editingRule)
+        {
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="SaveRuleAsync" @onsubmit:preventDefault>
+                    <h2>@(rule.Id is null ? Texts.Get("support.routing.newRule") : Texts.Get("support.routing.editRule"))</h2>
+                    <fieldset disabled="@busy">
+                        <FormTabs Title="@Texts.Get("support.routing.ruleInfo")" Label="@Texts.Get("support.routing.ruleSections")">
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="rule-name">@Texts.Get("common.field.name")</label>
+                                <input id="rule-name" class="form-control" maxlength="100" @bind="rule.Name" />
+                                <FieldError Field="name" Errors="ruleErrors" />
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="rule-order">@Texts.Get("support.routing.orderHelp")</label>
+                                <input id="rule-order" type="number" min="0" max="1000" class="form-control" @bind="rule.Order" />
+                            </div>
+                            <div class="span-3 form-check align-self-end">
+                                <input id="rule-active" class="form-check-input" type="checkbox" @bind="rule.IsActive" />
+                                <label class="form-check-label" for="rule-active">@Texts.Get("support.settings.enabled")</label>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="rule-channel">@Texts.Get("crm.contactPoint.channel")</label>
+                                <select id="rule-channel" class="form-select" @bind="rule.Channel">
+                                    <option value="">@Texts.Get("support.all")</option>
+                                    @foreach (var (key, label) in SupportLabels.Channels) { <option value="@key">@label</option> }
+                                </select>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="rule-type">@Texts.Get("common.field.kind")</label>
+                                <select id="rule-type" class="form-select" @bind="rule.TypeKey">
+                                    <option value="">@Texts.Get("support.all")</option>
+                                    @foreach (var t in Lookups.Choices(SupportLabels.TicketTypeList)) { <option value="@t.Key">@t.Label</option> }
+                                </select>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="rule-priority">@Texts.Get("crm.leads.col.priority")</label>
+                                <select id="rule-priority" class="form-select" @bind="rule.Priority">
+                                    <option value="">@Texts.Get("support.all")</option>
+                                    @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
+                                </select>
+                            </div>
+                            <div class="span-3">
+                                <label class="form-label" for="rule-category">@Texts.Get("crm.products.field.category")</label>
+                                <LookupPicker Id="rule-category" LookupKey="support.routing-rule.category" @bind-Value="rule.CategoryId" Placeholder="@Texts.Get("support.all")" />
+                                <FieldError Field="categoryId" Errors="ruleErrors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="rule-party">@Texts.Get("support.tickets.col.customer")</label>
+                                <LookupPicker Id="rule-party" LookupKey="support.routing-rule.party" @bind-Value="rule.PartyId" Placeholder="@Texts.Get("support.all")" />
+                                <FieldError Field="partyId" Errors="ruleErrors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="rule-queue">@Texts.Get("support.routing.routeToQueue")</label>
+                                <LookupPicker Id="rule-queue" LookupKey="support.routing-rule.queue" @bind-Value="rule.QueueId" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
+                                <FieldError Field="queueId" Errors="ruleErrors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="rule-owner">@Texts.Get("support.tickets.bulkAssign")</label>
+                                <LookupPicker Id="rule-owner" LookupKey="support.routing-rule.owner" @bind-Value="rule.OwnerId" Placeholder="@Texts.Get("support.routing.noAssignment")" />
+                                <FieldError Field="ownerId" Errors="ruleErrors" />
+                            </div>
+                        </div>
+                        </FormTabs>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => editingRule = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@(rule.Id is null ? Texts.Get("support.routing.addRule") : Texts.Get("common.save"))</button>
                     </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rule-order">@Texts.Get("support.routing.orderHelp")</label>
-                        <input id="rule-order" type="number" min="0" max="1000" class="form-control" @bind="rule.Order" />
-                    </div>
-                    <div class="span-3 form-check align-self-end">
-                        <input id="rule-active" class="form-check-input" type="checkbox" @bind="rule.IsActive" />
-                        <label class="form-check-label" for="rule-active">@Texts.Get("support.settings.enabled")</label>
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rule-channel">@Texts.Get("crm.contactPoint.channel")</label>
-                        <select id="rule-channel" class="form-select" @bind="rule.Channel">
-                            <option value="">@Texts.Get("support.all")</option>
-                            @foreach (var (key, label) in SupportLabels.Channels) { <option value="@key">@label</option> }
-                        </select>
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rule-type">@Texts.Get("common.field.kind")</label>
-                        <select id="rule-type" class="form-select" @bind="rule.TypeKey">
-                            <option value="">@Texts.Get("support.all")</option>
-                            @foreach (var t in Lookups.Choices(SupportLabels.TicketTypeList)) { <option value="@t.Key">@t.Label</option> }
-                        </select>
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rule-priority">@Texts.Get("crm.leads.col.priority")</label>
-                        <select id="rule-priority" class="form-select" @bind="rule.Priority">
-                            <option value="">@Texts.Get("support.all")</option>
-                            @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
-                        </select>
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rule-category">@Texts.Get("crm.products.field.category")</label>
-                        <LookupPicker Id="rule-category" LookupKey="support.routing-rule.category" @bind-Value="rule.CategoryId" Placeholder="@Texts.Get("support.all")" />
-                        <FieldError Field="categoryId" Errors="ruleErrors" />
-                    </div>
-                    <div class="span-4">
-                        <label class="form-label" for="rule-party">@Texts.Get("support.tickets.col.customer")</label>
-                        <LookupPicker Id="rule-party" LookupKey="support.routing-rule.party" @bind-Value="rule.PartyId" Placeholder="@Texts.Get("support.all")" />
-                        <FieldError Field="partyId" Errors="ruleErrors" />
-                    </div>
-                    <div class="span-4">
-                        <label class="form-label" for="rule-queue">@Texts.Get("support.routing.routeToQueue")</label>
-                        <LookupPicker Id="rule-queue" LookupKey="support.routing-rule.queue" @bind-Value="rule.QueueId" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
-                        <FieldError Field="queueId" Errors="ruleErrors" />
-                    </div>
-                    <div class="span-4">
-                        <label class="form-label" for="rule-owner">@Texts.Get("support.tickets.bulkAssign")</label>
-                        <LookupPicker Id="rule-owner" LookupKey="support.routing-rule.owner" @bind-Value="rule.OwnerId" Placeholder="@Texts.Get("support.routing.noAssignment")" />
-                        <FieldError Field="ownerId" Errors="ruleErrors" />
-                    </div>
-                </div>
-                </FormTabs>
-            </fieldset>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@(rule.Id is null ? Texts.Get("support.routing.addRule") : Texts.Get("common.save"))</button>
-                @if (rule.Id is not null) { <button type="button" class="btn btn-outline-secondary" @onclick="NewRule">@Texts.Get("common.dismiss")</button> }
-            </div>
-        </form>
-    </section>
+                </form>
+            </RecordDialog>
+        }
+    </TabPanel>
 
-    <section aria-labelledby="try-title">
-        <h2 id="try-title">@Texts.Get("support.routing.try")</h2>
+    <TabPanel State="tabs" Key="dene">
         <p class="small text-muted">@Texts.Get("support.routing.tryHelp")</p>
         <form class="record-form" novalidate @onsubmit="PreviewAsync" @onsubmit:preventDefault>
             <div class="form-grid">
@@ -190,10 +198,20 @@
                 @Texts.Strong("support.routing.previewOwner", preview.OwnerId is { } o ? Lookups.MemberName(o) : Texts.Get("support.routing.notAssigned"))
             </div>
         }
-    </section>
+    </TabPanel>
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("matris");
+    private bool editingRule;
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("matris", Texts.Get("support.routing.matrix")),
+        new("kural", Texts.Get("support.routing.rules"), rules?.Count),
+        new("dene", Texts.Get("support.routing.try")),
+    ];
+
     private List<CellEdit>? cells;
     private List<RoutingRuleDto>? rules;
     private List<QueueDto> queues = [];
@@ -231,7 +249,11 @@
         if (result.IsSuccess) { cells = result.Value!.Select(c => new CellEdit(c.Impact, c.Urgency, c.Priority)).ToList(); }
     }
 
-    private void NewRule() { rule = new RuleForm(); ruleErrors = null; }
+    private void StartRule()
+    {
+        rule = new RuleForm();
+        (editingRule, ruleErrors, message) = (true, null, null);
+    }
 
     private void EditRule(RoutingRuleDto r)
     {
@@ -240,7 +262,7 @@
             Id = r.Id, Version = r.Version, Name = r.Name, Order = r.Order, IsActive = r.IsActive, Channel = r.Channel ?? string.Empty, TypeKey = r.TypeKey ?? string.Empty,
             CategoryId = r.CategoryId, Priority = r.Priority ?? string.Empty, PartyId = r.PartyId, QueueId = r.QueueId, OwnerId = r.OwnerId,
         };
-        ruleErrors = null;
+        (editingRule, ruleErrors, message) = (true, null, null);
     }
 
     private async Task SaveRuleAsync()
@@ -260,7 +282,7 @@
         ruleErrors = result.FieldErrors;
         if (result.IsSuccess)
         {
-            NewRule();
+            editingRule = false;
             await ReloadAsync();
         }
     }

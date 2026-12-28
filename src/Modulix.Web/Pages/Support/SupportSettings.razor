@@ -11,8 +11,13 @@
 
     <Notice Text="@message" Failed="@failed" />
 
-    <section aria-labelledby="queues-title">
-        <h2 id="queues-title">@Texts.Get("support.settings.queues")</h2>
+    <TabBar Tabs="TabItems" State="tabs" Label="@Texts.Get("common.sections")" Changed="_ => StateHasChanged()" />
+
+    <TabPanel State="tabs" Key="kuyruk">
+        <div class="list-toolbar">
+            <span class="list-toolbar-spacer"></span>
+            <button type="button" class="btn btn-primary" @onclick="StartQueue"><AppIcon Name="plus" Size="16" /> @Texts.Get("support.settings.newQueue")</button>
+        </div>
         @if (queues is null)
         {
             <LoadingState Kind="LoadingKind.Table" />
@@ -49,34 +54,45 @@
             </div>
         }
 
-        <form class="record-form" novalidate @onsubmit="AddQueueAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@Texts.Get("support.settings.newQueue")</legend>
-                <FormTabs Title="@Texts.Get("support.settings.queueInfo")" Label="@Texts.Get("support.settings.queueSections")">
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label" for="q-name">@Texts.Get("common.field.name")</label>
-                        <input id="q-name" class="form-control" maxlength="100" @bind="queueName" />
-                        <FieldError Field="name" Errors="queueErrors" />
+        @if (addingQueue)
+        {
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="AddQueueAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("support.settings.newQueue")</h2>
+                    <fieldset disabled="@busy">
+                        <FormTabs Title="@Texts.Get("support.settings.queueInfo")" Label="@Texts.Get("support.settings.queueSections")">
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="q-name">@Texts.Get("common.field.name")</label>
+                                <input id="q-name" class="form-control" maxlength="100" @bind="queueName" />
+                                <FieldError Field="name" Errors="queueErrors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="q-desc">@Texts.Get("common.field.description")</label>
+                                <input id="q-desc" class="form-control" maxlength="500" @bind="queueDescription" />
+                            </div>
+                            <div class="span-12 form-check">
+                                <input id="q-default" class="form-check-input" type="checkbox" @bind="queueDefault" />
+                                <label class="form-check-label" for="q-default">@Texts.Get("support.settings.defaultQueueHelp")</label>
+                                <FieldError Field="isDefault" Errors="queueErrors" />
+                            </div>
+                        </div>
+                        </FormTabs>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => addingQueue = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.settings.addQueue")</button>
                     </div>
-                    <div class="span-6">
-                        <label class="form-label" for="q-desc">@Texts.Get("common.field.description")</label>
-                        <input id="q-desc" class="form-control" maxlength="500" @bind="queueDescription" />
-                    </div>
-                    <div class="span-12 form-check">
-                        <input id="q-default" class="form-check-input" type="checkbox" @bind="queueDefault" />
-                        <label class="form-check-label" for="q-default">@Texts.Get("support.settings.defaultQueueHelp")</label>
-                        <FieldError Field="isDefault" Errors="queueErrors" />
-                    </div>
-                </div>
-                </FormTabs>
-            </fieldset>
-            <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.settings.addQueue")</button></div>
-        </form>
-    </section>
+                </form>
+            </RecordDialog>
+        }
+    </TabPanel>
 
-    <section aria-labelledby="categories-title">
-        <h2 id="categories-title">@Texts.Get("support.complaints.col.categories")</h2>
+    <TabPanel State="tabs" Key="kategori">
+        <div class="list-toolbar">
+            <span class="list-toolbar-spacer"></span>
+            <button type="button" class="btn btn-primary" @onclick="StartCategory"><AppIcon Name="plus" Size="16" /> @Texts.Get("support.settings.newCategory")</button>
+        </div>
         @if (categories is null)
         {
             <LoadingState Kind="LoadingKind.Table" />
@@ -108,42 +124,70 @@
             </div>
         }
 
-        <form class="record-form" novalidate @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@Texts.Get("support.settings.newCategory")</legend>
-                <FormTabs Title="@Texts.Get("support.settings.categoryInfo")" Label="@Texts.Get("support.settings.categorySections")">
-                <div class="form-grid">
-                    <div class="span-4">
-                        <label class="form-label" for="c-name">@Texts.Get("common.field.name")</label>
-                        <input id="c-name" class="form-control" maxlength="100" @bind="categoryName" />
-                        <FieldError Field="name" Errors="categoryErrors" />
+        @if (addingCategory)
+        {
+            <RecordDialog Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("support.settings.newCategory")</h2>
+                    <fieldset disabled="@busy">
+                        <FormTabs Title="@Texts.Get("support.settings.categoryInfo")" Label="@Texts.Get("support.settings.categorySections")">
+                        <div class="form-grid">
+                            <div class="span-4">
+                                <label class="form-label" for="c-name">@Texts.Get("common.field.name")</label>
+                                <input id="c-name" class="form-control" maxlength="100" @bind="categoryName" />
+                                <FieldError Field="name" Errors="categoryErrors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="c-parent">@Texts.Get("support.settings.parentHelp")</label>
+                                <LookupPicker Id="c-parent" LookupKey="support.category.parent" @bind-Value="categoryParent" Placeholder="@Texts.Get("support.settings.rootCategory")" />
+                                <FieldError Field="parentId" Errors="categoryErrors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="c-queue">@Texts.Get("support.settings.defaultQueue")</label>
+                                <LookupPicker Id="c-queue" LookupKey="support.category.queue" @bind-Value="categoryQueue" Placeholder="@Texts.Get("support.settings.queuePlaceholder")" />
+                                <FieldError Field="defaultQueueId" Errors="categoryErrors" />
+                            </div>
+                            <div class="span-12">
+                                <label class="form-label d-block" for="c-required">@Texts.Get("support.settings.requiredHelp")</label>
+                                <PickField TKey="string" Id="c-required" Title="@Texts.Get("support.settings.requiredHelp")" Icon="list"
+                                           Items="@([.. RequiredOptions.Select(o => new PickItem<string>(o.Key, o.Label))])"
+                                           Selected="categoryRequired" SelectedChanged="SetRequired" />
+                                <FieldError Field="requiredFields" Errors="categoryErrors" />
+                            </div>
+                        </div>
+                        </FormTabs>
+                    </fieldset>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => addingCategory = false">@Texts.Get("common.cancel")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.settings.addCategory")</button>
                     </div>
-                    <div class="span-4">
-                        <label class="form-label" for="c-parent">@Texts.Get("support.settings.parentHelp")</label>
-                        <LookupPicker Id="c-parent" LookupKey="support.category.parent" @bind-Value="categoryParent" Placeholder="@Texts.Get("support.settings.rootCategory")" />
-                        <FieldError Field="parentId" Errors="categoryErrors" />
-                    </div>
-                    <div class="span-4">
-                        <label class="form-label" for="c-queue">@Texts.Get("support.settings.defaultQueue")</label>
-                        <LookupPicker Id="c-queue" LookupKey="support.category.queue" @bind-Value="categoryQueue" Placeholder="@Texts.Get("support.settings.queuePlaceholder")" />
-                        <FieldError Field="defaultQueueId" Errors="categoryErrors" />
-                    </div>
-                    <div class="span-12">
-                        <label class="form-label d-block" for="c-required">@Texts.Get("support.settings.requiredHelp")</label>
-                        <PickField TKey="string" Id="c-required" Title="@Texts.Get("support.settings.requiredHelp")" Icon="list"
-                                   Items="@([.. RequiredOptions.Select(o => new PickItem<string>(o.Key, o.Label))])"
-                                   Selected="categoryRequired" SelectedChanged="SetRequired" />
-                        <FieldError Field="requiredFields" Errors="categoryErrors" />
-                    </div>
-                </div>
-                </FormTabs>
-            </fieldset>
-            <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.settings.addCategory")</button></div>
-        </form>
-    </section>
+                </form>
+            </RecordDialog>
+        }
+    </TabPanel>
 </AuthGate>
 
 @code {
+    private readonly TabState tabs = new("kuyruk");
+    private bool addingQueue;
+    private bool addingCategory;
+
+    private IReadOnlyList<TabItem> TabItems =>
+    [
+        new("kuyruk", Texts.Get("support.settings.queues"), queues?.Count),
+        new("kategori", Texts.Get("support.complaints.col.categories"), categories?.Count),
+    ];
+
+    private void StartQueue()
+    {
+        (addingQueue, queueErrors, message) = (true, null, null);
+    }
+
+    private void StartCategory()
+    {
+        (addingCategory, categoryErrors, message) = (true, null, null);
+    }
+
     private List<QueueDto>? queues;
     private List<CategoryDto>? categories;
     private string? message;
@@ -205,6 +249,7 @@
         if (await RunAsync(() => Api.PostAsync<QueueDto>("/api/support/queues", new SaveQueueRequest(Name: queueName, Description: string.IsNullOrWhiteSpace(queueDescription) ? null : queueDescription.Trim(), IsDefault: queueDefault, IsActive: true)),
                 Texts.Get("support.settings.queueAdded"), e => queueErrors = e))
         {
+            addingQueue = false;
             queueName = string.Empty;
             queueDescription = null;
             queueDefault = false;
@@ -232,6 +277,7 @@
         if (await RunAsync(() => Api.PostAsync<CategoryDto>("/api/support/categories", new SaveCategoryRequest(Name: categoryName, ParentId: categoryParent, DefaultQueueId: categoryQueue, IsActive: true, RequiredFields: categoryRequired.Count == 0 ? null : string.Join(',', categoryRequired))),
                 Texts.Get("support.settings.categoryAdded"), e => categoryErrors = e))
         {
+            addingCategory = false;
             categoryName = string.Empty;
             categoryParent = null;
             categoryQueue = null;

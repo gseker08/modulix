@@ -289,135 +289,137 @@
         <TabPanel State="tabs" Key="lines">
             @if (editing)
             {
-                <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
-                    <div class="form-toolbar">
-                        <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.line-form.new") : Texts.Get("hr.payroll.line-form.title", form.EmployeeName))</h2></div>
-                        <div class="form-toolbar-actions">
-                            <UnsavedChanges IsDirty="() => dirty" />
-                            <ToolbarButton Icon="x" Label="@Texts.Get("common.close")" OnClick="CloseEditor" />
-                            <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="busy" Disabled="@(!Draft)" />
-                        </div>
-                    </div>
-                    <TabBar Tabs="LineTabItems" State="lineTabs" Label="@Texts.Get("hr.payroll.line-form.sections")" />
-                    <TabPanel State="lineTabs" Key="inputs">
-                        <div class="form-grid">
-                            <div class="span-6">
-                                <label class="form-label required" for="pl-employee">@Texts.Get("hr.leave.col.employee")</label>
-                                <select id="pl-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
-                                    <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
-                                    @foreach (var employee in employees)
-                                    {
-                                        <option value="@employee.Id">@employee.Name</option>
-                                    }
-                                </select>
-                                <FieldError Field="employeeId" Errors="errors" />
-                            </div>
-                            <div class="span-3">
-                                <label class="form-label" for="pl-worked">@Texts.Get("hr.payroll.col.worked-days")</label>
-                                <input id="pl-worked" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.WorkedDays" />
-                                <FieldError Field="workedDays" Errors="errors" />
-                            </div>
-                            <div class="span-3">
-                                <label class="form-label" for="pl-paid">@Texts.Get("hr.payroll.col.paid-leave-days")</label>
-                                <input id="pl-paid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.PaidLeaveDays" />
-                                <FieldError Field="paidLeaveDays" Errors="errors" />
-                            </div>
-                            <div class="span-3">
-                                <label class="form-label" for="pl-unpaid">@Texts.Get("hr.payroll.col.unpaid-leave-days")</label>
-                                <input id="pl-unpaid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.UnpaidLeaveDays" />
-                                <FieldError Field="unpaidLeaveDays" Errors="errors" />
-                            </div>
-                            <div class="span-3">
-                                <label class="form-label" for="pl-overtime">@Texts.Get("hr.payroll.col.overtime")</label>
-                                <input id="pl-overtime" class="form-control" type="number" min="0" max="744" step="0.5" @bind="form.OvertimeHours" />
-                                <FieldError Field="overtimeHours" Errors="errors" />
-                                <small class="text-muted">@Texts.Get("hr.payroll.line-form.overtime-help")</small>
-                            </div>
-                            <div class="span-12">
-                                <label class="form-label" for="pl-note">@Texts.Get("hr.payroll.col.note")</label>
-                                <input id="pl-note" class="form-control" maxlength="500" @bind="form.Note" />
-                                <FieldError Field="note" Errors="errors" />
+                <RecordDialog Message="@message">
+                    <form class="record-form" novalidate @onsubmit="SaveLineAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                        <div class="form-toolbar">
+                            <div><h2>@(form.Id is null ? Texts.Get("hr.payroll.line-form.new") : Texts.Get("hr.payroll.line-form.title", form.EmployeeName))</h2></div>
+                            <div class="form-toolbar-actions">
+                                <UnsavedChanges IsDirty="() => dirty" />
+                                <ToolbarButton Icon="x" Label="@Texts.Get("common.close")" OnClick="CloseEditor" />
+                                <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="busy" Disabled="@(!Draft)" />
                             </div>
                         </div>
-                    </TabPanel>
-                    <TabPanel State="lineTabs" Key="items">
-                        @if (form.Id is null)
-                        {
-                            <p class="text-muted">@Texts.Get("hr.payroll.items.save-first")</p>
-                        }
-                        else
-                        {
-                            @if (items is null)
+                        <TabBar Tabs="LineTabItems" State="lineTabs" Label="@Texts.Get("hr.payroll.line-form.sections")" />
+                        <TabPanel State="lineTabs" Key="inputs">
+                            <div class="form-grid">
+                                <div class="span-6">
+                                    <label class="form-label required" for="pl-employee">@Texts.Get("hr.leave.col.employee")</label>
+                                    <select id="pl-employee" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.EmployeeId">
+                                        <option value="">@Texts.Get("hr.leave-form.choose-employee")</option>
+                                        @foreach (var employee in employees)
+                                        {
+                                            <option value="@employee.Id">@employee.Name</option>
+                                        }
+                                    </select>
+                                    <FieldError Field="employeeId" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="pl-worked">@Texts.Get("hr.payroll.col.worked-days")</label>
+                                    <input id="pl-worked" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.WorkedDays" />
+                                    <FieldError Field="workedDays" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="pl-paid">@Texts.Get("hr.payroll.col.paid-leave-days")</label>
+                                    <input id="pl-paid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.PaidLeaveDays" />
+                                    <FieldError Field="paidLeaveDays" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="pl-unpaid">@Texts.Get("hr.payroll.col.unpaid-leave-days")</label>
+                                    <input id="pl-unpaid" class="form-control" type="number" min="0" max="31" step="0.5" @bind="form.UnpaidLeaveDays" />
+                                    <FieldError Field="unpaidLeaveDays" Errors="errors" />
+                                </div>
+                                <div class="span-3">
+                                    <label class="form-label" for="pl-overtime">@Texts.Get("hr.payroll.col.overtime")</label>
+                                    <input id="pl-overtime" class="form-control" type="number" min="0" max="744" step="0.5" @bind="form.OvertimeHours" />
+                                    <FieldError Field="overtimeHours" Errors="errors" />
+                                    <small class="text-muted">@Texts.Get("hr.payroll.line-form.overtime-help")</small>
+                                </div>
+                                <div class="span-12">
+                                    <label class="form-label" for="pl-note">@Texts.Get("hr.payroll.col.note")</label>
+                                    <input id="pl-note" class="form-control" maxlength="500" @bind="form.Note" />
+                                    <FieldError Field="note" Errors="errors" />
+                                </div>
+                            </div>
+                        </TabPanel>
+                        <TabPanel State="lineTabs" Key="items">
+                            @if (form.Id is null)
                             {
-                                <LoadingState />
-                            }
-                            else if (items.Count == 0)
-                            {
-                                <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.items.empty")" />
+                                <p class="text-muted">@Texts.Get("hr.payroll.items.save-first")</p>
                             }
                             else
                             {
-                                <div class="table-frame">
-                                    <table class="table record-table">
-                                        <caption class="visually-hidden">@Texts.Get("hr.payroll.items.title")</caption>
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">@Texts.Get("hr.payroll.items.kind")</th>
-                                                <th scope="col">@Texts.Get("hr.payroll.items.description")</th>
-                                                <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
-                                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach (var item in items)
-                                            {
+                                @if (items is null)
+                                {
+                                    <LoadingState />
+                                }
+                                else if (items.Count == 0)
+                                {
+                                    <EmptyState Compact="true" Title="@Texts.Get("hr.payroll.items.empty")" />
+                                }
+                                else
+                                {
+                                    <div class="table-frame">
+                                        <table class="table record-table">
+                                            <caption class="visually-hidden">@Texts.Get("hr.payroll.items.title")</caption>
+                                            <thead>
                                                 <tr>
-                                                    <td data-label="@Texts.Get("hr.payroll.items.kind")">@(WarehouseLabels.Text(item, "kind") == "deduction" ? Texts.Get("hr.payroll.items.deduction") : Texts.Get("hr.payroll.items.addition"))</td>
-                                                    <td data-label="@Texts.Get("hr.payroll.items.description")" class="primary">@WarehouseLabels.Text(item, "description")</td>
-                                                    <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(PayrollLabels.Decimal(item, "amount"))</td>
-                                                    <td class="row-menu-cell">
-                                                        @if (Draft && CanManage)
-                                                        {
-                                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("hr.payroll.items.remove", WarehouseLabels.Text(item, "description"))" Question="@Texts.Get("hr.payroll.items.remove-confirm")" OnConfirm="() => RemoveItemAsync(item)">@Texts.Get("hr.payroll.items.remove-action")</ConfirmAction>
-                                                        }
-                                                    </td>
+                                                    <th scope="col">@Texts.Get("hr.payroll.items.kind")</th>
+                                                    <th scope="col">@Texts.Get("hr.payroll.items.description")</th>
+                                                    <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
+                                                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                                 </tr>
-                                            }
-                                        </tbody>
-                                    </table>
-                                </div>
-                            }
-
-                            @if (Draft && CanManage)
-                            {
-                                <FormSection Title="@Texts.Get("hr.payroll.items.add")" Icon="plus">
-                                    <div class="form-grid">
-                                        <div class="span-3">
-                                            <label class="form-label" for="pi-kind">@Texts.Get("hr.payroll.items.kind")</label>
-                                            <select id="pi-kind" class="form-select" @bind="itemKind">
-                                                <option value="addition">@Texts.Get("hr.payroll.items.addition")</option>
-                                                <option value="deduction">@Texts.Get("hr.payroll.items.deduction")</option>
-                                            </select>
-                                            <FieldError Field="kind" Errors="itemErrors" />
-                                        </div>
-                                        <div class="span-6">
-                                            <label class="form-label required" for="pi-desc">@Texts.Get("hr.payroll.items.description")</label>
-                                            <input id="pi-desc" class="form-control" maxlength="200" @bind="itemDescription" />
-                                            <FieldError Field="description" Errors="itemErrors" />
-                                        </div>
-                                        <div class="span-3">
-                                            <label class="form-label required" for="pi-amount">@Texts.Get("hr.payroll.col.amount")</label>
-                                            <input id="pi-amount" class="form-control" type="number" min="0" step="0.01" @bind="itemAmount" />
-                                            <FieldError Field="amount" Errors="itemErrors" />
-                                        </div>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var item in items)
+                                                {
+                                                    <tr>
+                                                        <td data-label="@Texts.Get("hr.payroll.items.kind")">@(WarehouseLabels.Text(item, "kind") == "deduction" ? Texts.Get("hr.payroll.items.deduction") : Texts.Get("hr.payroll.items.addition"))</td>
+                                                        <td data-label="@Texts.Get("hr.payroll.items.description")" class="primary">@WarehouseLabels.Text(item, "description")</td>
+                                                        <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(PayrollLabels.Decimal(item, "amount"))</td>
+                                                        <td class="row-menu-cell">
+                                                            @if (Draft && CanManage)
+                                                            {
+                                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("hr.payroll.items.remove", WarehouseLabels.Text(item, "description"))" Question="@Texts.Get("hr.payroll.items.remove-confirm")" OnConfirm="() => RemoveItemAsync(item)">@Texts.Get("hr.payroll.items.remove-action")</ConfirmAction>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
                                     </div>
-                                    <p class="text-muted">@Texts.Get("hr.payroll.items.help")</p>
-                                    <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="AddItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.items.add")</button>
-                                </FormSection>
+                                }
+
+                                @if (Draft && CanManage)
+                                {
+                                    <FormSection Title="@Texts.Get("hr.payroll.items.add")" Icon="plus">
+                                        <div class="form-grid">
+                                            <div class="span-3">
+                                                <label class="form-label" for="pi-kind">@Texts.Get("hr.payroll.items.kind")</label>
+                                                <select id="pi-kind" class="form-select" @bind="itemKind">
+                                                    <option value="addition">@Texts.Get("hr.payroll.items.addition")</option>
+                                                    <option value="deduction">@Texts.Get("hr.payroll.items.deduction")</option>
+                                                </select>
+                                                <FieldError Field="kind" Errors="itemErrors" />
+                                            </div>
+                                            <div class="span-6">
+                                                <label class="form-label required" for="pi-desc">@Texts.Get("hr.payroll.items.description")</label>
+                                                <input id="pi-desc" class="form-control" maxlength="200" @bind="itemDescription" />
+                                                <FieldError Field="description" Errors="itemErrors" />
+                                            </div>
+                                            <div class="span-3">
+                                                <label class="form-label required" for="pi-amount">@Texts.Get("hr.payroll.col.amount")</label>
+                                                <input id="pi-amount" class="form-control" type="number" min="0" step="0.01" @bind="itemAmount" />
+                                                <FieldError Field="amount" Errors="itemErrors" />
+                                            </div>
+                                        </div>
+                                        <p class="text-muted">@Texts.Get("hr.payroll.items.help")</p>
+                                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="AddItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.items.add")</button>
+                                    </FormSection>
+                                }
                             }
-                        }
-                    </TabPanel>
-                </form>
+                        </TabPanel>
+                    </form>
+                </RecordDialog>
             }
 
             <div class="list-toolbar">
