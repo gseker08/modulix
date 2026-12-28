@@ -328,18 +328,33 @@
                 }
                 else
                 {
-                    <ol class="history-list">
-                        @foreach (var item in history)
-                        {
-                            <li>
-                                <strong>@OrderLabels.History(item.Kind)</strong>
-                                <span class="text-muted"> · @CrmLabels.Time(item.At) · @(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is not null ? "orders.notice.actor" : item.StockIssue is not null ? "orders.notice.stock-actor" : "orders.change.system"))</span>
-                                @if (!string.IsNullOrEmpty(item.Reason)) { <div>@item.Reason</div> }
-                                @if (item.ShipmentNotice is { } notice) { <div>@notice.DeliveryNumber: @OrderLabels.ShipmentNotice(notice)</div> }
-                                @if (item.StockIssue is { } issue) { <div>@OrderLabels.StockIssue(issue)</div> }
-                            </li>
-                        }
-                    </ol>
+                    <div class="table-frame">
+                        <table class="table record-table history-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                    <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                                    <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.oldStatus")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.newStatus")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.note")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in history)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(item.At)</td>
+                                        <td data-label="@Texts.Get("admin.lookups.user")">@(Lookups.MemberName(item.ActorId) is { Length: > 0 } actor ? actor : Texts.Get(item.ShipmentNotice is not null ? "orders.notice.actor" : item.StockIssue is not null ? "orders.notice.stock-actor" : "orders.change.system"))</td>
+                                        <td data-label="@Texts.Get("admin.automationRun.col.action")">@OrderLabels.History(item.Kind)</td>
+                                        <td data-label="@Texts.Get("common.history.col.oldStatus")" class="history-value">@StatusChange(item.FromStatus, item.ToStatus)</td>
+                                        <td data-label="@Texts.Get("common.history.col.newStatus")" class="history-value">@StatusChange(item.ToStatus, item.FromStatus)</td>
+                                        <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@if (!string.IsNullOrEmpty(item.Reason)) { <div>@item.Reason</div> }@if (item.ShipmentNotice is { } notice) { <div>@notice.DeliveryNumber: @OrderLabels.ShipmentNotice(notice)</div> }@if (item.StockIssue is { } issue) { <div>@OrderLabels.StockIssue(issue)</div> }</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </section>
         </TabPanel>
@@ -348,6 +363,23 @@
 
 @code {
     [Parameter] public Guid Id { get; set; }
+
+    // Durum özeti "sipariş/devir/karşılama" biçimindedir (devir olayında yalnızca devir kodu); yalnızca değişen parçalar yazılır.
+    private static string? StatusChange(string? value, string? other)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        string[] parts = value.Split('/');
+        string[] others = other?.Split('/') ?? [];
+        IReadOnlyList<(string Key, string Label)>[] lists = parts.Length == 1 ? [OrderLabels.Handovers] : [OrderLabels.Statuses, OrderLabels.Handovers, OrderLabels.Fulfillments];
+        string text = string.Join(" · ", parts
+            .Select((part, i) => i < others.Length && others[i] == part ? null : OrderLabels.Label(lists[Math.Min(i, lists.Length - 1)], part))
+            .Where(label => label is not null));
+        return text.Length == 0 ? null : text;
+    }
 
     private OrderDto? order;
     private Guid loadedId;

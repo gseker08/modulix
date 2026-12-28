@@ -85,6 +85,39 @@ public static class QuoteDocumentComposer
         return new ComposedQuoteLines([.. ordered.Select(l => ToSnapshotLine(l, properties))], subtotals, unlisted);
     }
 
+    /// <summary>
+    /// Tek seferlik ve dönemlik tutarlar ayrı ayrı; tekrarlayan dahil satırı olmayan teklifte null (tek toplam bloğu yeterlidir). Belgede görünmeyen ek ücretler
+    /// de girsin diye belge satırlarından değil teklifin bütün satırlarından hesaplanır. Tek seferlik satır yoksa o dönem listede yer almaz.
+    /// </summary>
+    internal static IReadOnlyList<QuoteSnapshotPeriod>? Periods(IReadOnlyList<QuoteLine> lines)
+    {
+        List<QuoteLine> included = [.. lines.Where(l => l.Included)];
+        if (included.All(l => string.IsNullOrEmpty(l.RecurringPeriod)))
+        {
+            return null;
+        }
+
+        return [.. included
+            .GroupBy(l => string.IsNullOrEmpty(l.RecurringPeriod) ? null : l.RecurringPeriod)
+            .OrderBy(g => PeriodOrder(g.Key))
+            .Select(g => new QuoteSnapshotPeriod(
+                g.Key, g.Sum(l => l.ListAmount), g.Sum(l => l.LineDiscount + l.DocumentDiscountShare), g.Sum(l => l.Net),
+                [.. g.GroupBy(l => l.TaxRatePercent).OrderBy(t => t.Key).Select(t => new QuoteSnapshotTax(t.Key, t.Sum(l => l.Net), t.Sum(l => l.Tax)))],
+                g.Sum(l => l.Tax), g.Sum(l => l.Gross)))];
+    }
+
+    // Tek seferlik önce, sonra kısa dönemden uzuna.
+    private static int PeriodOrder(string? period)
+    {
+        if (period is null)
+        {
+            return -1;
+        }
+
+        int index = CatalogRules.RecurringPeriods.ToList().IndexOf(period);
+        return index < 0 ? int.MaxValue : index;
+    }
+
     private static QuoteSnapshotLine ToSnapshotLine(QuoteLine l, ILookup<Guid, QuoteLinePropertyValue>? properties) => new(
         l.GroupName, l.ProductCode, l.Name,
         l.SourceRuleId is null ? l.Description : null, // ek ücretin hesap ayrıntısı iç bilgidir

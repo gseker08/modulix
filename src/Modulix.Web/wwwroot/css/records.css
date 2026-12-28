@@ -557,6 +557,17 @@ section[aria-labelledby] > h2 {
     margin-left: auto;
 }
 
+/* Tek seferlik ve dönemlik tutar blokları: yer varsa yan yana, telefonda alt alta. */
+.public-periods {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: .5rem 1rem;
+    align-items: start;
+    margin-top: 1rem;
+}
+
+.public-periods .total dt,
+.public-periods .total dd,
 .public-totals .total dt,
 .public-totals .total dd {
     font-weight: 700;
@@ -685,6 +696,37 @@ section[aria-labelledby] > h2 {
     .file-pill small {
         color: var(--mx-text-secondary);
     }
+
+/* ---- Dosya ve notlar tek paneli (RecordFilesNotes) ---- */
+.files-notes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mx-space-3);
+    padding: var(--mx-space-4);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+    .files-notes .alert {
+        margin: 0;
+    }
+
+.files-notes-part {
+    display: contents;
+}
+
+.files-notes-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+}
+
+.files-notes-summary {
+    flex: 1 1 12rem;
+    color: var(--mx-text-secondary);
+}
 
 .note-toolbar > .view-tabs {
     flex: 1 1 16rem;

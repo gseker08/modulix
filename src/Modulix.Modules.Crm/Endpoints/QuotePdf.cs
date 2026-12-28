@@ -18,8 +18,9 @@ public static class QuotePdf
     /// <summary>
     /// Şablon sürümü: görünüm değiştiğinde artırılır; belgeyle birlikte saklanır. 2: grup alt toplam satırı ve "ayrıca gösterilmeyen ek ücretleri içerir" notu
     /// (ek ücret sunum seçimi, ADR-0018 Dilim 2c); eski belgeler 1 olarak kalır. 4: satır altında ürün ailesi özellik değerleri.
+    /// 5: tekrarlayan kalemi olan teklifte tek seferlik ve dönemlik tutarlar ayrı bloklarda.
     /// </summary>
-    public const int TemplateVersion = 4;
+    public const int TemplateVersion = 5;
 
     internal static readonly NumberFormatInfo Numbers = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = ".", NumberGroupSizes = [3] };
     private static readonly string Accent = "#1F4E79";
@@ -231,9 +232,9 @@ public static class QuotePdf
     private static void Totals(IContainer container, QuoteDocumentSnapshot quote, LocalizedTexts t) =>
         container.Width(240).Column(column =>
         {
-            void Row(string label, string value, bool strong = false)
+            void Row(ColumnDescriptor target, string label, string value, bool strong = false)
             {
-                column.Item().PaddingVertical(2).Row(row =>
+                target.Item().PaddingVertical(2).Row(row =>
                 {
                     var l = row.RelativeItem().Text(label);
                     var v = row.ConstantItem(110).AlignRight().Text(value);
@@ -245,20 +246,43 @@ public static class QuotePdf
                 });
             }
 
-            Row(t.Get("crm.public-quote.list-total"), Money(quote.ListTotal, quote.Currency));
-            if (quote.DiscountTotal > 0)
+            void Block(ColumnDescriptor target, decimal list, decimal discount, decimal net, IReadOnlyList<QuoteSnapshotTax> taxes, string totalLabel, decimal gross)
             {
-                Row(t.Get("crm.public-quote.discount-total"), "-" + Money(quote.DiscountTotal, quote.Currency));
+                Row(target, t.Get("crm.public-quote.list-total"), Money(list, quote.Currency));
+                if (discount > 0)
+                {
+                    Row(target, t.Get("crm.public-quote.discount-total"), "-" + Money(discount, quote.Currency));
+                }
+
+                Row(target, quote.PriceIncludesTax ? t.Get("crm.quote-pdf.net-total-excl-vat") : t.Get("crm.public-quote.net-total"), Money(net, quote.Currency));
+                foreach (var group in taxes)
+                {
+                    Row(target, t.Get("crm.public-quote.vat-rate", group.RatePercent.ToString("0.##", Numbers)), Money(group.Tax, quote.Currency));
+                }
+
+                target.Item().PaddingVertical(2).LineHorizontal(1).LineColor(Accent);
+                Row(target, totalLabel, Money(gross, quote.Currency), strong: true);
             }
 
-            Row(quote.PriceIncludesTax ? t.Get("crm.quote-pdf.net-total-excl-vat") : t.Get("crm.public-quote.net-total"), Money(quote.NetTotal, quote.Currency));
-            foreach (var group in quote.TaxGroups)
+            if (quote.PeriodTotals is { Count: > 0 } periods)
             {
-                Row(t.Get("crm.public-quote.vat-rate", group.RatePercent.ToString("0.##", Numbers)), Money(group.Tax, quote.Currency));
+                foreach (var period in periods)
+                {
+                    // Başlık ve toplam ayrı sayfalara düşmesin diye blok bölünmez.
+                    column.Item().PaddingTop(period == periods[0] ? 0 : 10).ShowEntire().Column(block =>
+                    {
+                        block.Item().Text(t.Get(PeriodKey("period-title", period.Period))).Bold().FontColor(Accent);
+                        Block(block, period.ListTotal, period.DiscountTotal, period.NetTotal, period.TaxGroups, t.Get(PeriodKey("period-total", period.Period)), period.GrossTotal);
+                    });
+                }
+
+                column.Item().PaddingTop(4).Text(t.Get("crm.public-quote.period-note")).FontSize(7.5f).FontColor(Muted);
+            }
+            else
+            {
+                Block(column, quote.ListTotal, quote.DiscountTotal, quote.NetTotal, quote.TaxGroups, t.Get("crm.quote-pdf.grand-total"), quote.GrossTotal);
             }
 
-            column.Item().PaddingVertical(2).LineHorizontal(1).LineColor(Accent);
-            Row(t.Get("crm.quote-pdf.grand-total"), Money(quote.GrossTotal, quote.Currency), strong: true);
             if (quote.OptionalNet > 0)
             {
                 column.Item().PaddingTop(4).Text(t.Get("crm.public-quote.optional-note", Money(quote.OptionalNet, quote.Currency)))
@@ -270,10 +294,10 @@ public static class QuotePdf
                 column.Item().PaddingTop(4).Text(t.Get("crm.public-quote.unlisted-charges-note")).FontSize(7.5f).FontColor(Muted);
             }
 
-            // Gösterge tutarı yalnızca bilgidir: teklif para birimindeki toplam geçerlidir.
-            if (quote.ReportingCurrency is { } reporting && quote.ReportingGross is { } reportingGross && quote.ExchangeRate is { } rate)
+            // Gösterge tutarı yalnızca bilgidir: teklif para birimindeki toplam geçerlidir. Tek seferlik toplamdan hesaplanır; yalnız dönemlik teklifte yazılmaz.
+            if (HasOneTime(quote) && quote.ReportingCurrency is { } reporting && quote.ReportingGross is { } reportingGross && quote.ExchangeRate is { } rate)
             {
-                Row(t.Get("crm.public-quote.reporting-total", reporting), "≈ " + Money(reportingGross, reporting));
+                Row(column, t.Get("crm.public-quote.reporting-total", reporting), "≈ " + Money(reportingGross, reporting));
                 column.Item().PaddingTop(2).Text(t.Get("crm.public-quote.reporting-note", quote.Currency, rate.ToString("0.####", Numbers), reporting,
                     quote.ExchangeRateDate?.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "-")).FontSize(7.5f).FontColor(Muted);
             }
@@ -334,6 +358,11 @@ public static class QuotePdf
         "Amount" when line.DiscountValue > 0 => line.DiscountValue.ToString("N2", Numbers),
         _ => "—",
     };
+
+    private static bool HasOneTime(QuoteDocumentSnapshot quote) => quote.PeriodTotals is not { Count: > 0 } periods || periods.Any(p => p.Period is null);
+
+    /// <summary>Dönem bloğunun metin anahtarı; müşteri sayfası aynı anahtarları kullanır.</summary>
+    private static string PeriodKey(string part, string? period) => $"crm.public-quote.{part}.{period?.ToLowerInvariant() ?? "one-time"}";
 
     internal static string PeriodLabel(string period, LocalizedTexts t) => period switch
     {

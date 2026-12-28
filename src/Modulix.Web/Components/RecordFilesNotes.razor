@@ -1,0 +1,53 @@
+@* Kaydın dosya ve notları tek kartta: üstte özet ve "Dosya ekle" / "Not ekle", altında dosya hapları ve not kartları.
+   Yükleme, silme ve not işlemleri AttachmentPanel ile NotesPanel'indir; bu bileşen yalnızca yerleşimi ve özeti kurar. *@
+
+<div class="files-notes">
+    <AttachmentPanel @key="(RecordId, FilesVersion)" Compact="true" EntityKey="@EntityKey" RecordId="RecordId" CanWrite="CanWrite"
+                     CountChanged="count => fileCount = count">
+        <BarStart>
+            <span class="files-notes-summary" aria-live="polite">@Summary</span>
+        </BarStart>
+        <BarEnd>
+            @if (CanWrite)
+            {
+                <button type="button" class="btn btn-tonal" @onclick="() => notes?.BeginCompose()"><AppIcon Name="plus" Size="16" /> @Texts.Get("notes.panel.add")</button>
+            }
+        </BarEnd>
+    </AttachmentPanel>
+
+    <NotesPanel @ref="notes" Embedded="true" ParentEntityKey="@EntityKey" ParentId="RecordId" CanWrite="CanWrite" CountChanged="count => noteCount = count" />
+</div>
+
+@code {
+    private NotesPanel? notes;
+    private int? fileCount;
+    private int? noteCount;
+    private (string, Guid) countedFor;
+
+    [Parameter, EditorRequired] public string EntityKey { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Guid RecordId { get; set; }
+
+    [Parameter] public bool CanWrite { get; set; }
+
+    /// <summary>Dosyalar panel dışında eklenince (ör. PDF) artırılır; dosya listesi yeniden okunur, yazılan not kaybolmaz.</summary>
+    [Parameter] public int FilesVersion { get; set; }
+
+    // İki sayı da gelmeden özet yazılmaz; yoksa dolu kayıtta bir an "boş" görünür.
+    private string Summary => (fileCount, noteCount) switch
+    {
+        (0, 0) => Texts.Get("files-notes.empty"),
+        ({ } files, { } count) => Texts.Get("files-notes.summary", files, count),
+        _ => string.Empty,
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (countedFor != (EntityKey, RecordId))
+        {
+            countedFor = (EntityKey, RecordId);
+            fileCount = null;
+            noteCount = null;
+        }
+    }
+}

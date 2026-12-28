@@ -58,6 +58,10 @@ public sealed record PublicQuoteTax(decimal RatePercent, decimal Net, decimal Ta
 /// <summary>Grubun, gruba dahil edilen ek ücretlerle birlikte net toplamı: alt toplam satırı grubun son satırından sonra gösterilir.</summary>
 public sealed record PublicQuoteGroupSubtotal(string GroupName, decimal Net);
 
+/// <summary>Bir dönemin tutarları: <see cref="Period"/> null ise tek seferlik. Yalnız tekrarlayan kalemi olan belgede dolu gelir.</summary>
+public sealed record PublicQuotePeriod(
+    string? Period, decimal ListTotal, decimal DiscountTotal, decimal NetTotal, IReadOnlyList<PublicQuoteTax> TaxGroups, decimal TaxTotal, decimal GrossTotal);
+
 /// <summary>Müşterinin gördüğü sabit belge verisi. Alan adları sunucudaki belge verisiyle (QuoteDocumentSnapshot) aynıdır; maliyet ve iç not yoktur.</summary>
 public sealed record PublicQuoteContent(
     int Schema, string QuoteNumber, int RevisionNo, string Title, string? Description, DateOnly IssueDate, DateTimeOffset? ValidUntil,
@@ -66,7 +70,8 @@ public sealed record PublicQuoteContent(
     decimal ListTotal, decimal DiscountTotal, decimal NetTotal, decimal TaxTotal, decimal GrossTotal, decimal OptionalNet,
     string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms,
     IReadOnlyList<PublicQuoteGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false,
-    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null);
+    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null,
+    IReadOnlyList<PublicQuotePeriod>? PeriodTotals = null);
 
 public sealed record PublicQuoteDecisionInfo(string Decision, string SignerName, DateTimeOffset At);
 

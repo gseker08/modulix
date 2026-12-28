@@ -1,8 +1,59 @@
 @* Kayda bağlı dosyalar (ADR-0040 dilim 1b): liste, yükleme, indirme ve silme. Erişim sunucuda bağlı kaydın erişimidir: kaydı okuyabilen
    listeler ve indirir, güncelleyebilen yükler ve siler; panel yazma düğmelerini yalnızca CanWrite ile gösterir, kararı sunucu verir.
-   İndirme her zaman "attachment" olarak sunulur (tarayıcıda çalıştırılmaz). Tür, boyut ve çift yükleme kuralları sunucudadır. *@
+   İndirme her zaman "attachment" olarak sunulur (tarayıcıda çalıştırılmaz). Tür, boyut ve çift yükleme kuralları sunucudadır.
+   Compact görünümü (RecordFilesNotes) başlık ve tablo yerine tek düğme satırı ile indirme hapları çizer. *@
 @inject ApiClient Api
 
+@if (Compact)
+{
+    <div class="files-notes-bar">
+        @BarStart
+        @if (CanWrite)
+        {
+            <label class="btn btn-tonal file-trigger" title="@Texts.Get("files.help")">
+                @if (busy)
+                {
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                }
+                else
+                {
+                    <AppIcon Name="plus" Size="16" />
+                }
+                @Texts.Get("files.add")
+                <InputFile class="visually-hidden" accept="@AttachmentUpload.Accept" OnChange="UploadAsync" disabled="@busy" />
+            </label>
+        }
+        @BarEnd
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (files is null)
+    {
+        <LoadingState />
+    }
+    else if (files.Count > 0)
+    {
+        <ul class="file-pills" aria-label="@TitleText">
+            @foreach (var file in files)
+            {
+                <li class="file-pill" @key="file.Id">
+                    <a href="@($"/api/files/{file.Id}/content")" download="@file.FileName" title="@Details(file)"><AppIcon Name="file-text" Size="16" /> @file.FileName</a>
+                    <small>@CredentialLabels.Size(file.SizeBytes)</small>
+                    @if (CanWrite)
+                    {
+                        <ConfirmAction Icon="x" AriaLabel="@Texts.Get("notes.panel.delete-file", file.FileName)" Disabled="@busy" OnConfirm="() => DeleteAsync(file)">@Texts.Get("common.delete")</ConfirmAction>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+else
+{
 <section class="settings-group" aria-label="@TitleText">
     <h3>@TitleText</h3>
 
@@ -75,6 +126,7 @@
         </div>
     }
 </section>
+}
 
 @code {
     private readonly string inputId = "file-" + Guid.NewGuid().ToString("N")[..8];
@@ -93,7 +145,19 @@
 
     [Parameter] public string? EmptyText { get; set; }
 
+    /// <summary>Tek panel görünümü: başlık, tablo ve boş durum çizilmez.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>Compact görünümünde "Dosya ekle" düğmesinin solundaki içerik.</summary>
+    [Parameter] public RenderFragment? BarStart { get; set; }
+
+    /// <summary>Compact görünümünde "Dosya ekle" düğmesinin sağındaki içerik.</summary>
+    [Parameter] public RenderFragment? BarEnd { get; set; }
+
     private string TitleText => Title ?? Texts.Get("files.title");
+
+    private string Details(StoredFileDto file) =>
+        $"{Texts.Get(file.ScanStatus == "Clean" ? "files.scan.clean" : "files.scan.notScanned")} · {file.CreatedAt.ToLocalTime():dd.MM.yyyy HH:mm}";
 
     /// <summary>Dosya sayısı değişince (yükleme, silme) çağrılır.</summary>
     [Parameter] public EventCallback<int> CountChanged { get; set; }
