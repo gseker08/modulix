@@ -499,6 +499,9 @@ internal static class OrdersMessages
     /// <summary>Tekliften sipariş oluşturma.</summary>
     public static class FromQuote
     {
+        public static ServerMessage ReadPermissionNeeded(string read) =>
+            ServerMessage.Of("orders.server.from-quote.read-permission-needed", "Teklifin sipariş durumunu görmek için '{0}' izni gerekir.", read);
+
         public static ServerMessage PartyMismatch =>
             ServerMessage.Of("orders.server.from-quote.party-mismatch", "Teklifin müşterisi ortak müşteri kaydıyla eşleşmedi; sipariş oluşturulamaz.");
 

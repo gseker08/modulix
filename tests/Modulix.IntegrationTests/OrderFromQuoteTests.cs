@@ -333,6 +333,92 @@ public class OrderFromQuoteTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.NotEqual(HttpStatusCode.Created, other.StatusCode);
     }
 
+    [Fact]
+    public async Task Status_shows_ordered_and_remaining_quantities_and_preview_matches_creation_without_writing()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var accepted = await AcceptedQuoteAsync(admin, s.CompanyId, ("Cihaz", 4m, 1000m, 20m, null), ("Montaj", 1m, 300m, 0m, null));
+        var statusUrl = $"/api/orders/from-quote/{accepted.Id}/status";
+
+        var before = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.Equal((false, false, 4300m, 0m, 4300m), (before.PartiallyConverted, before.FullyConverted, before.AcceptedNet, before.OrderedNet, before.RemainingNet));
+        Assert.Empty(before.Orders);
+        var device = before.Lines.Single(l => l.Name == "Cihaz").LineKey;
+        var assembly = before.Lines.Single(l => l.Name == "Montaj").LineKey;
+
+        // Önizleme yazmaz: sipariş ve defter aynı kalır.
+        var partial = new CreateOrderFromQuoteRequest("Partial", [new(device, 1m)]);
+        var response = await admin.PostAsJsonAsync($"/api/orders/from-quote/{accepted.Id}/preview", partial);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var planned = (await response.Content.ReadFromJsonAsync<OrderFromQuotePreviewDto>())!;
+        Assert.Equal((1000m, 3300m), (planned.NetTotal, planned.RemainingNet));
+        var unchanged = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.Empty(unchanged.Orders);
+        Assert.All(unchanged.Lines, l => Assert.Equal(0m, l.OrderedQuantity));
+        Assert.Empty((await admin.GetFromJsonAsync<PagedResult<OrderDto>>("/api/orders/orders"))!.Items);
+
+        var first = await CreateAsync(admin, accepted.Id, partial);
+        Assert.Equal(planned.NetTotal, first.NetTotal);
+
+        var mid = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.Equal((true, false, 1000m, 3300m), (mid.PartiallyConverted, mid.FullyConverted, mid.OrderedNet, mid.RemainingNet));
+        var deviceLine = mid.Lines.Single(l => l.LineKey == device);
+        Assert.Equal((4m, 1m, 3m), (deviceLine.AcceptedQuantity, deviceLine.OrderedQuantity, deviceLine.RemainingQuantity));
+        var listed = Assert.Single(mid.Orders);
+        Assert.Equal((first.Id, first.Number, "Draft", "NotStarted", 1000m), (listed.Id, listed.Number, listed.Status, listed.FulfillmentStatus, listed.Net));
+
+        await CreateAsync(admin, accepted.Id, new CreateOrderFromQuoteRequest("Partial", [new(device, 3m), new(assembly, 1m)]));
+        var done = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.Equal((false, true, 4300m, 0m), (done.PartiallyConverted, done.FullyConverted, done.OrderedNet, done.RemainingNet));
+        Assert.Equal(2, done.Orders.Count);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/orders/from-quote/{accepted.Id}/preview", partial)).StatusCode);
+
+        // Teklifin durumu değişmez.
+        Assert.Equal("Accepted", (await admin.GetFromJsonAsync<QuoteDto>($"/api/crm/quotes/{accepted.Id}"))!.Status);
+    }
+
+    [Fact]
+    public async Task Status_and_preview_respect_financials_tenant_permission_and_acceptance()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        using var noFinancials = await LoginAsync(a.NoFinancials);
+        var accepted = await AcceptedQuoteAsync(adminA, a.CompanyId, ("Kurulum", 2m, 100m, 20m, null));
+        await CreateAsync(adminA, accepted.Id, new CreateOrderFromQuoteRequest("Partial",
+            [new((await adminA.GetFromJsonAsync<OrderSourceDto>($"/api/orders/from-quote/{accepted.Id}"))!.Lines.Single().StableKey, 1m)]));
+        var statusUrl = $"/api/orders/from-quote/{accepted.Id}/status";
+        var previewUrl = $"/api/orders/from-quote/{accepted.Id}/preview";
+
+        // Finansal izni olmayan okuyucu miktarları görür, tutarları görmez.
+        var seen = (await noFinancials.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.True(seen.PartiallyConverted);
+        Assert.Null(seen.AcceptedNet);
+        Assert.Null(seen.OrderedNet);
+        Assert.Null(seen.RemainingNet);
+        Assert.Null(Assert.Single(seen.Orders).Net);
+        Assert.Equal(HttpStatusCode.Forbidden, (await noFinancials.PostAsJsonAsync(previewUrl, new CreateOrderFromQuoteRequest())).StatusCode);
+
+        // Başka tenant göremez (404).
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync(statusUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.PostAsJsonAsync(previewUrl, new CreateOrderFromQuoteRequest())).StatusCode);
+
+        // Sipariş okuma izni olmayan 403.
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        await factory.SetModuleAsync(tenant.Id, "orders", enabled: true);
+        var outsider = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, [Modulix.Modules.Crm.CrmModule.Permissions.QuotesRead], Scope.All, outsider);
+        using var client = await LoginAsync(outsider);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(statusUrl)).StatusCode);
+
+        // Kabul edilmemiş teklifin durumu yoktur.
+        var presented = await PresentedQuoteAsync(adminA, a.CompanyId, ("Kurulum", 1m, 100m, 0m, null));
+        Assert.Equal(HttpStatusCode.NotFound, (await adminA.GetAsync($"/api/orders/from-quote/{presented.Id}/status")).StatusCode);
+    }
+
     private async Task<OrderDto> CreateAsync(HttpClient client, Guid quoteId, CreateOrderFromQuoteRequest request)
     {
         var response = await client.PostAsJsonAsync($"/api/orders/from-quote/{quoteId}", request);

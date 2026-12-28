@@ -136,6 +136,23 @@ public sealed record OrderSourceDto(
     string? DeliveryAddress, string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms, bool CustomerLinked, bool FullyConverted,
     IReadOnlyList<OrderSourceLineDto> Lines, IReadOnlyList<string> Warnings, IReadOnlyList<string> Blockers, IReadOnlyList<ExistingOrderDto> ExistingOrders);
 
+/// <param name="Net">Finansal alan izni yoksa null.</param>
+public sealed record OrderFromQuoteOrderDto(Guid Id, string Number, string Status, string FulfillmentStatus, DateTimeOffset CreatedAt, decimal? Net);
+
+public sealed record OrderFromQuoteLineStatusDto(
+    Guid LineKey, int Position, string Name, string? Unit, decimal AcceptedQuantity, decimal OrderedQuantity, decimal RemainingQuantity,
+    bool IsPackageComponent = false, Guid? ParentLineKey = null);
+
+/// <summary>Kabul edilmiş teklifin sipariş durumu. Tutarlar finansal alan izni yoksa null; paket bileşenleri durum bayraklarına girmez.</summary>
+public sealed record OrderFromQuoteStatusDto(
+    Guid QuoteId, string Currency, bool PartiallyConverted, bool FullyConverted, decimal? AcceptedNet, decimal? OrderedNet, decimal? RemainingNet,
+    IReadOnlyList<OrderFromQuoteOrderDto> Orders, IReadOnlyList<OrderFromQuoteLineStatusDto> Lines);
+
+public sealed record OrderFromQuoteLineNetDto(Guid LineKey, decimal Quantity, decimal Net);
+
+/// <summary>Yazmadan dönüşüm hesabı: bu siparişin neti ve sonrasında teklifte kalan net.</summary>
+public sealed record OrderFromQuotePreviewDto(string Currency, decimal NetTotal, decimal RemainingNet, IReadOnlyList<OrderFromQuoteLineNetDto> Lines);
+
 // ---- Doğrudan (tekliften bağımsız) sipariş
 
 /// <summary>

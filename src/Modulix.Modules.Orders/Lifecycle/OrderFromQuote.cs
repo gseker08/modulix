@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
@@ -7,6 +8,7 @@ using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Orders.Domain;
 using Modulix.Modules.Orders.Records;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Shared.Orders;
 
 namespace Modulix.Modules.Orders.Lifecycle;
 
@@ -55,6 +57,12 @@ public interface IOrderFromQuote
     Task<RecordResult<OrderSourcePreview>> PreviewAsync(Guid quoteId, CancellationToken cancellationToken);
 
     Task<RecordResult<RecordData>> CreateAsync(Guid quoteId, OrderFromQuoteOptions options, CancellationToken cancellationToken);
+
+    /// <summary>Teklifin sipariş durumu (salt okuma; sipariş okuma izni yeter, tutarlar yalnız finansal izinle).</summary>
+    Task<RecordResult<OrderFromQuoteStatusDto>> StatusAsync(Guid quoteId, CancellationToken cancellationToken);
+
+    /// <summary>Dönüşüm hesabını yazmadan çalıştırır: bu siparişin neti ve sonrasında kalan net.</summary>
+    Task<RecordResult<OrderFromQuotePreviewDto>> CalculateAsync(Guid quoteId, OrderFromQuoteOptions options, CancellationToken cancellationToken);
 }
 
 internal sealed class OrderFromQuote(
@@ -288,6 +296,95 @@ internal sealed class OrderFromQuote(
         }, cancellationToken);
     }
 
+    public async Task<RecordResult<OrderFromQuoteStatusDto>> StatusAsync(Guid quoteId, CancellationToken cancellationToken)
+    {
+        var granted = await access.GetPermissionsAsync(cancellationToken);
+        if (!granted.Contains(OrdersModule.Permissions.OrdersRead))
+        {
+            return RecordResult<OrderFromQuoteStatusDto>.Fail(RecordErrorCode.PermissionDenied,
+                OrdersMessages.FromQuote.ReadPermissionNeeded(OrdersModule.Permissions.OrdersRead));
+        }
+
+        var (quote, error) = await ReadQuoteAsync<OrderFromQuoteStatusDto>(quoteId, cancellationToken);
+        if (quote is null)
+        {
+            return error!;
+        }
+
+        var financials = granted.Contains(OrdersModule.Permissions.FinancialsRead);
+        var ledger = await LedgerAsync(quoteId, cancellationToken);
+        var lines = quote.Lines.OrderBy(l => l.Position).Select(l =>
+        {
+            var state = ledger.TryGetValue(l.StableKey, out var s) ? s : ConsumptionState.For(l);
+            return new OrderFromQuoteLineStatusDto(
+                l.StableKey, l.Position, l.Name, l.Unit, state.AcceptedQuantity, state.ConvertedQuantity, state.RemainingQuantity,
+                l.IsPackageComponent, l.ParentStableKey);
+        }).ToList();
+
+        // Paket bileşenleri durum hesabına girmez (bileşensiz alınmış eski siparişler açık görünmez).
+        var counted = lines.Where(l => !l.IsPackageComponent).ToList();
+        var taken = counted.Any(l => l.OrderedQuantity > 0m);
+        var open = counted.Any(l => l.RemainingQuantity > 0m);
+        var ordered = ledger.Values.Sum(s => s.ConvertedNet);
+
+        return RecordResult<OrderFromQuoteStatusDto>.Ok(new OrderFromQuoteStatusDto(
+            quote.QuoteId, quote.Currency, taken && open, counted.Count > 0 && !open,
+            financials ? quote.NetTotal : null, financials ? ordered : null, financials ? quote.NetTotal - ordered : null,
+            await OrdersOfQuoteAsync(quoteId, financials, cancellationToken), lines));
+    }
+
+    public async Task<RecordResult<OrderFromQuotePreviewDto>> CalculateAsync(
+        Guid quoteId, OrderFromQuoteOptions options, CancellationToken cancellationToken)
+    {
+        var (quote, error) = await LoadAsync<OrderFromQuotePreviewDto>(quoteId, cancellationToken);
+        if (quote is null)
+        {
+            return error!;
+        }
+
+        if (quote.PartyId is null)
+        {
+            var message = OrdersMessages.FromQuote.PartyMismatch;
+            return RecordResult<OrderFromQuotePreviewDto>.Fail(RecordErrorCode.ValidationFailed, message, [new RecordFieldError("quoteId", message)]);
+        }
+
+        var ledger = await LedgerAsync(quoteId, cancellationToken);
+        var mode = string.IsNullOrWhiteSpace(options.Mode) ? ConversionMode.Full : options.Mode;
+        var plan = OrderConversionPlanner.Plan(quote.Lines, mode, options.Lines, ledger);
+        if (!plan.IsSuccess)
+        {
+            return RecordResult<OrderFromQuotePreviewDto>.Fail(
+                plan.Error == PlanErrorKind.Conflict ? RecordErrorCode.Conflict : RecordErrorCode.ValidationFailed,
+                plan.Message!, [new RecordFieldError(plan.Field!, plan.Message!)]);
+        }
+
+        var net = plan.Lines.Sum(l => l.Net);
+        return RecordResult<OrderFromQuotePreviewDto>.Ok(new OrderFromQuotePreviewDto(
+            quote.Currency, net, quote.NetTotal - ledger.Values.Sum(s => s.ConvertedNet) - net,
+            [.. plan.Lines.Select(l => new OrderFromQuoteLineNetDto(l.Source.StableKey, l.Quantity, l.Net))]));
+    }
+
+    /// <summary>Durum ekranının sipariş listesi: görünürlük kayıt boru hattından; oluşturma anı kayıt değerlerinde olmadığı için ayrıca okunur.</summary>
+    private async Task<IReadOnlyList<OrderFromQuoteOrderDto>> OrdersOfQuoteAsync(Guid quoteId, bool financials, CancellationToken cancellationToken)
+    {
+        var result = await pipeline.QueryAsync(
+            new RecordQuery(OrdersModule.Entities.Order, 1, 100, null, new Dictionary<string, string> { ["sourceQuoteId"] = quoteId.ToString() }), cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return [];
+        }
+
+        var ids = result.Value!.Items.Select(o => o.Id).ToList();
+        var created = await storeContext.Data.Set<SalesOrder>().AsNoTracking().Where(o => ids.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, o => o.CreatedAt, cancellationToken);
+        return [.. result.Value.Items
+            .Select(o => new OrderFromQuoteOrderDto(
+                o.Id, o.Values["number"]?.GetValue<string>() ?? string.Empty, o.Values["status"]?.GetValue<string>() ?? string.Empty,
+                o.Values["fulfillmentStatus"]?.GetValue<string>() ?? string.Empty, created.GetValueOrDefault(o.Id),
+                financials ? o.Values["netTotal"]?.GetValue<decimal>() : null))
+            .OrderBy(o => o.CreatedAt)];
+    }
+
     private async Task<Dictionary<Guid, ConsumptionState>> LedgerAsync(Guid quoteId, CancellationToken cancellationToken) =>
         (await reader.ConsumptionsAsync(quoteId, cancellationToken)).ToDictionary(
             c => c.LineKey, c => new ConsumptionState(c.AcceptedQuantity, c.AcceptedNet, c.AcceptedTax, c.ConvertedQuantity, c.ConvertedNet, c.ConvertedTax));
@@ -313,6 +410,12 @@ internal sealed class OrderFromQuote(
                 OrdersMessages.FromQuote.PermissionsNeeded(OrdersModule.Permissions.OrdersCreate, OrdersModule.Permissions.FinancialsRead)));
         }
 
+        return await ReadQuoteAsync<T>(quoteId, cancellationToken);
+    }
+
+    /// <summary>Kaynak, bölüm ve kabul denetimi (izin çağıranda denetlenir).</summary>
+    private async Task<(AcceptedQuote? Quote, RecordResult<T>? Error)> ReadQuoteAsync<T>(Guid quoteId, CancellationToken cancellationToken)
+    {
         if (quotes is null)
         {
             return (null, RecordResult<T>.Fail(RecordErrorCode.NotFound, OrdersMessages.FromQuote.SourceUnavailable));

@@ -1,0 +1,97 @@
+@* Kabul edilmiş teklifin "Siparişler" sekmesi: açılan siparişler ve kalem bazında kalan miktar. Veri sipariş modülünün durum ucundan gelir;
+   tutarlar finansal izin yoksa null döner ve çizilmez. *@
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">@Texts.Get("crm.quoteDetail.orders.title")</h2>
+    @if (CanCreate && !Status.FullyConverted)
+    {
+        <a class="btn btn-primary" href="siparisler/tekliften/@Status.QuoteId">@Texts.Get("crm.quoteDetail.orders.create-remaining")</a>
+    }
+</div>
+
+@if (Status.Orders.Count == 0)
+{
+    <EmptyState Compact="true" />
+}
+else
+{
+    <div class="table-frame">
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.orders.title")</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@Texts.Get("orders.col.order")</th>
+                    <th scope="col">@Texts.Get("admin.audit.date")</th>
+                    <th scope="col">@Texts.Get("crm.quoteDetail.orders.col.status")</th>
+                    <th scope="col">@Texts.Get("crm.quoteDetail.orders.col.delivery")</th>
+                    @if (ShowAmounts) { <th scope="col" class="text-end">@Texts.Get("orders.detail.col.net")</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var order in Status.Orders)
+                {
+                    <tr>
+                        <td data-label="@Texts.Get("orders.col.order")" class="primary"><a href="siparisler/@order.Id">@order.Number</a></td>
+                        <td data-label="@Texts.Get("admin.audit.date")">@CrmLabels.Time(order.CreatedAt)</td>
+                        <td data-label="@Texts.Get("crm.quoteDetail.orders.col.status")"><span class="badge stage-@OrderLabels.StatusBadge(order.Status)">@OrderLabels.Label(OrderLabels.Statuses, order.Status)</span></td>
+                        <td data-label="@Texts.Get("crm.quoteDetail.orders.col.delivery")"><span class="badge stage-@OrderLabels.FulfillmentBadge(order.FulfillmentStatus)">@OrderLabels.Label(OrderLabels.Fulfillments, order.FulfillmentStatus)</span></td>
+                        @if (ShowAmounts) { <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@OrderLabels.Money(order.Net, Status.Currency)</td> }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2 class="h6 mt-3">@Texts.Get("crm.quoteDetail.orders.remaining-title")</h2>
+<div class="table-frame">
+    <table class="table record-table">
+        <caption class="visually-hidden">@Texts.Get("crm.quoteDetail.orders.remaining-title")</caption>
+        <thead>
+            <tr>
+                <th scope="col">@Texts.Get("orders.change.col.line")</th>
+                <th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.accepted")</th>
+                <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.orders.col.ordered")</th>
+                <th scope="col" class="text-end">@Texts.Get("orders.fromquote.col.remaining")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in OrderPackageLines.Arrange(Status.Lines, l => l.LineKey, l => l.IsPackageComponent ? l.ParentLineKey : null))
+            {
+                <tr>
+                    <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
+                        @if (line.IsPackageComponent)
+                        {
+                            <span aria-hidden="true">↳ </span> @line.Name <span class="badge stage-open">@Texts.Get("orders.line.component-badge")</span>
+                        }
+                        else
+                        {
+                            @line.Name
+                        }
+                    </td>
+                    <td data-label="@Texts.Get("orders.fromquote.col.accepted")" class="text-end">@OrderLabels.Quantity(line.AcceptedQuantity, line.Unit)</td>
+                    <td data-label="@Texts.Get("crm.quoteDetail.orders.col.ordered")" class="text-end">@OrderLabels.Quantity(line.OrderedQuantity, line.Unit)</td>
+                    <td data-label="@Texts.Get("orders.fromquote.col.remaining")" class="text-end"><strong>@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (ShowAmounts)
+{
+    <p class="d-flex flex-wrap justify-content-end gap-4 mt-3">
+        <span>@Texts.Get("crm.quoteDetail.orders.accepted-net") <strong>@OrderLabels.Money(Status.AcceptedNet, Status.Currency)</strong></span>
+        <span>@Texts.Get("crm.quoteDetail.orders.col.ordered") <strong>@OrderLabels.Money(Status.OrderedNet, Status.Currency)</strong></span>
+        <span>@Texts.Get("orders.fromquote.col.remaining") <strong>@OrderLabels.Money(Status.RemainingNet, Status.Currency)</strong></span>
+    </p>
+}
+
+@code {
+    [Parameter, EditorRequired] public OrderFromQuoteStatusDto Status { get; set; } = default!;
+
+    /// <summary>Oluşturma ve finansal izin (kalan yoksa düğme yine çizilmez).</summary>
+    [Parameter] public bool CanCreate { get; set; }
+
+    private bool ShowAmounts => Status.AcceptedNet is not null;
+}

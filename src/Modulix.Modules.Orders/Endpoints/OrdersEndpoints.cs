@@ -73,6 +73,19 @@ internal static class OrdersEndpoints
                 ? Results.Ok(JsonSerializer.Deserialize<OrderSourceDto>(JsonSerializer.Serialize(result.Value, Json), Json))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        fromQuote.MapGet("/{quoteId:guid}/status", async (Guid quoteId, IOrderFromQuote service, CancellationToken ct) =>
+        {
+            var result = await service.StatusAsync(quoteId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
+        // Yazmaz (yolu /preview ile biter: salt okunur lisansta da çalışır). Oluşturma ve finansal izin serviste denetlenir.
+        fromQuote.MapPost("/{quoteId:guid}/preview", async (Guid quoteId, CreateOrderFromQuoteRequest r, IOrderFromQuote service, CancellationToken ct) =>
+        {
+            var result = await service.CalculateAsync(quoteId, new OrderFromQuoteOptions(
+                string.IsNullOrWhiteSpace(r.Mode) ? ConversionMode.Full : r.Mode,
+                r.Lines?.Select(l => new ConversionLineRequest(l.LineKey, l.Quantity)).ToList()), ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(OrdersModule.Permissions.OrdersRead);
         fromQuote.MapPost("/{quoteId:guid}", async (Guid quoteId, CreateOrderFromQuoteRequest r, IOrderFromQuote service, CancellationToken ct) =>
         {
             var result = await service.CreateAsync(quoteId, new OrderFromQuoteOptions(
