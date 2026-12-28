@@ -2276,6 +2276,7 @@
   "crm.priceCalculator.field.manual": "Manual discount (%)",
   "crm.priceCalculator.field.display": "Display currency",
   "crm.priceCalculator.calculate": "Calculate",
+  "crm.priceCalculator.clear": "Clear",
   "crm.priceCalculator.priceListVersion": "{0} (version {1})",
   "crm.priceCalculator.quantityValue": "{0} ({1} in base unit)",
   "crm.priceCalculator.row.listTotal": "List amount",

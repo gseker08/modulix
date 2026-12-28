@@ -2276,6 +2276,7 @@
   "crm.priceCalculator.field.manual": "Əl ilə endirim (%)",
   "crm.priceCalculator.field.display": "Göstərmə valyutası",
   "crm.priceCalculator.calculate": "Hesabla",
+  "crm.priceCalculator.clear": "Təmizlə",
   "crm.priceCalculator.priceListVersion": "{0} (versiya {1})",
   "crm.priceCalculator.quantityValue": "{0} (əsas vahiddə {1})",
   "crm.priceCalculator.row.listTotal": "Siyahı məbləği",
