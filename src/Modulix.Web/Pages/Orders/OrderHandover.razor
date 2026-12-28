@@ -121,117 +121,130 @@
             }
         </section>
 
-        <form id="handover-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("orders.handover-page.tabs-label")" />
-            <fieldset disabled="@(!Editable || busy)">
-                <legend class="visually-hidden">@Texts.Get("orders.handover-page.legend")</legend>
+        <TabBar Tabs="PageTabs" State="pageTabs" Label="@Texts.Get("orders.handover-page.page-tabs")" />
+
+        <TabPanel State="pageTabs" Key="@TabForm">
+            <form id="handover-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 @if (!Editable)
                 {
                     <p class="text-muted">@Texts.Get(h.Status == "Accepted" ? "orders.handover-page.locked-accepted" : "orders.handover-page.locked-sent")</p>
                 }
-                <TabPanel State="tabs" Key="form-kapsam">
-                <div class="form-grid">
-                    <div class="span-12"><label class="form-label" for="f-scope">@Texts.Get("orders.handover-page.f.scope")</label><textarea id="f-scope" class="form-control" rows="2" maxlength="4000" @bind="form.Scope"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-out">@Texts.Get("orders.handover-page.f.out-of-scope")</label><textarea id="f-out" class="form-control" rows="2" maxlength="4000" @bind="form.OutOfScope"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-deliverables">@Texts.Get("orders.handover-page.f.deliverables")</label><textarea id="f-deliverables" class="form-control" rows="2" maxlength="4000" @bind="form.Deliverables"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-commitments">@Texts.Get("orders.header-field.commitments")</label><textarea id="f-commitments" class="form-control" rows="2" maxlength="4000" @bind="form.Commitments"></textarea></div>
-                </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-lokasyon">
-                <div class="form-grid">
-                    <div class="span-12"><label class="form-label" for="f-location">@Texts.Get("orders.handover-page.f.location")</label><input id="f-location" class="form-control" maxlength="1000" @bind="form.Location" /></div>
-                    <div class="span-4"><label class="form-label" for="f-contact">@Texts.Get("orders.handover-page.f.contact")</label><input id="f-contact" class="form-control" maxlength="300" @bind="form.ContactName" /></div>
-                    <div class="span-4"><label class="form-label" for="f-phone">@Texts.Get("orders.handover-page.f.phone")</label><input id="f-phone" class="form-control" maxlength="300" @bind="form.ContactPhone" /></div>
-                    <div class="span-4"><label class="form-label" for="f-email">@Texts.Get("orders.handover-page.f.email")</label><input id="f-email" type="email" class="form-control" maxlength="254" @bind="form.ContactEmail" /><FieldError Field="contactEmail" Errors="errors" /></div>
-                    <div class="span-12"><small class="text-muted">@Texts.Get("orders.handover-page.contact-note")</small></div>
-                </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-tarih">
-                <div class="form-grid">
-                    <div class="span-4"><label class="form-label" for="f-start">@Texts.Get("orders.handover-page.f.start")</label><input id="f-start" type="date" class="form-control" @bind="form.TargetStartDate" /></div>
-                    <div class="span-4"><label class="form-label" for="f-end">@Texts.Get("orders.handover-page.f.end")</label><input id="f-end" type="date" class="form-control" @bind="form.TargetEndDate" /><FieldError Field="targetEndDate" Errors="errors" /></div>
-                    <div class="span-4">
-                        <label class="form-label" for="f-priority">@Texts.Get("orders.handover-page.f.priority")</label>
-                        <select id="f-priority" class="form-select" @bind="form.Priority">
-                            @foreach (var p in OrderLabels.Priorities) { <option value="@p.Key">@p.Label</option> }
-                        </select>
+                @* Sayfa sekmelerinin altında ikinci sekme sırası olmaz: form bölümleri solda dikey çizilir. *@
+                <div class="side-layout form-side">
+                <SideTabs Tabs="SideItems" State="tabs" Label="@Texts.Get("orders.handover-page.tabs-label")" />
+                <div class="side-content">
+                <fieldset disabled="@(!Editable || busy)">
+                    <legend class="visually-hidden">@Texts.Get("orders.handover-page.legend")</legend>
+                    <TabPanel State="tabs" Key="form-kapsam">
+                    <div class="form-grid">
+                        <div class="span-12"><label class="form-label" for="f-scope">@Texts.Get("orders.handover-page.f.scope")</label><textarea id="f-scope" class="form-control" rows="2" maxlength="4000" @bind="form.Scope"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-out">@Texts.Get("orders.handover-page.f.out-of-scope")</label><textarea id="f-out" class="form-control" rows="2" maxlength="4000" @bind="form.OutOfScope"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-deliverables">@Texts.Get("orders.handover-page.f.deliverables")</label><textarea id="f-deliverables" class="form-control" rows="2" maxlength="4000" @bind="form.Deliverables"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-commitments">@Texts.Get("orders.header-field.commitments")</label><textarea id="f-commitments" class="form-control" rows="2" maxlength="4000" @bind="form.Commitments"></textarea></div>
                     </div>
-                    <div class="span-6"><label class="form-label" for="f-resp">@Texts.Get("orders.handover-page.f.responsible")</label><LookupPicker Id="f-resp" LookupKey="orders.handover.responsible" @bind-Value="form.ResponsibleUserId" Placeholder="—" ReadOnly="@(!Editable)" /></div>
-                    <div class="span-6"><label class="form-label" for="f-team">@Texts.Get("orders.handover-page.f.team")</label><input id="f-team" class="form-control" maxlength="300" @bind="form.ResponsibleTeam" /></div>
-                    <div class="span-12"><small class="text-muted">@Texts.Get("orders.handover-page.responsible-note")</small></div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-lokasyon">
+                    <div class="form-grid">
+                        <div class="span-12"><label class="form-label" for="f-location">@Texts.Get("orders.handover-page.f.location")</label><input id="f-location" class="form-control" maxlength="1000" @bind="form.Location" /></div>
+                        <div class="span-4"><label class="form-label" for="f-contact">@Texts.Get("orders.handover-page.f.contact")</label><input id="f-contact" class="form-control" maxlength="300" @bind="form.ContactName" /></div>
+                        <div class="span-4"><label class="form-label" for="f-phone">@Texts.Get("orders.handover-page.f.phone")</label><input id="f-phone" class="form-control" maxlength="300" @bind="form.ContactPhone" /></div>
+                        <div class="span-4"><label class="form-label" for="f-email">@Texts.Get("orders.handover-page.f.email")</label><input id="f-email" type="email" class="form-control" maxlength="254" @bind="form.ContactEmail" /><FieldError Field="contactEmail" Errors="errors" /></div>
+                        <div class="span-12"><small class="text-muted">@Texts.Get("orders.handover-page.contact-note")</small></div>
+                    </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-tarih">
+                    <div class="form-grid">
+                        <div class="span-4"><label class="form-label" for="f-start">@Texts.Get("orders.handover-page.f.start")</label><input id="f-start" type="date" class="form-control" @bind="form.TargetStartDate" /></div>
+                        <div class="span-4"><label class="form-label" for="f-end">@Texts.Get("orders.handover-page.f.end")</label><input id="f-end" type="date" class="form-control" @bind="form.TargetEndDate" /><FieldError Field="targetEndDate" Errors="errors" /></div>
+                        <div class="span-4">
+                            <label class="form-label" for="f-priority">@Texts.Get("orders.handover-page.f.priority")</label>
+                            <select id="f-priority" class="form-select" @bind="form.Priority">
+                                @foreach (var p in OrderLabels.Priorities) { <option value="@p.Key">@p.Label</option> }
+                            </select>
+                        </div>
+                        <div class="span-6"><label class="form-label" for="f-resp">@Texts.Get("orders.handover-page.f.responsible")</label><LookupPicker Id="f-resp" LookupKey="orders.handover.responsible" @bind-Value="form.ResponsibleUserId" Placeholder="—" ReadOnly="@(!Editable)" /></div>
+                        <div class="span-6"><label class="form-label" for="f-team">@Texts.Get("orders.handover-page.f.team")</label><input id="f-team" class="form-control" maxlength="300" @bind="form.ResponsibleTeam" /></div>
+                        <div class="span-12"><small class="text-muted">@Texts.Get("orders.handover-page.responsible-note")</small></div>
+                    </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-belge">
+                    <div class="form-grid">
+                        <div class="span-12"><label class="form-label" for="f-docs">@Texts.Get("orders.handover-page.f.documents")</label><textarea id="f-docs" class="form-control" rows="2" maxlength="4000" @bind="form.RequiredDocuments"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-pre">@Texts.Get("orders.handover-page.f.prerequisites")</label><textarea id="f-pre" class="form-control" rows="2" maxlength="4000" @bind="form.CustomerPrerequisites"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-pay">@Texts.Get("orders.handover-page.f.payment")</label><textarea id="f-pay" class="form-control" rows="2" maxlength="4000" @bind="form.PaymentConditions"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-risks">@Texts.Get("orders.handover-page.f.risks")</label><textarea id="f-risks" class="form-control" rows="2" maxlength="4000" @bind="form.Risks"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-special">@Texts.Get("orders.handover-page.f.special")</label><textarea id="f-special" class="form-control" rows="2" maxlength="4000" @bind="form.SpecialRequests"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-deps">@Texts.Get("orders.handover-page.f.dependencies")</label><textarea id="f-deps" class="form-control" rows="2" maxlength="4000" @bind="form.Dependencies"></textarea></div>
+                    </div>
+                    </TabPanel>
+                    <TabPanel State="tabs" Key="form-kabul">
+                    <div class="form-grid">
+                        <div class="span-12"><label class="form-label" for="f-complete">@Texts.Get("orders.handover-page.f.completion")</label><textarea id="f-complete" class="form-control" rows="2" maxlength="4000" @bind="form.CompletionCriteria"></textarea></div>
+                        <div class="span-12"><label class="form-label" for="f-accept">@Texts.Get("orders.handover-page.f.acceptance")</label><textarea id="f-accept" class="form-control" rows="2" maxlength="4000" @bind="form.AcceptanceCriteria"></textarea></div>
+                    </div>
+                    </TabPanel>
+                </fieldset>
                 </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-belge">
-                <div class="form-grid">
-                    <div class="span-12"><label class="form-label" for="f-docs">@Texts.Get("orders.handover-page.f.documents")</label><textarea id="f-docs" class="form-control" rows="2" maxlength="4000" @bind="form.RequiredDocuments"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-pre">@Texts.Get("orders.handover-page.f.prerequisites")</label><textarea id="f-pre" class="form-control" rows="2" maxlength="4000" @bind="form.CustomerPrerequisites"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-pay">@Texts.Get("orders.handover-page.f.payment")</label><textarea id="f-pay" class="form-control" rows="2" maxlength="4000" @bind="form.PaymentConditions"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-risks">@Texts.Get("orders.handover-page.f.risks")</label><textarea id="f-risks" class="form-control" rows="2" maxlength="4000" @bind="form.Risks"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-special">@Texts.Get("orders.handover-page.f.special")</label><textarea id="f-special" class="form-control" rows="2" maxlength="4000" @bind="form.SpecialRequests"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-deps">@Texts.Get("orders.handover-page.f.dependencies")</label><textarea id="f-deps" class="form-control" rows="2" maxlength="4000" @bind="form.Dependencies"></textarea></div>
                 </div>
-                </TabPanel>
-                <TabPanel State="tabs" Key="form-kabul">
-                <div class="form-grid">
-                    <div class="span-12"><label class="form-label" for="f-complete">@Texts.Get("orders.handover-page.f.completion")</label><textarea id="f-complete" class="form-control" rows="2" maxlength="4000" @bind="form.CompletionCriteria"></textarea></div>
-                    <div class="span-12"><label class="form-label" for="f-accept">@Texts.Get("orders.handover-page.f.acceptance")</label><textarea id="f-accept" class="form-control" rows="2" maxlength="4000" @bind="form.AcceptanceCriteria"></textarea></div>
-                </div>
-                </TabPanel>
-            </fieldset>
-        </form>
+            </form>
+        </TabPanel>
 
-        <section aria-labelledby="checklist-title">
-            <h2 id="checklist-title">@Texts.Get("orders.handover-page.checklist")</h2>
-            <ul class="list-unstyled">
-                @foreach (var item in detail.Items)
+        <TabPanel State="pageTabs" Key="@TabChecklist">
+            <section aria-labelledby="checklist-title">
+                <h2 id="checklist-title">@Texts.Get("orders.handover-page.checklist")</h2>
+                <ul class="list-unstyled">
+                    @foreach (var item in detail.Items)
+                    {
+                        <li class="form-check">
+                            <input class="form-check-input" type="checkbox" id="item-@item.Id" checked="@item.IsDone" disabled="@(!Editable || busy)" @onchange="e => ToggleAsync(item, (bool)e.Value!)" />
+                            <label class="form-check-label" for="item-@item.Id">@item.Text@(item.IsRequired ? null : Texts.Get("orders.handover-page.optional"))</label>
+                            @if (item.IsDone && item.DoneAt is { } doneAt) { <small class="text-muted"> · @Lookups.MemberName(item.DoneBy), @CrmLabels.Time(doneAt)</small> }
+                            @if (Editable && !item.IsDefault)
+                            {
+                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@busy" OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (Editable)
                 {
-                    <li class="form-check">
-                        <input class="form-check-input" type="checkbox" id="item-@item.Id" checked="@item.IsDone" disabled="@(!Editable || busy)" @onchange="e => ToggleAsync(item, (bool)e.Value!)" />
-                        <label class="form-check-label" for="item-@item.Id">@item.Text@(item.IsRequired ? null : Texts.Get("orders.handover-page.optional"))</label>
-                        @if (item.IsDone && item.DoneAt is { } doneAt) { <small class="text-muted"> · @Lookups.MemberName(item.DoneBy), @CrmLabels.Time(doneAt)</small> }
-                        @if (Editable && !item.IsDefault)
-                        {
-                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("common.delete")" Disabled="@busy" OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
-                        }
-                    </li>
+                    <form class="search" novalidate @onsubmit="AddItemAsync" @onsubmit:preventDefault>
+                        <label class="visually-hidden" for="new-item">@Texts.Get("orders.handover-page.new-item")</label>
+                        <input id="new-item" class="form-control" maxlength="300" placeholder="@Texts.Get("orders.handover-page.new-item-placeholder")" @bind="newItem" />
+                        <button type="submit" class="btn btn-outline-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(newItem))">@Texts.Get("orders.handover-page.add-item")</button>
+                    </form>
                 }
-            </ul>
-            @if (Editable)
-            {
-                <form class="search" novalidate @onsubmit="AddItemAsync" @onsubmit:preventDefault>
-                    <label class="visually-hidden" for="new-item">@Texts.Get("orders.handover-page.new-item")</label>
-                    <input id="new-item" class="form-control" maxlength="300" placeholder="@Texts.Get("orders.handover-page.new-item-placeholder")" @bind="newItem" />
-                    <button type="submit" class="btn btn-outline-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(newItem))">@Texts.Get("orders.handover-page.add-item")</button>
-                </form>
-            }
-        </section>
+            </section>
+        </TabPanel>
 
-        <section aria-labelledby="handover-history-title">
-            <h2 id="handover-history-title">@Texts.Get("orders.handover-page.history")</h2>
-            <div class="table-frame">
-                <table class="table record-table history-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">@Texts.Get("admin.audit.date")</th>
-                            <th scope="col">@Texts.Get("admin.lookups.user")</th>
-                            <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
-                            <th scope="col">@Texts.Get("common.history.col.note")</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var e in detail.History)
-                        {
+        <TabPanel State="pageTabs" Key="@TabHistory">
+            <section aria-labelledby="handover-history-title">
+                <h2 id="handover-history-title">@Texts.Get("orders.handover-page.history")</h2>
+                <div class="table-frame">
+                    <table class="table record-table history-table">
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(e.At)</td>
-                                <td data-label="@Texts.Get("admin.lookups.user")">@(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</td>
-                                <td data-label="@Texts.Get("admin.automationRun.col.action")">@HistoryLabel(e.Kind)@(e.Round > 0 ? Texts.Get("orders.handover-page.round-note", e.Round) : null)</td>
-                                <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@e.Note</td>
+                                <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                                <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                                <th scope="col">@Texts.Get("common.history.col.note")</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in detail.History)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(e.At)</td>
+                                    <td data-label="@Texts.Get("admin.lookups.user")">@(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</td>
+                                    <td data-label="@Texts.Get("admin.automationRun.col.action")">@HistoryLabel(e.Kind)@(e.Round > 0 ? Texts.Get("orders.handover-page.round-note", e.Round) : null)</td>
+                                    <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@e.Note</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </TabPanel>
     }
 </AuthGate>
 
@@ -245,6 +258,31 @@
 
     // Her kayıt formu sekmelidir; hatalı alan içeren sekme "!" rozeti taşır, kayıt denemesinden sonra hatalı ilk sekme açılır.
     private readonly TabState tabs = new("form-kapsam");
+
+    private const string TabForm = "devir";
+    private const string TabChecklist = "kontrol";
+    private const string TabHistory = "gecmis";
+
+    private readonly TabState pageTabs = new(TabForm);
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(TabForm, Texts.Get("orders.handover-page.tab.form"), Errors: errors?.Count ?? 0),
+        new(TabChecklist, Texts.Get("orders.handover-page.checklist"), detail?.Items.Count),
+        new(TabHistory, Texts.Get("common.history.tab")),
+    ];
+
+    private IReadOnlyList<SideTabItem> SideItems =>
+        [.. FormTabs.Select(t => new SideTabItem(t.Key, t.Label, SectionIcon(t.Key), Errors: t.Errors))];
+
+    private static string SectionIcon(string key) => key switch
+    {
+        "form-kapsam" => "target",
+        "form-lokasyon" => "map-pin",
+        "form-tarih" => "calendar",
+        "form-belge" => "file-text",
+        _ => "check-circle",
+    };
 
     private int ErrorCount(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
 
@@ -358,6 +396,8 @@
         busy = false;
         failed = !result.IsSuccess;
         errors = result.FieldErrors;
+        // Kaydet ikonu her sekmede görünür: alan hatası gizli sekmede kalmasın.
+        pageTabs.RevealFirstFailing(PageTabs);
         tabs.RevealFirstFailing(FormTabs);
         notice = result.IsSuccess ? Texts.Get("orders.handover-page.saved") : result.Error;
         await LoadAsync();

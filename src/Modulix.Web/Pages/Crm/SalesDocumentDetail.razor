@@ -183,9 +183,11 @@
             </div>
         }
 
-        @if (document is not null)
+        @if (document is not null && tabs.Rendered(TabHistory))
         {
-            <RecordHistory EntityKey="@CrmEntityKeys.SalesDocument" RecordId="document.Id" Version="document.Version" />
+            <div role="tabpanel" id="tabpanel-@TabHistory" aria-labelledby="tab-@TabHistory" class="record-tabpanel" hidden="@tabs.Hidden(TabHistory)">
+                <RecordHistory EntityKey="@CrmEntityKeys.SalesDocument" RecordId="document.Id" Version="document.Version" />
+            </div>
         }
     }
 </AuthGate>
@@ -194,6 +196,7 @@
     private const string TabGeneral = "genel";
     private const string TabLinks = "baglantilar";
     private const string TabFiles = "dosyalar";
+    private const string TabHistory = "gecmis";
     private const string Url = "/api/crm/sales-documents";
     private const string LinksUrl = "/api/crm/sales-document-links";
     private const string ProductType = "Product";
@@ -240,6 +243,7 @@
         new(TabGeneral, Texts.Get("crm.salesDocs.tab.general")),
         new(TabLinks, Texts.Get("crm.salesDocs.tab.links"), links.Count),
         new(TabFiles, Texts.Get("crm.salesDocs.tab.files")),
+        new(TabHistory, Texts.Get("common.history.tab")),
     ];
 
     private string Get(string key) => texts.GetValueOrDefault(key) ?? string.Empty;
