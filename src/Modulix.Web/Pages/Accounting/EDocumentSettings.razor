@@ -10,6 +10,13 @@
 <PageTitle>@Texts.Get("nav.app.accounting.e-document-settings") · Modulix</PageTitle>
 
 <AuthGate Module="@AccountingAccess.ModuleKey" Permission="@AccountingAccess.EDocumentsRead">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur (RecordActions); Sil formun altında kalır. *@
+    <div class="record-actions-dock">
+        @if (Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature) && !loading && Session.Companies.Count > 0 && !ReadOnly)
+        {
+            <RecordActions IsDirty="() => dirty" Busy="saving" Disabled="busy" FormId="edocument-settings-form" />
+        }
+    </div>
     <PageHeader Title="@Texts.Get("nav.app.accounting.e-document-settings")" Icon="badge-check" Subtitle="@Texts.Get("accounting.edoc.settings.intro")" />
 
     @if (!Session.IsFeatureOpen(AccountingAccess.EDocumentsFeature))
@@ -26,8 +33,7 @@
     }
     else
     {
-        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
-            <UnsavedChanges IsDirty="() => dirty" />
+        <form id="edocument-settings-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
             @if (message is not null)
             {
                 <div class="alert alert-danger" role="alert">@message</div>
@@ -146,20 +152,10 @@
                 </FormSection>
             </TabPanel>
 
-            @if (!ReadOnly)
+            @if (!ReadOnly && profile is not null)
             {
                 <div class="form-actions">
-                    @if (profile is not null)
-                    {
-                        <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.edoc.settings.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
-                    }
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(saving ? "true" : "false")">
-                        @if (saving)
-                        {
-                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                        }
-                        @Texts.Get("common.save")
-                    </button>
+                    <ConfirmAction Icon="trash" Disabled="busy" Question="@Texts.Get("accounting.edoc.settings.delete-question")" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
                 </div>
             }
         </form>
