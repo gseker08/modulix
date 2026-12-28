@@ -722,10 +722,8 @@
             {
             <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
             <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.notes")">
-            <AttachmentPanel @key="(Id, filesVersion)" EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
-
-            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-            <NotesPanel ParentEntityKey="@CrmEntityKeys.Opportunity" ParentId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
+            @* Dosyalar ve ekli notlar (ADR-0040, ADR-0057) tek kartta. *@
+            <RecordFilesNotes EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" FilesVersion="filesVersion" />
             </div>
             </div>
             }

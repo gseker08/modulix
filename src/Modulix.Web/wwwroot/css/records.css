@@ -686,6 +686,37 @@ section[aria-labelledby] > h2 {
         color: var(--mx-text-secondary);
     }
 
+/* ---- Dosya ve notlar tek paneli (RecordFilesNotes) ---- */
+.files-notes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mx-space-3);
+    padding: var(--mx-space-4);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+    .files-notes .alert {
+        margin: 0;
+    }
+
+.files-notes-part {
+    display: contents;
+}
+
+.files-notes-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+}
+
+.files-notes-summary {
+    flex: 1 1 12rem;
+    color: var(--mx-text-secondary);
+}
+
 .note-toolbar > .view-tabs {
     flex: 1 1 16rem;
     min-width: 0;

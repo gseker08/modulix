@@ -214,3 +214,4 @@ Kalıcı olarak silen ya da ilişkiyi kaldıran hiçbir düğme tek tıkla çal�
 - `NotesPanel`: her not `note-card` (başlık `note-head`: avatar + yazar + `note-date`; yazar için sağda `note-actions`: ataş, kalem, çöp). Ekler `ul.file-pills` > `li.file-pill` (indirme bağlantısı, boyut, yazar için `ConfirmAction Icon="x"`).
 - Dosya seçen düğme: `label.btn.file-trigger` içinde `visually-hidden` `InputFile` (klavye odağı etikette görünür).
 - `ShowAllFiles="true"`: "Notlar" / "Bütün dosyalar" `ViewTabs` görünümü (`note-toolbar`); sekme sayfasında başlık tekrar yazılmaz.
+- `RecordFilesNotes` (teklif ve fırsat "Dosya ve notlar" sekmesi): tek kart (`files-notes`). Üstte `files-notes-bar` (özet + `btn-tonal` "Dosya ekle" / "Not ekle"), altında kayıt dosyaları `file-pill` olarak (silme `ConfirmAction`), sonra not kartları. Ayrı başlık ve boş durum kartı yoktur. İçeride `AttachmentPanel Compact` ve `NotesPanel Embedded` kullanılır.
