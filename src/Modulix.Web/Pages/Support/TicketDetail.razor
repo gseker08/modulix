@@ -33,10 +33,11 @@
                 {
                     <a class="btn btn-outline-secondary" href="@RelatedHref">@Texts.Get("support.detail.openRelated")</a>
                 }
+                <TicketActionsPanel @key="@(("actions", ticket.Id))" Ticket="ticket" Changed="OnChangedAsync" Failed="error => actionError = error" />
             </div>
         </div>
 
-        <TicketActionsPanel @key="@(("actions", ticket.Id))" Ticket="ticket" Changed="OnChangedAsync" />
+        <Notice Text="@actionError" Failed="true" />
 
         <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("support.detail.tabs")" />
 
@@ -289,6 +290,9 @@
         messages = (await Api.GetAsync<List<TicketMessageDto>>($"/api/support/tickets/{Id}/messages")).Value ?? [];
         history = (await Api.GetAsync<List<TicketHistoryDto>>($"/api/support/tickets/{Id}/history")).Value ?? [];
     }
+
+    /// <summary>Pencere açmayan talep işleminin hatası (başlığın altında).</summary>
+    private string? actionError;
 
     private async Task OnChangedAsync(TicketDto updated)
     {

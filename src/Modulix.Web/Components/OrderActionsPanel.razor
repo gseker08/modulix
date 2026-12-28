@@ -1,62 +1,42 @@
 @* Sipariş durum işlemleri: kural sunucuda uygulanır; bu bileşen yalnızca sunucunun eylem listesini (izin, ön koşul, gerekçe) gösterir. *@
 @inject ApiClient Api
+@inject ToastService Toasts
 
-<section class="mb-3" aria-labelledby="order-actions-title">
-    <h2 id="order-actions-title">@Texts.Get("orders.actions.title")</h2>
-    <Notice Text="@message" Failed="@failed" />
-    @if (actions is null)
-    {
-        <LoadingState />
-    }
-    else if (actions.Count == 0)
-    {
-        <EmptyState Compact="true" Title="@Texts.Get("orders.actions.none")" />
-    }
-    else
-    {
-        <div class="header-actions" role="group" aria-label="@Texts.Get("orders.actions.group")">
-            @foreach (var action in actions)
-            {
-                <button type="button" class="btn @(OrderLabels.IsDanger(action.Action) ? "btn-outline-danger" : OrderLabels.IsPrimary(action.Action) ? "btn-primary" : "btn-outline-secondary")"
-                        disabled="@(!action.Allowed || busy)" aria-pressed="@(selected == action.Action ? "true" : "false")" aria-describedby="@(action.Allowed ? null : $"why-{action.Action}")"
-                        @onclick="() => Choose(action)">@OrderLabels.Action(action.Action)</button>
-            }
-        </div>
-        @if (actions.Any(a => !a.Allowed))
+@if (actions is { Count: > 0 } loaded)
+{
+    <HeaderActions Label="@Texts.Get("orders.actions.group")" Any="loaded.Any(a => a.Allowed && a != Primary)" Blocked="Blocked">
+        @foreach (var action in loaded.Where(a => a.Allowed && a != Primary))
         {
-            <details class="small text-muted mt-2">
-                <summary>@Texts.Get("common.blockedActions", actions.Count(a => !a.Allowed))</summary>
-                <ul>
-                    @foreach (var blocked in actions.Where(a => !a.Allowed))
+            <button type="button" class="view-menu-item @(OrderLabels.IsDanger(action.Action) ? "is-danger" : null)" role="menuitem" disabled="@busy" @onclick="() => Choose(action)">@OrderLabels.Action(action.Action)</button>
+        }
+    </HeaderActions>
+    @if (Primary is { } primary)
+    {
+        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => Choose(primary)">@OrderLabels.Action(primary.Action)</button>
+    }
+
+    @if (selectedAction is { RequiresReason: true })
+    {
+        <Modal KeepOpen="true" Open="true" Title="@OrderLabels.Action(selectedAction.Action)" Subtitle="@Order.Number" OnClose="Cancel">
+            <ChildContent>
+                <Notice Text="@message" Failed="true" />
+                <form id="order-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
+                    <label class="form-label" for="action-reason">@Texts.Get("orders.actions.reason", OrderLabels.Action(selectedAction.Action))</label>
+                    <textarea id="action-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
+                    @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
+                    @if (selectedAction.Action is "cancel")
                     {
-                        <li id="why-@blocked.Action"><strong>@OrderLabels.Action(blocked.Action):</strong> @blocked.Message</li>
+                        <p class="small text-muted mt-1">@Texts.Get("orders.actions.cancel-note")</p>
                     }
-                </ul>
-            </details>
-        }
-
-        @if (selectedAction is { RequiresReason: true })
-        {
-            <Modal KeepOpen="true" Open="true" Title="@OrderLabels.Action(selectedAction.Action)" Subtitle="@Order.Number" OnClose="Cancel">
-                <ChildContent>
-                    <form id="order-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
-                        <label class="form-label" for="action-reason">@Texts.Get("orders.actions.reason", OrderLabels.Action(selectedAction.Action))</label>
-                        <textarea id="action-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
-                        @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
-                        @if (selectedAction.Action is "cancel")
-                        {
-                            <p class="small text-muted mt-1">@Texts.Get("orders.actions.cancel-note")</p>
-                        }
-                    </form>
-                </ChildContent>
-                <Footer>
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                    <button type="submit" form="order-action-form" class="btn @(OrderLabels.IsDanger(selectedAction.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.actions.confirm", OrderLabels.Action(selectedAction.Action))</button>
-                </Footer>
-            </Modal>
-        }
+                </form>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="order-action-form" class="btn @(OrderLabels.IsDanger(selectedAction.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.actions.confirm", OrderLabels.Action(selectedAction.Action))</button>
+            </Footer>
+        </Modal>
     }
-</section>
+}
 
 @code {
     [Parameter, EditorRequired] public OrderDto Order { get; set; } = default!;
@@ -64,15 +44,22 @@
     /// <summary>Eylem uygulandıktan sonra güncel sipariş (üst ekran kendini yeniler).</summary>
     [Parameter] public EventCallback<OrderDto> Changed { get; set; }
 
+    /// <summary>Pencere açmayan işlem reddedilince sunucunun iletisi, yeni denemede null; sayfa başlığın altında gösterir (pencere açıkken ileti pencerededir).</summary>
+    [Parameter] public EventCallback<string?> Failed { get; set; }
+
     private List<OrderActionDto>? actions;
     private string? selected;
     private string reason = string.Empty;
     private string? reasonError;
     private string? message;
-    private bool failed;
     private bool busy;
     private Guid loadedFor;
     private long loadedVersion;
+
+    /// <summary>Yapılabilir ilk birincil adım: menünün yanında dolu düğmedir (ekranda tek).</summary>
+    private OrderActionDto? Primary => actions?.FirstOrDefault(a => a.Allowed && OrderLabels.IsPrimary(a.Action));
+
+    private IReadOnlyList<(string Label, string? Reason)> Blocked => [.. (actions ?? []).Where(a => !a.Allowed).Select(a => (OrderLabels.Action(a.Action), (string?)a.Message))];
 
     private OrderActionDto? selectedAction => actions?.FirstOrDefault(a => a.Action == selected);
 
@@ -96,7 +83,7 @@
         reason = string.Empty;
         if (action.RequiresReason)
         {
-            selected = selected == action.Action ? null : action.Action;
+            selected = action.Action;
             return;
         }
 
@@ -107,6 +94,7 @@
     private void Cancel()
     {
         selected = null;
+        message = null;
         reasonError = null;
     }
 
@@ -121,18 +109,23 @@
 
         busy = true;
         message = null;
+        await Failed.InvokeAsync(null);
         var result = await Api.PostAsync<OrderDto>($"/api/orders/orders/{Order.Id}/{action.Action}", new OrderTransitionRequest(Order.Version, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()));
         busy = false;
         if (!result.IsSuccess)
         {
-            failed = true;
-            message = result.Error;
+            if (action.RequiresReason)
+            {
+                message = result.Error;
+                return;
+            }
+
             selected = null;
+            await Failed.InvokeAsync(result.Error);
             return;
         }
 
-        failed = false;
-        message = Texts.Get("orders.actions.done", OrderLabels.Action(action.Action));
+        Toasts.Success(Texts.Get("orders.actions.done", OrderLabels.Action(action.Action)));
         selected = null;
         reason = string.Empty;
         await Changed.InvokeAsync(result.Value!);

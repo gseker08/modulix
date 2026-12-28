@@ -1,112 +1,88 @@
 @* Talep durum işlemleri: kural sunucuda uygulanır; bu bileşen yalnızca sunucunun eylem listesini (izin, ön koşul, gerekçe) gösterir ve eylemin girdilerini toplar. *@
 @inject ApiClient Api
+@inject ToastService Toasts
 @inject CrmLookups Lookups
 
-<section aria-labelledby="ticket-actions-title">
-    <h2 id="ticket-actions-title">@Texts.Get("support.actionsPanel.title")</h2>
-    @if (!(selectedAction is { } open && NeedsInput(open)))
-    {
-        <Notice Text="@message" Failed="@failed" />
-    }
-    @if (actions is null)
-    {
-        <LoadingState />
-    }
-    else if (actions.Count == 0)
-    {
-        <EmptyState Compact="true" Title="@Texts.Get("support.actionsPanel.none")" />
-    }
-    else
-    {
-        <div class="header-actions" role="group" aria-label="@Texts.Get("support.actionsPanel.group")">
-            @foreach (var action in actions)
-            {
-                <button type="button" class="btn @(SupportLabels.IsDanger(action.Action) ? "btn-outline-danger" : SupportLabels.IsPrimary(action.Action) ? "btn-primary" : "btn-outline-secondary")"
-                        disabled="@(!action.Allowed || busy)" aria-pressed="@(selected == action.Action ? "true" : "false")" aria-describedby="@(action.Allowed ? null : $"why-{action.Action}")"
-                        @onclick="() => Choose(action)">@SupportLabels.Action(action.Action)</button>
-            }
-        </div>
-        @if (actions.Any(a => !a.Allowed))
+@if (actions is { Count: > 0 } loaded)
+{
+    <HeaderActions Label="@Texts.Get("support.actionsPanel.group")" Any="loaded.Any(a => a.Allowed && a != Primary)" Blocked="Blocked">
+        @foreach (var action in loaded.Where(a => a.Allowed && a != Primary))
         {
-            <details class="small text-muted mt-2">
-                <summary>@Texts.Get("common.blockedActions", actions.Count(a => !a.Allowed))</summary>
-                <ul>
-                    @foreach (var blocked in actions.Where(a => !a.Allowed))
-                    {
-                        <li id="why-@blocked.Action"><strong>@SupportLabels.Action(blocked.Action):</strong> @blocked.Message</li>
-                    }
-                </ul>
-            </details>
+            <button type="button" class="view-menu-item @(SupportLabels.IsDanger(action.Action) ? "is-danger" : null)" role="menuitem" disabled="@busy" @onclick="() => Choose(action)">@SupportLabels.Action(action.Action)</button>
         }
+    </HeaderActions>
+    @if (Primary is { } primary)
+    {
+        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => Choose(primary)">@SupportLabels.Action(primary.Action)</button>
+    }
 
-        @if (selectedAction is { } current && NeedsInput(current))
-        {
-            <Modal KeepOpen="true" Open="true" Title="@SupportLabels.Action(current.Action)" Subtitle="@Ticket.Number" Class="form-dialog" OnClose="Cancel">
-                <ChildContent>
-                    <Notice Text="@message" Failed="@failed" />
-                    <form id="ticket-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
-                        @switch (current.Action)
-                        {
-                            case "assign":
-                                <label class="form-label" for="act-owner">@Texts.Get("common.field.owner")</label>
-                                <LookupPicker Id="act-owner" LookupKey="support.ticket.owner" @bind-Value="ownerId" Placeholder="@Texts.Get("support.actionsPanel.chooseOwner")" />
-                                <label class="form-label mt-2" for="act-queue">@Texts.Get("support.actionsPanel.queueOptional")</label>
-                                <LookupPicker Id="act-queue" LookupKey="support.ticket.queue" @bind-Value="queueId" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
-                                <FieldError Field="ownerId" Errors="fieldErrors" />
-                                break;
-                            case "transfer":
-                                <label class="form-label" for="act-queue">@Texts.Get("support.actionsPanel.transferQueue")</label>
-                                <LookupPicker Id="act-queue" LookupKey="support.ticket.queue" @bind-Value="queueId" Required="true" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
-                                <FieldError Field="queueId" Errors="fieldErrors" />
-                                <label class="form-label mt-2" for="act-owner">@Texts.Get("support.actionsPanel.newOwnerOptional")</label>
-                                <LookupPicker Id="act-owner" LookupKey="support.ticket.owner" @bind-Value="ownerId" Placeholder="@Texts.Get("support.actionsPanel.ownerResets")" />
-                                break;
-                            case "resolve":
-                                <label class="form-label" for="act-code">@Texts.Get("support.actionsPanel.resolutionCode")</label>
-                                <select id="act-code" class="form-select" @bind="resolutionCode">
-                                    <option value="">@Texts.Get("common.choose")</option>
-                                    @foreach (var c in Lookups.Choices(SupportLabels.ResolutionCodeList)) { <option value="@c.Key">@c.Label</option> }
-                                </select>
-                                <FieldError Field="resolutionCode" Errors="fieldErrors" />
-                                <label class="form-label mt-2" for="act-note">@Texts.Get("support.actionsPanel.resolutionNote")</label>
-                                <textarea id="act-note" class="form-control" rows="3" maxlength="4000" @bind="resolutionNote"></textarea>
-                                <FieldError Field="resolutionNote" Errors="fieldErrors" />
-                                @if (IsComplaint)
-                                {
-                                    <label class="form-label mt-2" for="act-root">@Texts.Get("support.actionsPanel.rootCause")</label>
-                                    <textarea id="act-root" class="form-control" rows="2" maxlength="4000" @bind="rootCause"></textarea>
-                                    <FieldError Field="rootCause" Errors="fieldErrors" />
-                                    <label class="form-label mt-2" for="act-corrective">@Texts.Get("support.actionsPanel.corrective")</label>
-                                    <textarea id="act-corrective" class="form-control" rows="2" maxlength="4000" @bind="correctiveAction"></textarea>
-                                    <FieldError Field="correctiveAction" Errors="fieldErrors" />
-                                }
-                                break;
-                            case "set-priority":
-                                <label class="form-label" for="act-priority">@Texts.Get("support.actionsPanel.newPriority")</label>
-                                <select id="act-priority" class="form-select" @bind="priority">
-                                    <option value="">@Texts.Get("common.choose")</option>
-                                    @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
-                                </select>
-                                <FieldError Field="priority" Errors="fieldErrors" />
-                                <p class="small text-muted mt-1">@Texts.Get("support.actionsPanel.priorityHelp")</p>
-                                break;
-                        }
-                        @if (current.RequiresReason)
-                        {
-                            <label class="form-label mt-2" for="act-reason">@Texts.Get("orders.change.reason")</label>
-                            <textarea id="act-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
-                            @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
-                        }
-                    </form>
-                </ChildContent>
-                <Footer>
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                    <button type="submit" form="ticket-action-form" class="btn @(SupportLabels.IsDanger(current.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.actionsPanel.confirm", SupportLabels.Action(current.Action))</button>
-                </Footer>
-            </Modal>
-        }
+    @if (selectedAction is { } current && NeedsInput(current))
+    {
+        <Modal KeepOpen="true" Open="true" Title="@SupportLabels.Action(current.Action)" Subtitle="@Ticket.Number" Class="form-dialog" OnClose="Cancel">
+            <ChildContent>
+                <Notice Text="@message" Failed="true" />
+                <form id="ticket-action-form" class="record-form" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
+                    @switch (current.Action)
+                    {
+                        case "assign":
+                            <label class="form-label" for="act-owner">@Texts.Get("common.field.owner")</label>
+                            <LookupPicker Id="act-owner" LookupKey="support.ticket.owner" @bind-Value="ownerId" Placeholder="@Texts.Get("support.actionsPanel.chooseOwner")" />
+                            <label class="form-label mt-2" for="act-queue">@Texts.Get("support.actionsPanel.queueOptional")</label>
+                            <LookupPicker Id="act-queue" LookupKey="support.ticket.queue" @bind-Value="queueId" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
+                            <FieldError Field="ownerId" Errors="fieldErrors" />
+                            break;
+                        case "transfer":
+                            <label class="form-label" for="act-queue">@Texts.Get("support.actionsPanel.transferQueue")</label>
+                            <LookupPicker Id="act-queue" LookupKey="support.ticket.queue" @bind-Value="queueId" Required="true" Placeholder="@Texts.Get("support.actionsPanel.chooseQueue")" />
+                            <FieldError Field="queueId" Errors="fieldErrors" />
+                            <label class="form-label mt-2" for="act-owner">@Texts.Get("support.actionsPanel.newOwnerOptional")</label>
+                            <LookupPicker Id="act-owner" LookupKey="support.ticket.owner" @bind-Value="ownerId" Placeholder="@Texts.Get("support.actionsPanel.ownerResets")" />
+                            break;
+                        case "resolve":
+                            <label class="form-label" for="act-code">@Texts.Get("support.actionsPanel.resolutionCode")</label>
+                            <select id="act-code" class="form-select" @bind="resolutionCode">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var c in Lookups.Choices(SupportLabels.ResolutionCodeList)) { <option value="@c.Key">@c.Label</option> }
+                            </select>
+                            <FieldError Field="resolutionCode" Errors="fieldErrors" />
+                            <label class="form-label mt-2" for="act-note">@Texts.Get("support.actionsPanel.resolutionNote")</label>
+                            <textarea id="act-note" class="form-control" rows="3" maxlength="4000" @bind="resolutionNote"></textarea>
+                            <FieldError Field="resolutionNote" Errors="fieldErrors" />
+                            @if (IsComplaint)
+                            {
+                                <label class="form-label mt-2" for="act-root">@Texts.Get("support.actionsPanel.rootCause")</label>
+                                <textarea id="act-root" class="form-control" rows="2" maxlength="4000" @bind="rootCause"></textarea>
+                                <FieldError Field="rootCause" Errors="fieldErrors" />
+                                <label class="form-label mt-2" for="act-corrective">@Texts.Get("support.actionsPanel.corrective")</label>
+                                <textarea id="act-corrective" class="form-control" rows="2" maxlength="4000" @bind="correctiveAction"></textarea>
+                                <FieldError Field="correctiveAction" Errors="fieldErrors" />
+                            }
+                            break;
+                        case "set-priority":
+                            <label class="form-label" for="act-priority">@Texts.Get("support.actionsPanel.newPriority")</label>
+                            <select id="act-priority" class="form-select" @bind="priority">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var (key, label) in SupportLabels.Priorities) { <option value="@key">@label</option> }
+                            </select>
+                            <FieldError Field="priority" Errors="fieldErrors" />
+                            <p class="small text-muted mt-1">@Texts.Get("support.actionsPanel.priorityHelp")</p>
+                            break;
+                    }
+                    @if (current.RequiresReason)
+                    {
+                        <label class="form-label mt-2" for="act-reason">@Texts.Get("orders.change.reason")</label>
+                        <textarea id="act-reason" class="form-control" rows="2" maxlength="500" @bind="reason" aria-invalid="@(reasonError is not null ? "true" : null)"></textarea>
+                        @if (reasonError is not null) { <div class="invalid-feedback d-block" role="alert">@reasonError</div> }
+                    }
+                </form>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="ticket-action-form" class="btn @(SupportLabels.IsDanger(current.Action) ? "btn-danger" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.actionsPanel.confirm", SupportLabels.Action(current.Action))</button>
+            </Footer>
+        </Modal>
     }
-</section>
+}
 
 @code {
     [Parameter, EditorRequired] public TicketDto Ticket { get; set; } = default!;
@@ -114,12 +90,14 @@
     /// <summary>Eylem uygulandıktan sonra güncel talep (üst ekran kendini yeniler).</summary>
     [Parameter] public EventCallback<TicketDto> Changed { get; set; }
 
+    /// <summary>Pencere açmayan işlem reddedilince sunucunun iletisi, yeni denemede null; sayfa başlığın altında gösterir (pencere açıkken ileti pencerededir).</summary>
+    [Parameter] public EventCallback<string?> Failed { get; set; }
+
     private List<TicketActionDto>? actions;
     private string? selected;
     private string reason = string.Empty;
     private string? reasonError;
     private string? message;
-    private bool failed;
     private bool busy;
     private bool lookupsLoaded;
     private Guid loadedFor;
@@ -132,6 +110,11 @@
     private string correctiveAction = string.Empty;
     private string priority = string.Empty;
     private IReadOnlyDictionary<string, string[]>? fieldErrors;
+
+    /// <summary>Yapılabilir ilk birincil adım: menünün yanında dolu düğmedir (ekranda tek).</summary>
+    private TicketActionDto? Primary => actions?.FirstOrDefault(a => a.Allowed && SupportLabels.IsPrimary(a.Action));
+
+    private IReadOnlyList<(string Label, string? Reason)> Blocked => [.. (actions ?? []).Where(a => !a.Allowed).Select(a => (SupportLabels.Action(a.Action), (string?)a.Message))];
 
     private TicketActionDto? selectedAction => actions?.FirstOrDefault(a => a.Action == selected);
 
@@ -169,7 +152,7 @@
         resolutionCode = resolutionNote = rootCause = correctiveAction = priority = string.Empty;
         if (NeedsInput(action))
         {
-            selected = selected == action.Action ? null : action.Action;
+            selected = action.Action;
             return;
         }
 
@@ -197,6 +180,7 @@
         busy = true;
         message = null;
         fieldErrors = null;
+        await Failed.InvokeAsync(null);
         var body = new TicketActionRequest(
             Ticket.Version, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), ownerId, queueId, Blank(resolutionCode), Blank(resolutionNote),
             Blank(rootCause), Blank(correctiveAction), Blank(priority));
@@ -204,15 +188,19 @@
         busy = false;
         if (!result.IsSuccess)
         {
-            failed = true;
-            message = result.Error;
-            fieldErrors = result.FieldErrors;
-            if (!NeedsInput(action)) { selected = null; }
+            if (NeedsInput(action))
+            {
+                message = result.Error;
+                fieldErrors = result.FieldErrors;
+                return;
+            }
+
+            selected = null;
+            await Failed.InvokeAsync(result.Error);
             return;
         }
 
-        failed = false;
-        message = Texts.Get("support.actionsPanel.done", SupportLabels.Action(action.Action));
+        Toasts.Success(Texts.Get("support.actionsPanel.done", SupportLabels.Action(action.Action)));
         selected = null;
         reason = string.Empty;
         await Changed.InvokeAsync(result.Value!);

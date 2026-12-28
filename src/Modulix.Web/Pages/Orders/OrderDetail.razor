@@ -28,12 +28,11 @@
             </div>
             <div class="header-actions">
                 <a class="btn btn-outline-secondary" href="siparisler">@Texts.Get("orders.list.title")</a>
+                <OrderActionsPanel Order="order" Changed="OnActionAsync" Failed="ShowActionError" />
             </div>
         </div>
 
         <Notice Text="@notice" Failed="@noticeFailed" />
-
-        <OrderActionsPanel Order="order" Changed="OnActionAsync" />
 
         <TabBar Tabs="OrderTabs" State="tabs" Label="@Texts.Get("orders.detail.tabs")" />
 
@@ -456,6 +455,12 @@
     {
         order = updated;
         await LoadAsync();
+    }
+
+    private void ShowActionError(string? error)
+    {
+        notice = error;
+        noticeFailed = error is not null;
     }
 
     private void MarkDirty() => dirty = true;

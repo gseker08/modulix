@@ -32,6 +32,18 @@ public class RecordHeaderLayoutTests
         Assert.DoesNotContain("actions-title", source, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Pages/Orders/OrderDetail.razor", "OrderActionsPanel")]
+    [InlineData("Pages/Support/TicketDetail.razor", "TicketActionsPanel")]
+    public void ActionPanels_DrawHeaderMenu(string page, string panel)
+    {
+        string source = Read(page);
+
+        Assert.InRange(source.IndexOf($"<{panel} ", StringComparison.Ordinal), source.IndexOf("class=\"header-actions\"", StringComparison.Ordinal), source.IndexOf("<TabBar", StringComparison.Ordinal));
+        Assert.Contains("Failed=", source, StringComparison.Ordinal);
+        Assert.Contains("Blocked=\"Blocked\"", Read($"Components/{panel}.razor"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void BlockedActions_StayReadableInMenu()
     {
