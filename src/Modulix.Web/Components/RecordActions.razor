@@ -4,10 +4,26 @@
    İkonların adı title + aria-label ile verilir. Değişiklik varken durum yazısı görünür ve Kaydet birincil (dolu) olur;
    değişiklik yokken nötrdür (ekranda dolu düğme yalnızca yapılacak iş varken görünür). *@
 <span class="record-actions" role="group" aria-label="@Texts.Get("form.actions.aria")">
-    <UnsavedChanges IsDirty="IsDirty" />
-    <button type="button" class="btn btn-icon record-action" disabled="@Busy" title="@Texts.Get("form.revert")" aria-label="@Texts.Get("form.revert")" @onclick="OnRevert">
-        <AppIcon Name="undo" Size="18" />
-    </button>
+    @if (ConfirmLeave)
+    {
+        <UnsavedChanges IsDirty="IsDirty" />
+    }
+    else if (IsDirty())
+    {
+        <span class="form-dirty-state" role="status">@Texts.Get("form.unsaved")</span>
+    }
+    @if (CancelHref is not null)
+    {
+        <a class="btn btn-icon record-action" href="@CancelHref" title="@Texts.Get("common.cancel")" aria-label="@Texts.Get("common.cancel")">
+            <AppIcon Name="x" Size="18" />
+        </a>
+    }
+    @if (OnRevert.HasDelegate)
+    {
+        <button type="button" class="btn btn-icon record-action" disabled="@Busy" title="@Texts.Get("form.revert")" aria-label="@Texts.Get("form.revert")" @onclick="OnRevert">
+            <AppIcon Name="undo" Size="18" />
+        </button>
+    }
     @if (FormId is not null)
     {
         <button type="submit" form="@FormId" class="@SaveClass" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : "false")" title="@SaveText" aria-label="@SaveText">
@@ -40,7 +56,14 @@
 
     [Parameter] public EventCallback OnSave { get; set; }
 
+    /// <summary>Geri al; verilmezse düğme çizilmez (sayfa formunda yerine <see cref="CancelHref"/> kullanılır).</summary>
     [Parameter] public EventCallback OnRevert { get; set; }
+
+    /// <summary>İptal bağlantısı (x): sayfadaki kayıt formunda listeye ya da kaydın kendisine döner; verilmezse çizilmez.</summary>
+    [Parameter] public string? CancelHref { get; set; }
+
+    /// <summary>Sayfadan ayrılırken onayı bu bileşen sorar. Sayfanın kendi NavigationLock'u varsa false verilir (onay iki kez sorulmasın).</summary>
+    [Parameter] public bool ConfirmLeave { get; set; } = true;
 
     /// <summary>Kaydet ikonunun adı; verilmezse "Kaydet".</summary>
     [Parameter] public string? SaveLabel { get; set; }

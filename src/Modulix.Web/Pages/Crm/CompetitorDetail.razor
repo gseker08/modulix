@@ -29,6 +29,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (competitor is not null && CanWrite)
+            {
+                <NewRecordLink Href="crm/rakipler/yeni" Title="@Texts.Get("crm.competitors.new")" />
+            }
+            @if (CanWrite)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="competitor-form" Disabled="layout is null" CancelHref="@(competitor is null ? "crm/rakipler" : $"crm/rakipler/{competitor.Id}")" />
+            }
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="shield" Size="24" /></span>
@@ -50,7 +61,6 @@
                     {
                         <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
                     }
-                    <NewRecordLink Href="crm/rakipler/yeni" Title="@Texts.Get("crm.competitors.new")" />
                 </div>
             }
         </div>
@@ -87,7 +97,7 @@
         }
 
         <div role="@(ShowTabs ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(ShowTabs ? "record-tabpanel" : null)" hidden="@(ShowTabs && tabs.Hidden(TabGeneral))">
-            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <form id="competitor-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                 <div class="record-layout">
                     <div class="record-main">
                         <LayoutForm Nested="ShowTabs" Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.competitors.form.sections")">
@@ -120,15 +130,6 @@
                                 }
                             </Field>
                         </LayoutForm>
-
-                        @if (CanWrite)
-                        {
-                            <div class="form-actions">
-                                <UnsavedChanges IsDirty="() => dirty" />
-                                <a class="btn btn-outline-secondary ms-auto" href="@(competitor is null ? "crm/rakipler" : $"crm/rakipler/{competitor.Id}")">@Texts.Get("common.cancel")</a>
-                                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                            </div>
-                        }
                     </div>
                 </div>
             </form>

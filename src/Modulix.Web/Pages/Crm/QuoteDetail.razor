@@ -24,6 +24,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (quote is not null && Session.Can(CrmAccess.QuotesWrite))
+            {
+                <NewRecordLink Href="crm/teklifler/yeni" Title="@Texts.Get("crm.quotes.new")" />
+            }
+            @if (CanEditHeader)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="quote-header-form" Disabled="layout is null" ConfirmLeave="false" SaveLabel="@(quote is null ? Texts.Get("crm.quoteDetail.createDraft") : Texts.Get("common.save"))" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@(quote?.Title ?? Texts.Get("crm.quotes.new"))</h1>
@@ -75,11 +86,7 @@
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @foreach (var action in actions.Where(a => a.Allowed && IsPrimaryAction(a.Action)))
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => RunAsync(action.Action)">@QuoteLabels.Action(action.Action)</button>
-                }
-                @if (quote is not null && Session.Can(CrmAccess.QuotesWrite))
-                {
-                    <NewRecordLink Href="crm/teklifler/yeni" Title="@Texts.Get("crm.quotes.new")" />
+                    <button type="button" class="btn @(dirty ? "btn-tonal" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => RunAsync(action.Action)">@QuoteLabels.Action(action.Action)</button>
                 }
             </div>
         </div>
@@ -136,7 +143,7 @@
         }
 
         <TabPanel State="tabs" Key="@TabGeneral">
-            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <form id="quote-header-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <fieldset>
                     <legend class="visually-hidden">@Texts.Get("crm.quoteDetail.generalInfo")</legend>
                     @if (errors is { Count: > 0 })
@@ -246,15 +253,7 @@
                             </Field>
                         </LayoutForm>
                     </div>
-                </fieldset>
-                @if (CanEditHeader)
-                {
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@(quote is null ? Texts.Get("crm.quoteDetail.createDraft") : Texts.Get("common.save"))</button>
-                        @if (dirty) { <span class="text-muted" role="status">@Texts.Get("crm.quoteDetail.unsaved")</span> }
-                    </div>
-                }
-            </form>
+                </fieldset>            </form>
         </TabPanel>
 
         @if (quote is not null)
