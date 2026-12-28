@@ -105,7 +105,7 @@ public sealed class LinePricePreview
         {
             return new VolumeDiscountHint(Texts.Get("crm.volume.hint",
                 VolumeDiscountText.Rate(calculation.VolumeDiscountPercent, calculation.VolumeDiscountAmount),
-                CrmLabels.Amount(calculation.VolumeDiscountTotal, calculation.Currency)), false);
+                CrmLabels.Amount(calculation.ListTotal - calculation.VolumeDiscountTotal, calculation.Currency)), false);
         }
 
         return stored && storedOverridden == false ? null : new VolumeDiscountHint(Texts.Get("crm.volume.manualHint"), true);
