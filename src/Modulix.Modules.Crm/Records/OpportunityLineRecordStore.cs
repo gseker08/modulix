@@ -255,7 +255,10 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
             StoredOverridden: original?.PriceOverridden,
             CatalogPrice: line is null ? null : LinePricing.UnitPriceOf(line.ListTotal, quantity),
             PreviousCatalogPrice: null,
-            CanManual: canAmounts);
+            CanManual: canAmounts)
+        {
+            RepricesInsteadOfDenying = true,
+        };
 
         // Fiyat listesi yoksa ya da fiyat çözülemiyorsa: yeni satırda ya da ürün değişiminde 0, aksi halde saklı fiyat korunur.
         if (line is null && !input.Explicit)

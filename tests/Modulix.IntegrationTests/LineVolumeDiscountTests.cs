@@ -174,6 +174,83 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal((10m, 0m, 40m), (stored.UnitPrice, stored.VolumeDiscount, stored.LineTotal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_the_manual_price_permission_a_manual_quote_line_cannot_change_quantity_or_unit(bool legacy)
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        ModulixUser admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        ModulixUser rep = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(
+            tenant.Id, ["crm.quotes.read", "crm.quotes.write", "crm.companies.read", "crm.products.read", "crm.prices.read"], rep);
+        using HttpClient adminClient = await LoginAsync(admin);
+        using HttpClient repClient = await LoginAsync(rep);
+        (Guid productId, _, Guid companyId) = await SetUpCatalogAsync(adminClient);
+        MeasureUnitDto box = await PostAsync<MeasureUnitDto>(adminClient, "/api/crm/units", new SaveMeasureUnitRequest("KT", "Kutu", "count", 12m));
+        QuoteDto quote = await NewQuoteAsync(repClient, companyId);
+        QuoteLineDto line = await PostAsync<QuoteLineDto>(adminClient, Lines,
+            new SaveQuoteLineRequest(quote.Id, ProductId: productId, Quantity: 12m, UnitPrice: 9m));
+        if (legacy)
+        {
+            await ClearPriceFlagAsync(tenant.Id, "crm.QuoteLines", line.Id);
+        }
+
+        line = (await repClient.GetFromJsonAsync<QuoteLineDto>($"{Lines}/{line.Id}"))!;
+        SaveQuoteLineRequest[] changes =
+        [
+            Echo(line) with { UnitPrice = null, Quantity = 50m },
+            Echo(line) with { UnitPrice = null, UnitId = box.Id },
+        ];
+        foreach (SaveQuoteLineRequest change in changes)
+        {
+            HttpResponseMessage response = await repClient.PutAsJsonAsync($"{Lines}/{line.Id}", change);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains("unitPrice", await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_the_amount_permission_a_manual_opportunity_line_is_repriced_only_on_a_unit_change(bool legacy)
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        ModulixUser admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        ModulixUser blind = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, ["crm.opportunities.read", "crm.opportunities.write"], Scope.All, blind);
+        using HttpClient adminClient = await LoginAsync(admin);
+        using HttpClient blindClient = await LoginAsync(blind);
+        (Guid productId, _, Guid companyId) = await SetUpCatalogAsync(adminClient);
+        MeasureUnitDto box = await PostAsync<MeasureUnitDto>(adminClient, "/api/crm/units", new SaveMeasureUnitRequest("KT", "Kutu", "count", 12m));
+        OpportunityDto opportunity = await NewOpportunityAsync(adminClient, companyId);
+        OpportunityLineDto line = await PostAsync<OpportunityLineDto>(adminClient, OpportunityLines,
+            new SaveOpportunityLineRequest(opportunity.Id, ProductId: productId, Quantity: 12m, UnitPrice: 9m));
+        if (legacy)
+        {
+            await ClearPriceFlagAsync(tenant.Id, "crm.OpportunityLines", line.Id);
+        }
+
+        OpportunityLineDto hidden = (await blindClient.GetFromJsonAsync<OpportunityLineDto>($"{OpportunityLines}/{line.Id}"))!;
+        hidden = await UpdateOpportunityLineAsync(blindClient, hidden, EchoOpportunity(hidden) with { Quantity = 50m });
+        OpportunityLineDto stored = (await adminClient.GetFromJsonAsync<OpportunityLineDto>($"{OpportunityLines}/{line.Id}"))!;
+        Assert.Equal((9m, true, 0m), (stored.UnitPrice, stored.PriceOverridden, stored.VolumeDiscount));
+
+        await UpdateOpportunityLineAsync(blindClient, hidden, EchoOpportunity(hidden) with { UnitId = box.Id });
+        stored = (await adminClient.GetFromJsonAsync<OpportunityLineDto>($"{OpportunityLines}/{line.Id}"))!;
+        Assert.False(stored.PriceOverridden);
+        Assert.NotEqual(9m, stored.UnitPrice);
+    }
+
+    // Bu alandan önceki satırı taklit eder: "elle fiyat" işareti bilinmiyor.
+    private async Task ClearPriceFlagAsync(Guid tenantId, string table, Guid lineId) =>
+        Assert.Equal(1, await factory.ScalarAsync<int>(
+            tenantId, $"UPDATE {table} SET PriceOverridden = NULL WHERE Id = @id; SELECT @@ROWCOUNT;", ("@id", lineId)));
+
     private static SaveOpportunityLineRequest EchoOpportunity(OpportunityLineDto l) => new(
         l.OpportunityId, l.Name, l.ProductId, l.UnitId, l.UnitName, l.Quantity, l.UnitPrice, l.DiscountKind, l.DiscountValue, l.Description,
         l.Position, l.Version);

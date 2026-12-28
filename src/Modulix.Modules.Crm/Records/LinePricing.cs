@@ -37,6 +37,12 @@ internal sealed record LinePriceInput(
 
     /// <summary>Kullanıcı yeni bir fiyat mı yazdı? Saklı fiyatın geri gönderilmesi sayılmaz.</summary>
     public bool Explicit => SuppliedPrice is not null && (IsNew || SuppliedPrice != StoredPrice);
+
+    /// <summary>
+    /// Fırsat satırı: yetkisiz kullanıcı fiyat alanını göremez ve gönderemez, reddetmek satırı kilitlerdi. Bu yüzden ret yerine birim
+    /// değişiminde fiyat listeden yeniden çözülür, miktar değişiminde elle fiyat korunur.
+    /// </summary>
+    public bool RepricesInsteadOfDenying { get; init; }
 }
 
 internal sealed record LinePriceDecision(decimal UnitPrice, bool? Overridden, LineVolumeAction Discount, bool Denied = false);
@@ -76,6 +82,11 @@ internal static class LinePricing
                 : new LinePriceDecision(stored, true, LineVolumeAction.Clear);
         }
 
+        if (input.RepricesInsteadOfDenying && !input.CanManual && input.UnitChanged && input.CatalogPrice is { } repriced)
+        {
+            return new LinePriceDecision(repriced, false, LineVolumeAction.Apply);
+        }
+
         if (input.StoredOverridden == true)
         {
             // Fiyat boş gönderilirse yetkili kullanıcı katalog fiyatına döner.
@@ -103,8 +114,17 @@ internal static class LinePricing
             : new LinePriceDecision(stored, true, LineVolumeAction.Clear);
     }
 
-    // Elle fiyat korunur. Yetkisiz kullanıcı, miktar ya da birim değiştirirken elle fiyatı geri gönderemez.
-    private static LinePriceDecision Preserve(LinePriceInput input, decimal stored) =>
-        new(stored, true, LineVolumeAction.Clear,
-            Denied: !input.CanManual && input.PriceRelevant && input.SuppliedPrice is not null && input.SuppliedPrice != input.CatalogPrice);
+    // Elle fiyat korunur. Teklifte yetkisiz kullanıcı elle fiyatı, fiyat göndermese de yeni miktar, birim ya da role taşıyamaz; yalnız
+    // yeni katalog fiyatını gönderirse satır sistem fiyatına döner.
+    private static LinePriceDecision Preserve(LinePriceInput input, decimal stored)
+    {
+        if (input.CanManual || !input.PriceRelevant || input.RepricesInsteadOfDenying)
+        {
+            return new LinePriceDecision(stored, true, LineVolumeAction.Clear);
+        }
+
+        return input.SuppliedPrice is { } supplied && supplied == input.CatalogPrice
+            ? new LinePriceDecision(supplied, false, LineVolumeAction.Apply)
+            : new LinePriceDecision(stored, true, LineVolumeAction.Clear, Denied: true);
+    }
 }

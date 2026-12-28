@@ -47,6 +47,43 @@ public class LinePricingTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public void An_unauthorized_quote_user_cannot_carry_a_manual_price_over_without_sending_it(bool? overridden)
+    {
+        LinePriceInput input = Stored(overridden, supplied: null, stored: 8m, previous: 10m);
+
+        Assert.True(LinePricing.Decide(input with { QuantityChanged = true }).Denied);
+        Assert.True(LinePricing.Decide(input with { UnitChanged = true }).Denied);
+        Assert.True(LinePricing.Decide(input with { PackageRoleChanged = true }).Denied);
+        Assert.False(LinePricing.Decide(input).Denied);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public void An_unauthorized_user_sending_the_new_catalog_price_gets_a_system_priced_line(bool? overridden)
+    {
+        LinePriceInput input = Stored(overridden, supplied: 10m, stored: 10m, quantityChanged: true, previous: 12m);
+
+        Assert.Equal(new LinePriceDecision(10m, false, LineVolumeAction.Apply), LinePricing.Decide(input));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public void An_opportunity_line_without_the_amount_permission_is_repriced_on_a_unit_change_only(bool? overridden)
+    {
+        LinePriceInput input = Stored(overridden, supplied: null, stored: 8m, previous: 10m) with { RepricesInsteadOfDenying = true };
+
+        Assert.Equal(new LinePriceDecision(10m, false, LineVolumeAction.Apply), LinePricing.Decide(input with { UnitChanged = true }));
+        Assert.Equal(new LinePriceDecision(8m, true, LineVolumeAction.Clear), LinePricing.Decide(input with { QuantityChanged = true }));
+        Assert.Equal(
+            new LinePriceDecision(8m, true, LineVolumeAction.Clear),
+            LinePricing.Decide(input with { UnitChanged = true, CatalogPrice = null }));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(null)]
     public void An_unrelated_update_keeps_the_price_and_the_snapshot(bool? overridden)
@@ -67,7 +104,7 @@ public class LinePricingTests
     [Fact]
     public void A_legacy_line_whose_price_differs_from_the_catalog_is_treated_as_manual()
     {
-        LinePriceInput input = Stored(overridden: null, supplied: null, stored: 8m, quantityChanged: true, previous: 10m);
+        LinePriceInput input = Stored(overridden: null, supplied: null, stored: 8m, quantityChanged: true, canManual: true, previous: 10m);
 
         Assert.True(LinePricing.NeedsPreviousCatalogPrice(input));
         Assert.Equal(new LinePriceDecision(8m, true, LineVolumeAction.Clear), LinePricing.Decide(input));
