@@ -225,9 +225,11 @@
             </div>
         }
 
-        @if (competitor is not null)
+        @if (competitor is not null && tabs.Rendered(TabHistory))
         {
-            <RecordHistory EntityKey="@CrmEntityKeys.Competitor" RecordId="competitor.Id" Version="competitor.Version" />
+            <div role="tabpanel" id="tabpanel-@TabHistory" aria-labelledby="tab-@TabHistory" class="record-tabpanel" hidden="@tabs.Hidden(TabHistory)">
+                <RecordHistory EntityKey="@CrmEntityKeys.Competitor" RecordId="competitor.Id" Version="competitor.Version" />
+            </div>
         }
     }
 </AuthGate>
@@ -236,6 +238,7 @@
     private const string TabGeneral = "genel";
     private const string TabOpportunities = "firsatlar";
     private const string TabDocuments = "belgeler";
+    private const string TabHistory = "gecmis";
     private const string Url = "/api/crm/competitors";
     private static readonly string[] TextKeys = ["name", "website", "city", "country", "description", "strengths", "weaknesses", "opportunities", "threats", "notes"];
 
@@ -266,7 +269,8 @@
     // Belge okuma izni yoksa liste yüklenmez ve sekme çizilmez.
     private bool ShowDocumentsTab => competitor is not null && documentList is not null;
 
-    private bool ShowTabs => ShowOpportunitiesTab || ShowDocumentsTab;
+    // Var olan kayıtta "Denetim geçmişi" sekmesi her zaman vardır; yeni kayıtta sekme çubuğu çizilmez.
+    private bool ShowTabs => competitor is not null;
 
     private bool ShowAmountColumn => summary?.Opportunities?.Any(o => o.Amount is not null) == true;
 
@@ -288,6 +292,7 @@
                 items.Add(new(TabDocuments, Texts.Get("crm.competitors.documents.title"), documents.Count));
             }
 
+            items.Add(new(TabHistory, Texts.Get("common.history.tab")));
             return items;
         }
     }

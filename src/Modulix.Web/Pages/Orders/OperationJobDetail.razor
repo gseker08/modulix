@@ -91,6 +91,9 @@
             }
         </section>
 
+        <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("orders.jobdetail.page-tabs")" />
+
+        <TabPanel State="tabs" Key="@TabSummary">
         <section aria-labelledby="job-summary-title">
             <h2 id="job-summary-title">@Texts.Get("orders.detail.summary")</h2>
             <dl class="detail-list">
@@ -106,10 +109,10 @@
             @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok). *@
             @if (CanEdit)
             {
+                    <h3 class="h6">@Texts.Get("orders.jobdetail.edit-legend")</h3>
                     <form id="operation-job-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                         <fieldset disabled="@busy">
                             <legend class="visually-hidden">@Texts.Get("orders.jobdetail.edit-legend")</legend>
-                            <FormTabs Title="@Texts.Get("orders.jobdetail.edit-legend")" Label="@Texts.Get("orders.jobdetail.tabs-label")">
                             <div class="form-grid">
                                 <div class="span-12"><label class="form-label" for="e-title">@Texts.Get("orders.detail.field.title")</label><input id="e-title" class="form-control" maxlength="200" @bind="form.Title" /><FieldError Field="title" Errors="errors" /></div>
                                 <div class="span-4">
@@ -123,12 +126,14 @@
                                 <div class="span-12"><label class="form-label" for="e-location">@Texts.Get("orders.header-field.location")</label><input id="e-location" class="form-control" maxlength="1000" @bind="form.Location" /></div>
                                 <div class="span-12"><label class="form-label" for="e-notes">@Texts.Get("orders.fulfillment-page.note")</label><textarea id="e-notes" class="form-control" rows="2" maxlength="4000" @bind="form.Notes"></textarea></div>
                             </div>
-                            </FormTabs>
                         </fieldset>
                     </form>
             }
         </section>
 
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabLines">
         <section aria-labelledby="job-lines-title">
             <h2 id="job-lines-title">@Texts.Get("orders.jobdetail.lines")</h2>
             <ul>
@@ -159,6 +164,9 @@
             }
         </section>
 
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabDependencies">
         <section aria-labelledby="job-deps-title">
             <h2 id="job-deps-title">@Texts.Get("orders.jobdetail.dependencies")</h2>
             @if (detail.DependsOn.Count == 0 && detail.Dependents.Count == 0)
@@ -197,8 +205,14 @@
             }
         </section>
 
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabNotes">
         @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
         <NotesPanel ParentEntityKey="orders.operation-job" ParentId="detail.Job.Id" CanWrite="Session.Can(OperationJobAccess.JobsManage)" />
+        </TabPanel>
+
+        <TabPanel State="tabs" Key="@TabHistory">
         <section aria-labelledby="job-history-title">
             <h2 id="job-history-title">@Texts.Get("orders.jobdetail.history")</h2>
             <div class="table-frame">
@@ -230,6 +244,7 @@
                 </table>
             </div>
         </section>
+        </TabPanel>
     }
 </AuthGate>
 
@@ -252,6 +267,23 @@
     private string newTask = string.Empty;
     private string? dependencyChoice;
     private EditForm form = new();
+
+    private const string TabSummary = "ozet";
+    private const string TabLines = "kalemler";
+    private const string TabDependencies = "bagimliliklar";
+    private const string TabNotes = "notlar";
+    private const string TabHistory = "gecmis";
+
+    private readonly TabState tabs = new(TabSummary);
+
+    private IReadOnlyList<TabItem> PageTabs =>
+    [
+        new(TabSummary, Texts.Get("orders.detail.summary"), Errors: errors?.Count ?? 0, Dirty: dirty),
+        new(TabLines, Texts.Get("orders.jobdetail.tab.lines"), detail?.Tasks.Count > 0 ? detail.Tasks.Count : null),
+        new(TabDependencies, Texts.Get("orders.jobdetail.dependencies"), detail is null ? null : detail.DependsOn.Count + detail.Dependents.Count),
+        new(TabNotes, Texts.Get("notes.panel.title")),
+        new(TabHistory, Texts.Get("common.history.tab")),
+    ];
 
     private bool IsFinal => detail?.Job.Status is "Completed" or "Cancelled";
 
@@ -321,6 +353,8 @@
         busy = false;
         failed = !result.IsSuccess;
         errors = result.FieldErrors;
+        // Kaydet ikonu her sekmede görünür: alan hatası gizli sekmede kalmasın.
+        tabs.RevealFirstFailing(PageTabs);
         notice = result.IsSuccess ? Texts.Get("orders.jobdetail.saved") : result.Error;
         // Hata hâlinde yazılanlar ve alan hataları formda kalır; iş yine de yeniden okunur (sürüm güncellenir).
         dirty = !result.IsSuccess;
