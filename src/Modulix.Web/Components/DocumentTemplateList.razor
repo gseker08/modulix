@@ -57,44 +57,46 @@ else if (filtered.Count == 0)
 }
 else
 {
-    <table class="table record-table">
-        <caption class="visually-hidden">@Texts.Get("templates.tab.documents")</caption>
-        <thead>
-            <tr>
-                @foreach (var column in grid.VisibleColumns)
-                {
-                    <th scope="col"><SortHeader Label="@column.Label" ColumnIcon="@column.Icon" Asc="@column.SortAsc" Desc="@column.SortDesc" Value="@grid.Sort" Default="@grid.DefaultSort" ValueChanged="SortBy" /></th>
-                }
-                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var template in filtered.Skip((pageNumber - 1) * ListPaging.Size).Take(ListPaging.Size))
-            {
+    <div class="table-frame">
+        <table class="table record-table">
+            <caption class="visually-hidden">@Texts.Get("templates.tab.documents")</caption>
+            <thead>
                 <tr>
                     @foreach (var column in grid.VisibleColumns)
                     {
-                        <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, template)</td>
+                        <th scope="col"><SortHeader Label="@column.Label" ColumnIcon="@column.Icon" Asc="@column.SortAsc" Desc="@column.SortDesc" Value="@grid.Sort" Default="@grid.DefaultSort" ValueChanged="SortBy" /></th>
                     }
-                    <td class="row-menu-cell">
-                        <RowMenu Label="@Texts.Get("common.rowActionsOf", template.Name)">
-                            <a class="view-menu-item" role="menuitem" href="yonetim/sablonlar/belge/@template.Id"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></a>
-                            @* Kopyalama kaynağın kapsamını korur; bu yüzden diğer yazma eylemleriyle aynı kurala bağlıdır. *@
-                            @if (CanWrite(template))
-                            {
-                                bool isActive = template.Status == TemplateText.Active;
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => SetStatusAsync(template, !isActive)">
-                                    <AppIcon Name="@(isActive ? "x" : "check")" Size="16" /> <span>@Texts.Get(isActive ? "templates.action.deactivate" : "templates.action.activate")</span>
-                                </button>
-                                <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
-                            }
-                        </RowMenu>
-                    </td>
+                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                 </tr>
-            }
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                @foreach (var template in filtered.Skip((pageNumber - 1) * ListPaging.Size).Take(ListPaging.Size))
+                {
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, template)</td>
+                        }
+                        <td class="row-menu-cell">
+                            <RowMenu Label="@Texts.Get("common.rowActionsOf", template.Name)">
+                                <a class="view-menu-item" role="menuitem" href="yonetim/sablonlar/belge/@template.Id"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></a>
+                                @* Kopyalama kaynağın kapsamını korur; bu yüzden diğer yazma eylemleriyle aynı kurala bağlıdır. *@
+                                @if (CanWrite(template))
+                                {
+                                    bool isActive = template.Status == TemplateText.Active;
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => SetStatusAsync(template, !isActive)">
+                                        <AppIcon Name="@(isActive ? "x" : "check")" Size="16" /> <span>@Texts.Get(isActive ? "templates.action.deactivate" : "templates.action.activate")</span>
+                                    </button>
+                                    <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
+                                }
+                            </RowMenu>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
     <Pager PageSizeChoice="true" Page="pageNumber" PageSize="ListPaging.Size" TotalCount="filtered.Count" PageChanged="GoToPage" />
 }
 <p class="form-text">@Texts.Get("templates.doc.listNote")</p>

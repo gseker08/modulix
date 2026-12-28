@@ -36,37 +36,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var competitor in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, competitor)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", competitor.Name)">
-                                <a class="view-menu-item" role="menuitem" href="crm/rakipler/@competitor.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                                @if (Session.Can(CrmAccess.CompetitorsDelete))
-                                {
-                                    <RowMenuDelete Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="() => DeleteAsync(competitor)" />
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var competitor in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, competitor)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", competitor.Name)">
+                                    <a class="view-menu-item" role="menuitem" href="crm/rakipler/@competitor.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                    @if (Session.Can(CrmAccess.CompetitorsDelete))
+                                    {
+                                        <RowMenuDelete Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="() => DeleteAsync(competitor)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

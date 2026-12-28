@@ -93,53 +93,55 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.openedAt")" ColumnIcon="calendar" Asc="createdAt" Desc="-createdAt" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="tenant" Desc="-tenant" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.events.subscription")" ColumnIcon="repeat" Asc="subscription" Desc="-subscription" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col">@Texts.Get("platform.health.event")</th>
-                    <th scope="col">@Texts.Get("platform.events.record")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.events.attempts")" ColumnIcon="hash" Asc="attemptCount" Desc="-attemptCount" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
-                    <th scope="col">@Texts.Get("platform.events.lastError")</th>
-                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var delivery in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("platform.openedAt")">@CrmLabels.Time(delivery.CreatedAt)</td>
-                        <td data-label="@Texts.Get("platform.tenant")" class="primary"><a href="platform/firmalar/@delivery.TenantId">@delivery.TenantName</a></td>
-                        <td data-label="@Texts.Get("platform.events.subscription")"><code>@delivery.Subscription</code></td>
-                        <td data-label="@Texts.Get("platform.health.event")">@delivery.EventType <small class="text-muted">@delivery.EventId</small></td>
-                        <td data-label="@Texts.Get("platform.events.record")">@delivery.EntityKey <small class="text-muted">@delivery.RecordId@(delivery.Sequence is { } seq ? $" · #{seq}" : null)</small></td>
-                        <td data-label="@Texts.Get("common.field.status")">
-                            @PlatformLabels.EventStateOf(delivery.State)
-                            @if (delivery.HoldingBack > 0)
-                            {
-                                <span class="badge user-locked" title="@Texts.Get("platform.events.holdingTitle")">@Texts.Get("platform.events.holding", delivery.HoldingBack)</span>
-                            }
-                            @if (delivery.State == EventDeliveryStateDto.Pending && delivery.AttemptCount > 0)
-                            {
-                                <small class="text-muted d-block">@Texts.Get("platform.events.nextAttempt", CrmLabels.Time(delivery.NextAttemptAt))</small>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("platform.events.attempts")">@delivery.AttemptCount</td>
-                        <td data-label="@Texts.Get("platform.events.lastError")"><small>@delivery.LastError</small></td>
-                        <td data-label="">
-                            @if (delivery.State is EventDeliveryStateDto.Failed or EventDeliveryStateDto.Pending or EventDeliveryStateDto.Held)
-                            {
-                                <button type="button" class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => ActAsync(Retry, delivery.Id)">@Texts.Get("admin.automationRun.retry")</button>
-                                <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => ActAsync(Skip, delivery.Id)">@Texts.Get("platform.events.skip")</button>
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.openedAt")" ColumnIcon="calendar" Asc="createdAt" Desc="-createdAt" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.tenant")" ColumnIcon="building" Asc="tenant" Desc="-tenant" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.events.subscription")" ColumnIcon="repeat" Asc="subscription" Desc="-subscription" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("platform.health.event")</th>
+                        <th scope="col">@Texts.Get("platform.events.record")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.events.attempts")" ColumnIcon="hash" Asc="attemptCount" Desc="-attemptCount" Value="@sort" Default="-createdAt" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("platform.events.lastError")</th>
+                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var delivery in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("platform.openedAt")">@CrmLabels.Time(delivery.CreatedAt)</td>
+                            <td data-label="@Texts.Get("platform.tenant")" class="primary"><a href="platform/firmalar/@delivery.TenantId">@delivery.TenantName</a></td>
+                            <td data-label="@Texts.Get("platform.events.subscription")"><code>@delivery.Subscription</code></td>
+                            <td data-label="@Texts.Get("platform.health.event")">@delivery.EventType <small class="text-muted">@delivery.EventId</small></td>
+                            <td data-label="@Texts.Get("platform.events.record")">@delivery.EntityKey <small class="text-muted">@delivery.RecordId@(delivery.Sequence is { } seq ? $" · #{seq}" : null)</small></td>
+                            <td data-label="@Texts.Get("common.field.status")">
+                                @PlatformLabels.EventStateOf(delivery.State)
+                                @if (delivery.HoldingBack > 0)
+                                {
+                                    <span class="badge user-locked" title="@Texts.Get("platform.events.holdingTitle")">@Texts.Get("platform.events.holding", delivery.HoldingBack)</span>
+                                }
+                                @if (delivery.State == EventDeliveryStateDto.Pending && delivery.AttemptCount > 0)
+                                {
+                                    <small class="text-muted d-block">@Texts.Get("platform.events.nextAttempt", CrmLabels.Time(delivery.NextAttemptAt))</small>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("platform.events.attempts")">@delivery.AttemptCount</td>
+                            <td data-label="@Texts.Get("platform.events.lastError")"><small>@delivery.LastError</small></td>
+                            <td data-label="">
+                                @if (delivery.State is EventDeliveryStateDto.Failed or EventDeliveryStateDto.Pending or EventDeliveryStateDto.Held)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => ActAsync(Retry, delivery.Id)">@Texts.Get("admin.automationRun.retry")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => ActAsync(Skip, delivery.Id)">@Texts.Get("platform.events.skip")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </PlatformGate>

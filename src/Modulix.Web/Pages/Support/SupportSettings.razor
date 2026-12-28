@@ -23,28 +23,30 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("support.settings.queuesCaption")</caption>
-                <thead><tr><th scope="col">@Texts.Get("support.queue")</th><th scope="col">@Texts.Get("common.field.description")</th><th scope="col">@Texts.Get("support.settings.default")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                <tbody>
-                    @foreach (var q in queues)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("support.queue")" class="primary">@q.Name</td>
-                            <td data-label="@Texts.Get("common.field.description")">@(q.Description ?? "—")</td>
-                            <td data-label="@Texts.Get("support.settings.default")">@(q.IsDefault ? Texts.Get("common.yes") : "—")</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(q.IsActive ? "won" : "cancelled")">@(q.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")">
-                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleQueueAsync(q)" disabled="@(busy || q.IsDefault)">@(q.IsActive ? Texts.Get("support.settings.deactivate") : Texts.Get("support.settings.activate"))</button>
-                                @if (!q.IsDefault && q.IsActive)
-                                {
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => MakeDefaultAsync(q)" disabled="@busy">@Texts.Get("support.settings.makeDefault")</button>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("support.settings.queuesCaption")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("support.queue")</th><th scope="col">@Texts.Get("common.field.description")</th><th scope="col">@Texts.Get("support.settings.default")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                    <tbody>
+                        @foreach (var q in queues)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("support.queue")" class="primary">@q.Name</td>
+                                <td data-label="@Texts.Get("common.field.description")">@(q.Description ?? "—")</td>
+                                <td data-label="@Texts.Get("support.settings.default")">@(q.IsDefault ? Texts.Get("common.yes") : "—")</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(q.IsActive ? "won" : "cancelled")">@(q.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
+                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleQueueAsync(q)" disabled="@(busy || q.IsDefault)">@(q.IsActive ? Texts.Get("support.settings.deactivate") : Texts.Get("support.settings.activate"))</button>
+                                    @if (!q.IsDefault && q.IsActive)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => MakeDefaultAsync(q)" disabled="@busy">@Texts.Get("support.settings.makeDefault")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
         <form class="record-form" novalidate @onsubmit="AddQueueAsync" @onsubmit:preventDefault>
@@ -85,23 +87,25 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("support.settings.categoriesCaption")</caption>
-                <thead><tr><th scope="col">@Texts.Get("crm.products.field.category")</th><th scope="col">@Texts.Get("support.settings.parent")</th><th scope="col">@Texts.Get("support.settings.defaultQueue")</th><th scope="col">@Texts.Get("support.settings.requiredFields")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                <tbody>
-                    @foreach (var c in categories.Where(c => c.ParentId is null).SelectMany(root => new[] { root }.Concat(categories.Where(c => c.ParentId == root.Id))).Concat(categories.Where(c => c.ParentId is { } p && categories.All(r => r.Id != p))))
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("crm.products.field.category")" class="primary">@(c.ParentId is null ? null : "↳ ")@c.Name</td>
-                            <td data-label="@Texts.Get("support.settings.parent")">@(c.ParentId is { } parentId ? categories.FirstOrDefault(p => p.Id == parentId)?.Name ?? "—" : "—")</td>
-                            <td data-label="@Texts.Get("support.settings.defaultQueue")">@(c.DefaultQueueId is { } queueId ? queues?.FirstOrDefault(q => q.Id == queueId)?.Name ?? "—" : "—")</td>
-                            <td data-label="@Texts.Get("support.settings.requiredFields")">@RequiredText(c.RequiredFields)</td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(c.IsActive ? "won" : "cancelled")">@(c.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleCategoryAsync(c)" disabled="@busy">@(c.IsActive ? Texts.Get("support.settings.deactivate") : Texts.Get("support.settings.activate"))</button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("support.settings.categoriesCaption")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("crm.products.field.category")</th><th scope="col">@Texts.Get("support.settings.parent")</th><th scope="col">@Texts.Get("support.settings.defaultQueue")</th><th scope="col">@Texts.Get("support.settings.requiredFields")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in categories.Where(c => c.ParentId is null).SelectMany(root => new[] { root }.Concat(categories.Where(c => c.ParentId == root.Id))).Concat(categories.Where(c => c.ParentId is { } p && categories.All(r => r.Id != p))))
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.products.field.category")" class="primary">@(c.ParentId is null ? null : "↳ ")@c.Name</td>
+                                <td data-label="@Texts.Get("support.settings.parent")">@(c.ParentId is { } parentId ? categories.FirstOrDefault(p => p.Id == parentId)?.Name ?? "—" : "—")</td>
+                                <td data-label="@Texts.Get("support.settings.defaultQueue")">@(c.DefaultQueueId is { } queueId ? queues?.FirstOrDefault(q => q.Id == queueId)?.Name ?? "—" : "—")</td>
+                                <td data-label="@Texts.Get("support.settings.requiredFields")">@RequiredText(c.RequiredFields)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(c.IsActive ? "won" : "cancelled")">@(c.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
+                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleCategoryAsync(c)" disabled="@busy">@(c.IsActive ? Texts.Get("support.settings.deactivate") : Texts.Get("support.settings.activate"))</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
 
         <form class="record-form" novalidate @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>

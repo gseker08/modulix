@@ -115,50 +115,52 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("crm.leadScoring.caption")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="filter" Size="14" /> @Texts.Get("crm.leadScoring.col.condition")</th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.points")" ColumnIcon="trending-up" Asc="points" Desc="-points" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("crm.leadScoring.col.status")</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var rule in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("crm.leadScoring.caption")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("crm.leadScoring.col.rule")" class="primary">
-                            <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@WarehouseLabels.Text(rule, "name")</button>
-                            @if (WarehouseLabels.Text(rule, "description") is { Length: > 0 } description)
-                            {
-                                <div class="small text-muted">@description</div>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("crm.leadScoring.col.condition")">@Condition(rule)</td>
-                        <td data-label="@Texts.Get("crm.leadScoring.col.points")">@PointsText(WarehouseLabels.Number(rule, "points"))</td>
-                        <td data-label="@Texts.Get("crm.leadScoring.col.status")">
-                            @if (WarehouseLabels.Flag(rule, "isActive"))
-                            {
-                                <span class="badge stage-won">@Texts.Get("crm.leadScoring.status.active")</span>
-                            }
-                            else
-                            {
-                                <span class="badge stage-cancelled">@Texts.Get("crm.leadScoring.status.passive")</span>
-                            }
-                        </td>
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.leadScoring.rowActions", WarehouseLabels.Text(rule, "name"))">
-                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
-                                <RowMenuDelete Question="@Texts.Get("crm.leadScoring.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
-                            </RowMenu>
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><AppIcon Name="filter" Size="14" /> @Texts.Get("crm.leadScoring.col.condition")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.leadScoring.col.points")" ColumnIcon="trending-up" Asc="points" Desc="-points" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("crm.leadScoring.col.status")</th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var rule in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("crm.leadScoring.col.rule")" class="primary">
+                                <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@WarehouseLabels.Text(rule, "name")</button>
+                                @if (WarehouseLabels.Text(rule, "description") is { Length: > 0 } description)
+                                {
+                                    <div class="small text-muted">@description</div>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("crm.leadScoring.col.condition")">@Condition(rule)</td>
+                            <td data-label="@Texts.Get("crm.leadScoring.col.points")">@PointsText(WarehouseLabels.Number(rule, "points"))</td>
+                            <td data-label="@Texts.Get("crm.leadScoring.col.status")">
+                                @if (WarehouseLabels.Flag(rule, "isActive"))
+                                {
+                                    <span class="badge stage-won">@Texts.Get("crm.leadScoring.status.active")</span>
+                                }
+                                else
+                                {
+                                    <span class="badge stage-cancelled">@Texts.Get("crm.leadScoring.status.passive")</span>
+                                }
+                            </td>
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.leadScoring.rowActions", WarehouseLabels.Text(rule, "name"))">
+                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
+                                    <RowMenuDelete Question="@Texts.Get("crm.leadScoring.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

@@ -84,34 +84,36 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("contracts.list.count", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("contracts.list.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" Class="@(column.Key == "total" ? "text-end" : null)" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var c in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("contracts.list.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, c)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" Class="@(column.Key == "total" ? "text-end" : null)" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", c.Number)">
-                                <a class="view-menu-item" role="menuitem" href="sozlesmeler/@c.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var c in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, c)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", c.Number)">
+                                    <a class="view-menu-item" role="menuitem" href="sozlesmeler/@c.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

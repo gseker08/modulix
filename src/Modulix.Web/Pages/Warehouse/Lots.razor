@@ -59,45 +59,47 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("warehouse.lots.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("warehouse.lots.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var lot in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.lots.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, lot)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(WarehouseAccess.LotsWrite) || Session.Can(WarehouseAccess.MovementsRead))
-                            {
-                            <RowMenu RowOpen="@(Session.Can(WarehouseAccess.LotsWrite) ? EventCallback.Factory.Create(this, () => Open(lot)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(lot, "lotNo"))">
-                                @if (Session.Can(WarehouseAccess.LotsWrite))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(lot)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                }
-                                @if (Session.Can(WarehouseAccess.MovementsRead))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="@(() => Navigation.NavigateTo($"depo/bakiyeler?lotId={lot.Id}"))"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("warehouse.lots.balances")</span></button>
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="@(() => Navigation.NavigateTo($"depo/hareketler?lotId={lot.Id}"))"><AppIcon Name="repeat" Size="16" /> <span>@Texts.Get("warehouse.lots.movements")</span></button>
-                                }
-                            </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var lot in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, lot)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.LotsWrite) || Session.Can(WarehouseAccess.MovementsRead))
+                                {
+                                <RowMenu RowOpen="@(Session.Can(WarehouseAccess.LotsWrite) ? EventCallback.Factory.Create(this, () => Open(lot)) : default)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(lot, "lotNo"))">
+                                    @if (Session.Can(WarehouseAccess.LotsWrite))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(lot)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                    @if (Session.Can(WarehouseAccess.MovementsRead))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="@(() => Navigation.NavigateTo($"depo/bakiyeler?lotId={lot.Id}"))"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("warehouse.lots.balances")</span></button>
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="@(() => Navigation.NavigateTo($"depo/hareketler?lotId={lot.Id}"))"><AppIcon Name="repeat" Size="16" /> <span>@Texts.Get("warehouse.lots.movements")</span></button>
+                                    }
+                                </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

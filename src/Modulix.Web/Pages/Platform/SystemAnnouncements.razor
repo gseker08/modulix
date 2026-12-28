@@ -54,75 +54,77 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.platform.system-announcements")</caption>
-            <thead>
-                <tr>
-                    @foreach (GridColumnDef column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (PlatformSystemAnnouncementDto item in page.Items)
-                {
-                    <tr @key="item.Id">
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.platform.system-announcements")</caption>
+                <thead>
+                    <tr>
                         @foreach (GridColumnDef column in grid.VisibleColumns)
                         {
-                            <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">
-                                @switch (column.Key)
-                                {
-                                    case "title":
-                                        <button type="button" class="btn btn-link" disabled="@saving" @onclick="() => OpenAsync(item.Id)">@item.Title</button>
-                                        break;
-                                    case "kind":
-                                        <span class="badge @SystemAnnouncementText.KindBadge(item.Kind)">@SystemAnnouncementText.Kind(item.Kind)</span>
-                                        break;
-                                    case "target":
-                                        @SystemAnnouncementText.Target(item, ModuleName(item.ModuleKey))
-                                        break;
-                                    case "status":
-                                        <span class="badge @SystemAnnouncementText.StatusBadge(item.Status)">@SystemAnnouncementText.Status(item.Status)</span>
-                                        break;
-                                    case "startsAt":
-                                        @SystemAnnouncementText.TurkeyTime(item.StartsAt)
-                                        break;
-                                    case "endsAt":
-                                        @SystemAnnouncementText.TurkeyTime(item.EndsAt)
-                                        break;
-                                    case "createdAt":
-                                        @SystemAnnouncementText.TurkeyTime(item.CreatedAt)
-                                        break;
-                                }
-                            </td>
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="@(saving ? default : EventCallback.Factory.Create(this, () => OpenAsync(item.Id)))" Label="@Texts.Get("common.rowActionsOf", item.Title)">
-                                @if (CanWrite && item.Status != SystemAnnouncementStatusDto.Withdrawn)
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                }
-                                else
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
-                                }
-                                @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Draft && !IsBeingEdited(item.Id))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => AskPublishAsync(item)"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("system-announcement.publish")</span></button>
-                                    <RowMenuDelete Disabled="saving" Question="@Texts.Get("common.confirm.deleteOf", item.Title)" OnConfirm="() => DeleteAsync(item)" />
-                                }
-                                @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Published && !IsBeingEdited(item.Id))
-                                {
-                                    <button type="button" class="view-menu-item is-danger" role="menuitem" disabled="@saving" @onclick="() => AskWithdraw(item)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("system-announcement.withdraw")</span></button>
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (PlatformSystemAnnouncementDto item in page.Items)
+                    {
+                        <tr @key="item.Id">
+                            @foreach (GridColumnDef column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">
+                                    @switch (column.Key)
+                                    {
+                                        case "title":
+                                            <button type="button" class="btn btn-link" disabled="@saving" @onclick="() => OpenAsync(item.Id)">@item.Title</button>
+                                            break;
+                                        case "kind":
+                                            <span class="badge @SystemAnnouncementText.KindBadge(item.Kind)">@SystemAnnouncementText.Kind(item.Kind)</span>
+                                            break;
+                                        case "target":
+                                            @SystemAnnouncementText.Target(item, ModuleName(item.ModuleKey))
+                                            break;
+                                        case "status":
+                                            <span class="badge @SystemAnnouncementText.StatusBadge(item.Status)">@SystemAnnouncementText.Status(item.Status)</span>
+                                            break;
+                                        case "startsAt":
+                                            @SystemAnnouncementText.TurkeyTime(item.StartsAt)
+                                            break;
+                                        case "endsAt":
+                                            @SystemAnnouncementText.TurkeyTime(item.EndsAt)
+                                            break;
+                                        case "createdAt":
+                                            @SystemAnnouncementText.TurkeyTime(item.CreatedAt)
+                                            break;
+                                    }
+                                </td>
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="@(saving ? default : EventCallback.Factory.Create(this, () => OpenAsync(item.Id)))" Label="@Texts.Get("common.rowActionsOf", item.Title)">
+                                    @if (CanWrite && item.Status != SystemAnnouncementStatusDto.Withdrawn)
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => OpenAsync(item.Id)"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></button>
+                                    }
+                                    @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Draft && !IsBeingEdited(item.Id))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" disabled="@saving" @onclick="() => AskPublishAsync(item)"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("system-announcement.publish")</span></button>
+                                        <RowMenuDelete Disabled="saving" Question="@Texts.Get("common.confirm.deleteOf", item.Title)" OnConfirm="() => DeleteAsync(item)" />
+                                    }
+                                    @if (CanWrite && item.Status == SystemAnnouncementStatusDto.Published && !IsBeingEdited(item.Id))
+                                    {
+                                        <button type="button" class="view-menu-item is-danger" role="menuitem" disabled="@saving" @onclick="() => AskWithdraw(item)"><AppIcon Name="x" Size="16" /> <span>@Texts.Get("system-announcement.withdraw")</span></button>
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.Total" PageChanged="LoadAsync" />
     }
 </PlatformGate>

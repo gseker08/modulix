@@ -151,48 +151,50 @@
                                 </div>
                             </div>
 
-                            <table class="table record-table mt-3">
-                                <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.new")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" disabled="@busy" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
-                                        <th scope="col"><AppIcon Name="user" Size="14" /> @Texts.Get("hr.leave.col.employee")</th>
-                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.payable")</th>
-                                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("hr.payroll.payment.paid-amount")</th>
-                                        <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("hr.payroll.payment.remaining")</th>
-                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.this-amount")</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var row in payRows.Where(r => r.Line.Remaining > 0m))
-                                    {
-                                        <tr @key="row">
-                                            <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", row.Line.EmployeeName)" checked="@row.Selected" disabled="@(busy || !row.Payable)" @onchange="e => row.Selected = (bool)(e.Value ?? false)" /></td>
-                                            <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
-                                                @row.Line.EmployeeName
-                                                @if (row.Line.IsOwn)
-                                                {
-                                                    <div class="text-muted">@Texts.Get("hr.payroll.payment.own-line")</div>
-                                                }
-                                            </td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.payable")">@PayrollLabels.Money(row.Line.Payable)</td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.paid-amount")">@PayrollLabels.Money(row.Line.Paid)</td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.remaining")">@PayrollLabels.Money(row.Line.Remaining)</td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.this-amount")">
-                                                @if (row.Payable)
-                                                {
-                                                    <input class="form-control" type="number" min="0.01" max="@row.Line.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" aria-label="@Texts.Get("hr.payroll.payment.amount-for", row.Line.EmployeeName)" disabled="@(busy || !row.Selected)" @bind="row.Amount" />
-                                                    <FieldError Field="@row.Line.LineId.ToString()" Errors="paymentErrors" />
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">—</span>
-                                                }
-                                            </td>
+                            <div class="table-frame">
+                                <table class="table record-table mt-3">
+                                    <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.new")</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.all")" checked="@AllPicked" disabled="@busy" @onchange="e => PickAll((bool)(e.Value ?? false))" /></th>
+                                            <th scope="col"><AppIcon Name="user" Size="14" /> @Texts.Get("hr.leave.col.employee")</th>
+                                            <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.payable")</th>
+                                            <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("hr.payroll.payment.paid-amount")</th>
+                                            <th scope="col"><AppIcon Name="clock" Size="14" /> @Texts.Get("hr.payroll.payment.remaining")</th>
+                                            <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.payment.this-amount")</th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in payRows.Where(r => r.Line.Remaining > 0m))
+                                        {
+                                            <tr @key="row">
+                                                <td><input class="form-check-input" type="checkbox" aria-label="@Texts.Get("common.selection.row", row.Line.EmployeeName)" checked="@row.Selected" disabled="@(busy || !row.Payable)" @onchange="e => row.Selected = (bool)(e.Value ?? false)" /></td>
+                                                <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
+                                                    @row.Line.EmployeeName
+                                                    @if (row.Line.IsOwn)
+                                                    {
+                                                        <div class="text-muted">@Texts.Get("hr.payroll.payment.own-line")</div>
+                                                    }
+                                                </td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.payable")">@PayrollLabels.Money(row.Line.Payable)</td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.paid-amount")">@PayrollLabels.Money(row.Line.Paid)</td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.remaining")">@PayrollLabels.Money(row.Line.Remaining)</td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.this-amount")">
+                                                    @if (row.Payable)
+                                                    {
+                                                        <input class="form-control" type="number" min="0.01" max="@row.Line.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" aria-label="@Texts.Get("hr.payroll.payment.amount-for", row.Line.EmployeeName)" disabled="@(busy || !row.Selected)" @bind="row.Amount" />
+                                                        <FieldError Field="@row.Line.LineId.ToString()" Errors="paymentErrors" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">—</span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                             @if (payRows.Count(r => r.Line.Remaining == 0m && r.Line.Paid > 0m) is > 0 and var completed)
                             {
                                 <p class="text-muted">@Texts.Get("hr.payroll.payment.completed-count", completed)</p>
@@ -212,58 +214,60 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.history")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.payroll.payment.date")</th>
-                                        <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.payroll.payment.method")</th>
-                                        <th scope="col"><AppIcon Name="users" Size="14" /> @Texts.Get("hr.payroll.payment.people")</th>
-                                        <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.col.amount")</th>
-                                        @if (payment.AccountingAvailable)
-                                        {
-                                            <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("hr.payroll.payment.payment-entry")</th>
-                                        }
-                                        <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("common.field.status")</th>
-                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var entry in payment.Payments)
-                                    {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("hr.payroll.payment.history")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.date")" class="primary">@Date(entry.PaidOn)</td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.method")">@MethodLabel(entry.Method)</td>
-                                            <td data-label="@Texts.Get("hr.payroll.payment.people")">@entry.PeopleCount</td>
-                                            <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(entry.Amount)</td>
+                                            <th scope="col"><AppIcon Name="calendar" Size="14" /> @Texts.Get("hr.payroll.payment.date")</th>
+                                            <th scope="col"><AppIcon Name="tag" Size="14" /> @Texts.Get("hr.payroll.payment.method")</th>
+                                            <th scope="col"><AppIcon Name="users" Size="14" /> @Texts.Get("hr.payroll.payment.people")</th>
+                                            <th scope="col"><AppIcon Name="coins" Size="14" /> @Texts.Get("hr.payroll.col.amount")</th>
                                             @if (payment.AccountingAvailable)
                                             {
-                                                <td data-label="@Texts.Get("hr.payroll.payment.payment-entry")">@(entry.JournalNumber ?? "—")</td>
+                                                <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("hr.payroll.payment.payment-entry")</th>
                                             }
-                                            <td data-label="@Texts.Get("common.field.status")">
-                                                <span class="badge @(entry.Cancelled ? "stage-lost" : "status-customer")">@Texts.Get(entry.Cancelled ? "hr.payroll.payment.status-cancelled" : "hr.payroll.payment.status-active")</span>
-                                                @if (entry.Cancelled && !string.IsNullOrEmpty(entry.CancelReason))
-                                                {
-                                                    <div class="text-muted">@entry.CancelReason</div>
-                                                }
-                                            </td>
-                                            <td class="actions">
-                                                @if (!entry.Cancelled)
-                                                {
-                                                    @if (entry.Method == "bank" && CanListBank && Status == "locked")
-                                                    {
-                                                        <IconAction Icon="download" Label="@Texts.Get("hr.payroll.payment.bank-list-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => DownloadBankListAsync(entry)" />
-                                                    }
-                                                    @if (CanManage)
-                                                    {
-                                                        <IconAction Icon="x" Label="@Texts.Get("hr.payroll.payment.undo-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => StartUndo(entry.Id)" />
-                                                    }
-                                                }
-                                            </td>
+                                            <th scope="col"><AppIcon Name="check-circle" Size="14" /> @Texts.Get("common.field.status")</th>
+                                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var entry in payment.Payments)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.date")" class="primary">@Date(entry.PaidOn)</td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.method")">@MethodLabel(entry.Method)</td>
+                                                <td data-label="@Texts.Get("hr.payroll.payment.people")">@entry.PeopleCount</td>
+                                                <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(entry.Amount)</td>
+                                                @if (payment.AccountingAvailable)
+                                                {
+                                                    <td data-label="@Texts.Get("hr.payroll.payment.payment-entry")">@(entry.JournalNumber ?? "—")</td>
+                                                }
+                                                <td data-label="@Texts.Get("common.field.status")">
+                                                    <span class="badge @(entry.Cancelled ? "stage-lost" : "status-customer")">@Texts.Get(entry.Cancelled ? "hr.payroll.payment.status-cancelled" : "hr.payroll.payment.status-active")</span>
+                                                    @if (entry.Cancelled && !string.IsNullOrEmpty(entry.CancelReason))
+                                                    {
+                                                        <div class="text-muted">@entry.CancelReason</div>
+                                                    }
+                                                </td>
+                                                <td class="actions">
+                                                    @if (!entry.Cancelled)
+                                                    {
+                                                        @if (entry.Method == "bank" && CanListBank && Status == "locked")
+                                                        {
+                                                            <IconAction Icon="download" Label="@Texts.Get("hr.payroll.payment.bank-list-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => DownloadBankListAsync(entry)" />
+                                                        }
+                                                        @if (CanManage)
+                                                        {
+                                                            <IconAction Icon="x" Label="@Texts.Get("hr.payroll.payment.undo-row", Date(entry.PaidOn))" Disabled="busy" OnClick="() => StartUndo(entry.Id)" />
+                                                        }
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
 
                         @if (payment.Payments.FirstOrDefault(p => p.Id == undoingId && !p.Cancelled) is { } undoEntry)
@@ -353,33 +357,35 @@
                             }
                             else
                             {
-                                <table class="table record-table">
-                                    <caption class="visually-hidden">@Texts.Get("hr.payroll.items.title")</caption>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">@Texts.Get("hr.payroll.items.kind")</th>
-                                            <th scope="col">@Texts.Get("hr.payroll.items.description")</th>
-                                            <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
-                                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var item in items)
-                                        {
+                                <div class="table-frame">
+                                    <table class="table record-table">
+                                        <caption class="visually-hidden">@Texts.Get("hr.payroll.items.title")</caption>
+                                        <thead>
                                             <tr>
-                                                <td data-label="@Texts.Get("hr.payroll.items.kind")">@(WarehouseLabels.Text(item, "kind") == "deduction" ? Texts.Get("hr.payroll.items.deduction") : Texts.Get("hr.payroll.items.addition"))</td>
-                                                <td data-label="@Texts.Get("hr.payroll.items.description")" class="primary">@WarehouseLabels.Text(item, "description")</td>
-                                                <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(PayrollLabels.Decimal(item, "amount"))</td>
-                                                <td class="row-menu-cell">
-                                                    @if (Draft && CanManage)
-                                                    {
-                                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("hr.payroll.items.remove", WarehouseLabels.Text(item, "description"))" Question="@Texts.Get("hr.payroll.items.remove-confirm")" OnConfirm="() => RemoveItemAsync(item)">@Texts.Get("hr.payroll.items.remove-action")</ConfirmAction>
-                                                    }
-                                                </td>
+                                                <th scope="col">@Texts.Get("hr.payroll.items.kind")</th>
+                                                <th scope="col">@Texts.Get("hr.payroll.items.description")</th>
+                                                <th scope="col">@Texts.Get("hr.payroll.col.amount")</th>
+                                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                             </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in items)
+                                            {
+                                                <tr>
+                                                    <td data-label="@Texts.Get("hr.payroll.items.kind")">@(WarehouseLabels.Text(item, "kind") == "deduction" ? Texts.Get("hr.payroll.items.deduction") : Texts.Get("hr.payroll.items.addition"))</td>
+                                                    <td data-label="@Texts.Get("hr.payroll.items.description")" class="primary">@WarehouseLabels.Text(item, "description")</td>
+                                                    <td data-label="@Texts.Get("hr.payroll.col.amount")">@PayrollLabels.Money(PayrollLabels.Decimal(item, "amount"))</td>
+                                                    <td class="row-menu-cell">
+                                                        @if (Draft && CanManage)
+                                                        {
+                                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("hr.payroll.items.remove", WarehouseLabels.Text(item, "description"))" Question="@Texts.Get("hr.payroll.items.remove-confirm")" OnConfirm="() => RemoveItemAsync(item)">@Texts.Get("hr.payroll.items.remove-action")</ConfirmAction>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             }
 
                             @if (Draft && CanManage)
@@ -433,38 +439,40 @@
             else
             {
                 <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.lines.listed", lines.TotalCount)</p>
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("hr.payroll.period.employees")</caption>
-                    <thead>
-                        <tr>
-                            @foreach (var column in grid.VisibleColumns)
-                            {
-                                <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                            }
-                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var line in lines.Items)
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("hr.payroll.period.employees")</caption>
+                        <thead>
                             <tr>
                                 @foreach (var column in grid.VisibleColumns)
                                 {
-                                    @Cell(column, line)
+                                    <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                                 }
-                                <td class="row-menu-cell">
-                                    <RowMenu RowOpen="() => OpenLineAsync(line)" Label="@Texts.Get("hr.payroll.lines.row-actions", WarehouseLabels.Text(line, "employeeName"))">
-                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenLineAsync(line)"><AppIcon Name="@(Draft && CanManage ? "pencil" : "eye")" Size="16" /> <span>@(Draft && CanManage ? Texts.Get("common.edit") : Texts.Get("common.open"))</span></button>
-                                        @if (Draft && CanManage)
-                                        {
-                                            <RowMenuDelete Label="@Texts.Get("hr.payroll.lines.remove")" Question="@Texts.Get("hr.payroll.lines.remove-confirm", WarehouseLabels.Text(line, "employeeName"))" OnConfirm="() => RemoveLineAsync(line)" />
-                                        }
-                                    </RowMenu>
-                                </td>
+                                <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in lines.Items)
+                            {
+                                <tr>
+                                    @foreach (var column in grid.VisibleColumns)
+                                    {
+                                        @Cell(column, line)
+                                    }
+                                    <td class="row-menu-cell">
+                                        <RowMenu RowOpen="() => OpenLineAsync(line)" Label="@Texts.Get("hr.payroll.lines.row-actions", WarehouseLabels.Text(line, "employeeName"))">
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenLineAsync(line)"><AppIcon Name="@(Draft && CanManage ? "pencil" : "eye")" Size="16" /> <span>@(Draft && CanManage ? Texts.Get("common.edit") : Texts.Get("common.open"))</span></button>
+                                            @if (Draft && CanManage)
+                                            {
+                                                <RowMenuDelete Label="@Texts.Get("hr.payroll.lines.remove")" Question="@Texts.Get("hr.payroll.lines.remove-confirm", WarehouseLabels.Text(line, "employeeName"))" OnConfirm="() => RemoveLineAsync(line)" />
+                                            }
+                                        </RowMenu>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <Pager PageSizeChoice="true" Page="lines.Page" PageSize="lines.PageSize" TotalCount="lines.TotalCount" PageChanged="LoadLinesAsync" />
             }
         </TabPanel>
@@ -510,70 +518,72 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("hr.payroll.calc.title")</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">@Texts.Get("hr.leave.col.employee")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.payable-days")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.total-gross")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.sgk")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.unemployment")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.income-tax")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.stamp")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.deductions")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.net")</th>
-                                <th scope="col">@Texts.Get("hr.payroll.calc.employer-cost")</th>
-                                @if (calc.Frozen)
-                                {
-                                    <th scope="col"><span class="visually-hidden">@Texts.Get("hr.payroll.calc.payslip")</span></th>
-                                }
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in calc.Lines)
-                            {
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("hr.payroll.calc.title")</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
-                                        @row.EmployeeName
-                                        @if (row.CardMissing)
-                                        {
-                                            <span class="badge stage-lost">@Texts.Get("hr.payroll.calc.card-missing")</span>
-                                        }
-                                        @foreach (var warning in row.Warnings)
-                                        {
-                                            <div class="text-muted">@warning</div>
-                                        }
-                                    </td>
-                                    @if (row.Result is { } r)
-                                    {
-                                        <td data-label="@Texts.Get("hr.payroll.calc.payable-days")">@HrLabels.Days(r.PayableDays)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.total-gross")">@PayrollLabels.Money(r.TotalGross)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.sgk")">@PayrollLabels.Money(r.SgkEmployee)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.unemployment")">@PayrollLabels.Money(r.UnemploymentEmployee)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.income-tax")">@PayrollLabels.Money(r.IncomeTax - r.IncomeTaxExemption)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.stamp")">@PayrollLabels.Money(r.StampTax)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.deductions")">@PayrollLabels.Money(r.DeductionsTotal)</td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.net")"><strong>@PayrollLabels.Money(r.NetPay)</strong></td>
-                                        <td data-label="@Texts.Get("hr.payroll.calc.employer-cost")">@PayrollLabels.Money(r.EmployerCost)</td>
-                                    }
-                                    else
-                                    {
-                                        <td colspan="9" data-label="@Texts.Get("hr.payroll.calc.net")">—</td>
-                                    }
+                                    <th scope="col">@Texts.Get("hr.leave.col.employee")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.payable-days")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.total-gross")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.sgk")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.unemployment")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.income-tax")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.stamp")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.deductions")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.net")</th>
+                                    <th scope="col">@Texts.Get("hr.payroll.calc.employer-cost")</th>
                                     @if (calc.Frozen)
                                     {
-                                        <td class="actions">
-                                            @if (row.Result is not null)
-                                            {
-                                                <IconAction Icon="download" Label="@Texts.Get("hr.payroll.calc.payslip")" Disabled="busy" OnClick="() => DownloadPayslipAsync(row)" />
-                                            }
-                                        </td>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("hr.payroll.calc.payslip")</span></th>
                                     }
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in calc.Lines)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("hr.leave.col.employee")" class="primary">
+                                            @row.EmployeeName
+                                            @if (row.CardMissing)
+                                            {
+                                                <span class="badge stage-lost">@Texts.Get("hr.payroll.calc.card-missing")</span>
+                                            }
+                                            @foreach (var warning in row.Warnings)
+                                            {
+                                                <div class="text-muted">@warning</div>
+                                            }
+                                        </td>
+                                        @if (row.Result is { } r)
+                                        {
+                                            <td data-label="@Texts.Get("hr.payroll.calc.payable-days")">@HrLabels.Days(r.PayableDays)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.total-gross")">@PayrollLabels.Money(r.TotalGross)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.sgk")">@PayrollLabels.Money(r.SgkEmployee)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.unemployment")">@PayrollLabels.Money(r.UnemploymentEmployee)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.income-tax")">@PayrollLabels.Money(r.IncomeTax - r.IncomeTaxExemption)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.stamp")">@PayrollLabels.Money(r.StampTax)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.deductions")">@PayrollLabels.Money(r.DeductionsTotal)</td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.net")"><strong>@PayrollLabels.Money(r.NetPay)</strong></td>
+                                            <td data-label="@Texts.Get("hr.payroll.calc.employer-cost")">@PayrollLabels.Money(r.EmployerCost)</td>
+                                        }
+                                        else
+                                        {
+                                            <td colspan="9" data-label="@Texts.Get("hr.payroll.calc.net")">—</td>
+                                        }
+                                        @if (calc.Frozen)
+                                        {
+                                            <td class="actions">
+                                                @if (row.Result is not null)
+                                                {
+                                                    <IconAction Icon="download" Label="@Texts.Get("hr.payroll.calc.payslip")" Disabled="busy" OnClick="() => DownloadPayslipAsync(row)" />
+                                                }
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             }
         </TabPanel>

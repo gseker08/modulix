@@ -64,45 +64,47 @@
             }
             else
             {
-                <table class="table record-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.target")</th>
-                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.result")</th>
-                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.reason")</th>
-                            <th scope="col">@Texts.Get("crm.quickCampaigns.col.activity")</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var target in targets.Items)
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("crm.quickCampaigns.col.target")" class="primary">
-                                    @if (target.Status == "Skipped" && target.Reason == "not-found")
-                                    {
-                                        @target.TargetName
-                                    }
-                                    else
-                                    {
-                                        <a href="@QuickCampaignLabels.TargetUrl(target.TargetType, target.TargetId)">@target.TargetName</a>
-                                    }
-                                </td>
-                                <td data-label="@Texts.Get("crm.quickCampaigns.col.result")"><span class="badge @QuickCampaignLabels.StatusBadge(target.Status)">@QuickCampaignLabels.TargetStatus(target.Status)</span></td>
-                                <td data-label="@Texts.Get("crm.quickCampaigns.col.reason")">@QuickCampaignLabels.Reason(target.Reason)</td>
-                                <td data-label="@Texts.Get("crm.quickCampaigns.col.activity")">
-                                    @if (target.ActivityId is not null)
-                                    {
-                                        <span>@Texts.Get("crm.quickCampaigns.activityCreated")</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
+                                <th scope="col">@Texts.Get("crm.quickCampaigns.col.target")</th>
+                                <th scope="col">@Texts.Get("crm.quickCampaigns.col.result")</th>
+                                <th scope="col">@Texts.Get("crm.quickCampaigns.col.reason")</th>
+                                <th scope="col">@Texts.Get("crm.quickCampaigns.col.activity")</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (var target in targets.Items)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.quickCampaigns.col.target")" class="primary">
+                                        @if (target.Status == "Skipped" && target.Reason == "not-found")
+                                        {
+                                            @target.TargetName
+                                        }
+                                        else
+                                        {
+                                            <a href="@QuickCampaignLabels.TargetUrl(target.TargetType, target.TargetId)">@target.TargetName</a>
+                                        }
+                                    </td>
+                                    <td data-label="@Texts.Get("crm.quickCampaigns.col.result")"><span class="badge @QuickCampaignLabels.StatusBadge(target.Status)">@QuickCampaignLabels.TargetStatus(target.Status)</span></td>
+                                    <td data-label="@Texts.Get("crm.quickCampaigns.col.reason")">@QuickCampaignLabels.Reason(target.Reason)</td>
+                                    <td data-label="@Texts.Get("crm.quickCampaigns.col.activity")">
+                                        @if (target.ActivityId is not null)
+                                        {
+                                            <span>@Texts.Get("crm.quickCampaigns.activityCreated")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
                 <Pager PageSizeChoice="true" Page="targets.Page" PageSize="targets.PageSize" TotalCount="targets.TotalCount" PageChanged="LoadTargetsAsync" />
             }
         </div>

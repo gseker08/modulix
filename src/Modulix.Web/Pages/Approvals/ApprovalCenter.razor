@@ -93,34 +93,36 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("approvals.center.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in result.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("approvals.center.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">@CellContent(column.Key, item)</td>
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
-                                <button type="button" class="dropdown-item" role="menuitem" @onclick="() => OpenDetailAsync(item.Id)">@Texts.Get("common.open")</button>
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var item in result.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "title" ? "primary" : null)">@CellContent(column.Key, item)</td>
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
+                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => OpenDetailAsync(item.Id)">@Texts.Get("common.open")</button>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="result.Page" PageSize="result.PageSize" TotalCount="result.TotalCount" PageChanged="LoadAsync" />
     }
 

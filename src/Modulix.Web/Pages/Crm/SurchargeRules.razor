@@ -207,64 +207,66 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("crm.surcharge.title")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.kind")" ColumnIcon="list" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><AppIcon Name="sliders" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.presentation")" ColumnIcon="eye" Asc="presentation" Desc="-presentation" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.priority")" ColumnIcon="trending-up" Asc="priority" Desc="-priority" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.status")" ColumnIcon="check-circle" Asc="isActive" Desc="-isActive" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var rule in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("crm.surcharge.title")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">
-                            @if (Session.Can(CrmAccess.PricesWrite))
-                            {
-                                <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@rule.Name</button>
-                            }
-                            else
-                            {
-                                <span>@rule.Name</span>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(rule.Description))
-                            {
-                                <div class="small text-muted">@rule.Description</div>
-                            }
-                        </td>
-                        <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(rule.Kind)</td>
-                        <td data-label="@Texts.Get("crm.surcharge.col.calc")">@SurchargeLabels.Summary(rule.Kind, rule.Currency, rule.Amount, rule.Percent, rule.Group, rule.BaseKey, rule.DurationKey, rule.FreeUnits)</td>
-                        <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(rule.Presentation)</td>
-                        <td data-label="@Texts.Get("crm.surcharge.col.priority")">@rule.Priority</td>
-                        <td data-label="@Texts.Get("crm.surcharge.col.status")">
-                            @if (rule.IsActive)
-                            {
-                                <span class="badge stage-won">@Texts.Get("crm.surcharge.view.active")</span>
-                            }
-                            else
-                            {
-                                <span class="badge stage-cancelled">@Texts.Get("crm.surcharge.view.passive")</span>
-                            }
-                        </td>
-                        <td class="row-menu-cell">
-                            @if (Session.Can(CrmAccess.PricesWrite))
-                            {
-                                <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.surcharge.rowActions", rule.Name)">
-                                    <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
-                                    <RowMenuDelete Question="@Texts.Get("crm.surcharge.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.rule")" ColumnIcon="tag" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.kind")" ColumnIcon="list" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><AppIcon Name="sliders" Size="14" /> @Texts.Get("crm.surcharge.col.calc")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.presentation")" ColumnIcon="eye" Asc="presentation" Desc="-presentation" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.priority")" ColumnIcon="trending-up" Asc="priority" Desc="-priority" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.surcharge.col.status")" ColumnIcon="check-circle" Asc="isActive" Desc="-isActive" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var rule in page.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("crm.surcharge.col.rule")" class="primary">
+                                @if (Session.Can(CrmAccess.PricesWrite))
+                                {
+                                    <button type="button" class="btn btn-link p-0" @onclick="() => Edit(rule)">@rule.Name</button>
+                                }
+                                else
+                                {
+                                    <span>@rule.Name</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(rule.Description))
+                                {
+                                    <div class="small text-muted">@rule.Description</div>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("crm.surcharge.col.kind")">@SurchargeLabels.Kind(rule.Kind)</td>
+                            <td data-label="@Texts.Get("crm.surcharge.col.calc")">@SurchargeLabels.Summary(rule.Kind, rule.Currency, rule.Amount, rule.Percent, rule.Group, rule.BaseKey, rule.DurationKey, rule.FreeUnits)</td>
+                            <td data-label="@Texts.Get("crm.surcharge.col.presentation")">@SurchargeLabels.Presentation(rule.Presentation)</td>
+                            <td data-label="@Texts.Get("crm.surcharge.col.priority")">@rule.Priority</td>
+                            <td data-label="@Texts.Get("crm.surcharge.col.status")">
+                                @if (rule.IsActive)
+                                {
+                                    <span class="badge stage-won">@Texts.Get("crm.surcharge.view.active")</span>
+                                }
+                                else
+                                {
+                                    <span class="badge stage-cancelled">@Texts.Get("crm.surcharge.view.passive")</span>
+                                }
+                            </td>
+                            <td class="row-menu-cell">
+                                @if (Session.Can(CrmAccess.PricesWrite))
+                                {
+                                    <RowMenu RowOpen="() => Edit(rule)" Label="@Texts.Get("crm.surcharge.rowActions", rule.Name)">
+                                        <button type="button" class="dropdown-item" role="menuitem" @onclick="() => Edit(rule)">@Texts.Get("common.edit")</button>
+                                        <RowMenuDelete Question="@Texts.Get("crm.surcharge.deleteQuestion")" OnConfirm="() => DeleteAsync(rule)" />
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

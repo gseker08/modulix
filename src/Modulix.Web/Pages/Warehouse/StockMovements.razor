@@ -106,37 +106,39 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("warehouse.stockMovements.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("warehouse.stockMovements.caption")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var movement in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.stockMovements.caption")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, movement)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(WarehouseAccess.MovementsWrite) && CanReverse(movement))
-                            {
-                                <RowMenu Label="@Texts.Get("warehouse.stockMovements.rowActions", WarehouseLabels.NameOf(lotNames, WarehouseLabels.Id(movement, "lotId")))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => StartReverse(movement)"><AppIcon Name="arrow-left" Size="16" /> <span>@Texts.Get("warehouse.stockMovements.reverseMenu")</span></button>
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var movement in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, movement)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.MovementsWrite) && CanReverse(movement))
+                                {
+                                    <RowMenu Label="@Texts.Get("warehouse.stockMovements.rowActions", WarehouseLabels.NameOf(lotNames, WarehouseLabels.Id(movement, "lotId")))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => StartReverse(movement)"><AppIcon Name="arrow-left" Size="16" /> <span>@Texts.Get("warehouse.stockMovements.reverseMenu")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

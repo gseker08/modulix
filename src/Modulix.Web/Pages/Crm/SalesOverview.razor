@@ -158,54 +158,56 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("crm.salesOverview.cardTitle", SalesLabels.Label(SalesLabels.Cards, d.Card))</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.opportunities.col.stage")</th>
-                                        @if (d.AmountsVisible)
-                                        {
-                                            <th scope="col">@Texts.Get("crm.salesOverview.col.sourceAmount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.convertedIn", d.Currency)</th><th scope="col">@Texts.Get("crm.forecast-adjustment.probability")</th>
-                                        }
-                                        <th scope="col">@Texts.Get("crm.salesOverview.col.expectedClose")</th><th scope="col">@Texts.Get("crm.salesOverview.col.actualClose")</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var row in d.Rows)
-                                    {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("crm.salesOverview.cardTitle", SalesLabels.Label(SalesLabels.Cards, d.Card))</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@row.Id">@row.OpportunityNumber</a></td>
-                                            <td data-label="@Texts.Get("crm.dataQuality.col.title")">@row.Title</td>
-                                            <td data-label="@Texts.Get("common.field.owner")">@(row.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(row.OwnerId))</td>
-                                            <td data-label="@Texts.Get("crm.opportunities.col.stage")">
-                                                <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, row.Stage)">@Lookups.Label(CrmLists.OpportunityStage, row.Stage)</span>
-                                                @if (Lookups.ShowsStatusBeside(row.Stage, row.Status))
-                                                {
-                                                    <span class="badge stage-@row.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(row.Status)</span>
-                                                }
-                                            </td>
+                                            <th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.opportunities.col.stage")</th>
                                             @if (d.AmountsVisible)
                                             {
-                                                <td data-label="@Texts.Get("crm.salesOverview.col.sourceAmount")">@(row.SourceAmount is { } source ? CrmLabels.Amount(source, row.SourceCurrency) : "—")</td>
-                                                <td data-label="@Texts.Get("crm.salesOverview.col.converted")">
-                                                    @(row.Amount is { } converted ? CrmLabels.Amount(converted, d.Currency) : "—")
-                                                    @if (row.Issue is not null)
+                                                <th scope="col">@Texts.Get("crm.salesOverview.col.sourceAmount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.convertedIn", d.Currency)</th><th scope="col">@Texts.Get("crm.forecast-adjustment.probability")</th>
+                                            }
+                                            <th scope="col">@Texts.Get("crm.salesOverview.col.expectedClose")</th><th scope="col">@Texts.Get("crm.salesOverview.col.actualClose")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in d.Rows)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@row.Id">@row.OpportunityNumber</a></td>
+                                                <td data-label="@Texts.Get("crm.dataQuality.col.title")">@row.Title</td>
+                                                <td data-label="@Texts.Get("common.field.owner")">@(row.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(row.OwnerId))</td>
+                                                <td data-label="@Texts.Get("crm.opportunities.col.stage")">
+                                                    <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, row.Stage)">@Lookups.Label(CrmLists.OpportunityStage, row.Stage)</span>
+                                                    @if (Lookups.ShowsStatusBeside(row.Stage, row.Status))
                                                     {
-                                                        <span class="badge stage-lost">@SalesLabels.Issue(row.Issue)</span>
-                                                    }
-                                                    @if (row.RateUsed is { } rateUsed)
-                                                    {
-                                                        <small class="text-muted">@Texts.Get("crm.salesOverview.rate", rateUsed.ToString("0.####", Regional.Numbers))</small>
+                                                        <span class="badge stage-@row.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(row.Status)</span>
                                                     }
                                                 </td>
-                                                <td data-label="@Texts.Get("crm.forecast-adjustment.probability")">@(row.Probability is { } probability ? $"%{probability}" : "—")</td>
-                                            }
-                                            <td data-label="@Texts.Get("crm.salesOverview.col.expectedClose")">@(row.ExpectedCloseDate is { } expected ? CrmLabels.Date(expected) : "—")</td>
-                                            <td data-label="@Texts.Get("crm.salesOverview.col.actualClose")">@(row.ActualCloseDate is { } actual ? CrmLabels.Date(actual) : "—")</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                                @if (d.AmountsVisible)
+                                                {
+                                                    <td data-label="@Texts.Get("crm.salesOverview.col.sourceAmount")">@(row.SourceAmount is { } source ? CrmLabels.Amount(source, row.SourceCurrency) : "—")</td>
+                                                    <td data-label="@Texts.Get("crm.salesOverview.col.converted")">
+                                                        @(row.Amount is { } converted ? CrmLabels.Amount(converted, d.Currency) : "—")
+                                                        @if (row.Issue is not null)
+                                                        {
+                                                            <span class="badge stage-lost">@SalesLabels.Issue(row.Issue)</span>
+                                                        }
+                                                        @if (row.RateUsed is { } rateUsed)
+                                                        {
+                                                            <small class="text-muted">@Texts.Get("crm.salesOverview.rate", rateUsed.ToString("0.####", Regional.Numbers))</small>
+                                                        }
+                                                    </td>
+                                                    <td data-label="@Texts.Get("crm.forecast-adjustment.probability")">@(row.Probability is { } probability ? $"%{probability}" : "—")</td>
+                                                }
+                                                <td data-label="@Texts.Get("crm.salesOverview.col.expectedClose")">@(row.ExpectedCloseDate is { } expected ? CrmLabels.Date(expected) : "—")</td>
+                                                <td data-label="@Texts.Get("crm.salesOverview.col.actualClose")">@(row.ActualCloseDate is { } actual ? CrmLabels.Date(actual) : "—")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                     }
                 </ChildContent>
@@ -263,30 +265,32 @@
                 {
                     <BarChart Title="@(r.AmountsVisible ? Texts.Get("crm.salesOverview.stageChartAmount", r.Currency) : Texts.Get("crm.salesOverview.stageChartCount"))"
                               Slices="@r.ByStage.Select(s => new ChartSlice(Lookups.Label(CrmLists.OpportunityStage, s.Stage), r.AmountsVisible ? s.Amount : s.Count)).ToList()" WideValues="@r.AmountsVisible" />
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("crm.salesOverview.stageCaption")</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">@Texts.Get("crm.opportunities.col.stage")</th><th scope="col">@Texts.Get("crm.sales.col.count")</th>
-                                @if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.weightedAmount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.partialData")</th> }
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var s in r.ByStage)
-                            {
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("crm.salesOverview.stageCaption")</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="@Texts.Get("crm.opportunities.col.stage")" class="primary">@Lookups.Label(CrmLists.OpportunityStage, s.Stage)</td>
-                                    <td data-label="@Texts.Get("crm.sales.col.count")">@s.Count</td>
-                                    @if (r.AmountsVisible)
-                                    {
-                                        <td data-label="@Texts.Get("crm.sales.col.amount")">@CrmLabels.Amount(s.Amount, r.Currency)</td>
-                                        <td data-label="@Texts.Get("crm.salesOverview.col.weightedAmount")">@CrmLabels.Amount(s.Weighted, r.Currency)</td>
-                                        <td data-label="@Texts.Get("crm.salesOverview.col.partialData")">@(s.MissingAmountCount + s.MissingRateCount > 0 ? Texts.Get("crm.salesOverview.partialValue", s.MissingAmountCount, s.MissingRateCount) : "—")</td>
-                                    }
+                                    <th scope="col">@Texts.Get("crm.opportunities.col.stage")</th><th scope="col">@Texts.Get("crm.sales.col.count")</th>
+                                    @if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.weightedAmount")</th><th scope="col">@Texts.Get("crm.salesOverview.col.partialData")</th> }
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in r.ByStage)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.opportunities.col.stage")" class="primary">@Lookups.Label(CrmLists.OpportunityStage, s.Stage)</td>
+                                        <td data-label="@Texts.Get("crm.sales.col.count")">@s.Count</td>
+                                        @if (r.AmountsVisible)
+                                        {
+                                            <td data-label="@Texts.Get("crm.sales.col.amount")">@CrmLabels.Amount(s.Amount, r.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.salesOverview.col.weightedAmount")">@CrmLabels.Amount(s.Weighted, r.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.salesOverview.col.partialData")">@(s.MissingAmountCount + s.MissingRateCount > 0 ? Texts.Get("crm.salesOverview.partialValue", s.MissingAmountCount, s.MissingRateCount) : "—")</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </section>
         </TabPanel>
@@ -302,23 +306,25 @@
                 {
                     <BarChart Title="@(r.AmountsVisible ? Texts.Get("crm.salesOverview.trendChartAmount", r.Currency) : Texts.Get("crm.salesOverview.trendChartCount"))"
                               Slices="@r.Trend.Select(t => new ChartSlice(t.Partial ? Texts.Get("crm.salesOverview.partialLabel", t.Label) : t.Label, r.AmountsVisible ? t.Realized : t.WonCount)).ToList()" WideValues="@r.AmountsVisible" />
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("crm.salesOverview.trendCaption")</caption>
-                        <thead>
-                            <tr><th scope="col">@Texts.Get("crm.salesOverview.col.period")</th><th scope="col">@Texts.Get("crm.salesOverview.col.dates")</th><th scope="col">@Texts.Get("crm.sales-metric.woncount")</th>@if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.salesOverview.col.realizedAmount")</th> }</tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var t in r.Trend)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.salesOverview.col.period")" class="primary">@t.Label @(t.Partial ? Texts.Get("crm.salesOverview.partialData") : null)</td>
-                                    <td data-label="@Texts.Get("crm.salesOverview.col.dates")">@SalesLabels.Period(t.Start, t.End)</td>
-                                    <td data-label="@Texts.Get("crm.sales-metric.woncount")">@t.WonCount</td>
-                                    @if (r.AmountsVisible) { <td data-label="@Texts.Get("crm.salesOverview.col.realizedAmount")">@CrmLabels.Amount(t.Realized, r.Currency)</td> }
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("crm.salesOverview.trendCaption")</caption>
+                            <thead>
+                                <tr><th scope="col">@Texts.Get("crm.salesOverview.col.period")</th><th scope="col">@Texts.Get("crm.salesOverview.col.dates")</th><th scope="col">@Texts.Get("crm.sales-metric.woncount")</th>@if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.salesOverview.col.realizedAmount")</th> }</tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var t in r.Trend)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.salesOverview.col.period")" class="primary">@t.Label @(t.Partial ? Texts.Get("crm.salesOverview.partialData") : null)</td>
+                                        <td data-label="@Texts.Get("crm.salesOverview.col.dates")">@SalesLabels.Period(t.Start, t.End)</td>
+                                        <td data-label="@Texts.Get("crm.sales-metric.woncount")">@t.WonCount</td>
+                                        @if (r.AmountsVisible) { <td data-label="@Texts.Get("crm.salesOverview.col.realizedAmount")">@CrmLabels.Amount(t.Realized, r.Currency)</td> }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </section>
         </TabPanel>
@@ -332,24 +338,26 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("crm.salesOverview.overdueCaption")</caption>
-                        <thead>
-                            <tr><th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesOverview.col.expectedClose")</th>@if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th> }</tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var o in r.Overdue)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@o.Id">@o.OpportunityNumber</a></td>
-                                    <td data-label="@Texts.Get("crm.dataQuality.col.title")">@o.Title</td>
-                                    <td data-label="@Texts.Get("common.field.owner")">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
-                                    <td data-label="@Texts.Get("crm.salesOverview.col.expectedClose")">@(o.ExpectedCloseDate is { } due ? CrmLabels.Date(due) : "—")</td>
-                                    @if (r.AmountsVisible) { <td data-label="@Texts.Get("crm.sales.col.amount")">@(o.Amount is { } amount ? CrmLabels.Amount(amount, o.Currency) : Texts.Get("crm.sales-issue.missingamount"))</td> }
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("crm.salesOverview.overdueCaption")</caption>
+                            <thead>
+                                <tr><th scope="col">@Texts.Get("crm.dataQuality.col.number")</th><th scope="col">@Texts.Get("crm.dataQuality.col.title")</th><th scope="col">@Texts.Get("common.field.owner")</th><th scope="col">@Texts.Get("crm.salesOverview.col.expectedClose")</th>@if (r.AmountsVisible) { <th scope="col">@Texts.Get("crm.sales.col.amount")</th> }</tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var o in r.Overdue)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.dataQuality.col.number")" class="primary"><a href="crm/firsatlar/@o.Id">@o.OpportunityNumber</a></td>
+                                        <td data-label="@Texts.Get("crm.dataQuality.col.title")">@o.Title</td>
+                                        <td data-label="@Texts.Get("common.field.owner")">@(o.OwnerId is null ? Texts.Get("crm.leads.unassigned") : Lookups.MemberName(o.OwnerId))</td>
+                                        <td data-label="@Texts.Get("crm.salesOverview.col.expectedClose")">@(o.ExpectedCloseDate is { } due ? CrmLabels.Date(due) : "—")</td>
+                                        @if (r.AmountsVisible) { <td data-label="@Texts.Get("crm.sales.col.amount")">@(o.Amount is { } amount ? CrmLabels.Amount(amount, o.Currency) : Texts.Get("crm.sales-issue.missingamount"))</td> }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                     @if (r.OverdueOpenCount > r.Overdue.Count)
                     {
                         <p class="small text-muted">@Texts.Get("crm.salesOverview.overdueTruncated", r.Overdue.Count, r.OverdueOpenCount)</p>

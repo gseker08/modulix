@@ -31,7 +31,7 @@
     else
     {
         <p class="small text-muted">@(report.Truncated ? Texts.Get("marketing.campaignReport.generatedTruncated", CrmLabels.Time(report.GeneratedAt)) : Texts.Get("marketing.campaignReport.generated", CrmLabels.Time(report.GeneratedAt)))</p>
-        <div class="table-responsive">
+        <div class="table-frame">
             <table class="table record-table">
                 <caption class="visually-hidden">@Texts.Get("nav.app.marketing.report")</caption>
                 <thead>

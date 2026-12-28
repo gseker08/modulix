@@ -175,24 +175,26 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("nav.app.contracts.approval-rules.menu")</caption>
-                <thead><tr><th scope="col">@Texts.Get("crm.quoteRules.col.rule")</th><th scope="col">@Texts.Get("crm.quoteRules.col.step")</th><th scope="col">@Texts.Get("crm.quoteRules.col.conditionsAll")</th><th scope="col">@Texts.Get("contracts.approvalRules.col.approver")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr></thead>
-                <tbody>
-                    @foreach (var rule in rules)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("crm.quoteRules.col.rule")" class="primary">@rule.Name <small class="text-muted">@Texts.Get("crm.quoteRules.priorityVersion", rule.Priority, rule.Version)</small>
-                                @if (!string.IsNullOrWhiteSpace(rule.Description)) { <div class="small text-muted">@rule.Description</div> }</td>
-                            <td data-label="@Texts.Get("crm.quoteRules.col.step")">@rule.Step</td>
-                            <td data-label="@Texts.Get("crm.quoteRules.col.conditions")">@Conditions(rule)</td>
-                            <td data-label="@Texts.Get("contracts.approvalRules.col.approver")">@(rule.ApproverId is null ? Texts.Get("crm.quoteRules.anyApprover") : Lookups.MemberName(rule.ApproverId))</td>
-                            <td data-label="@Texts.Get("common.field.status")">@(rule.IsActive ? Texts.Get("crm.quoteRules.active") : Texts.Get("common.inactive"))</td>
-                            <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("nav.app.contracts.approval-rules.menu")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("crm.quoteRules.col.rule")</th><th scope="col">@Texts.Get("crm.quoteRules.col.step")</th><th scope="col">@Texts.Get("crm.quoteRules.col.conditionsAll")</th><th scope="col">@Texts.Get("contracts.approvalRules.col.approver")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr></thead>
+                    <tbody>
+                        @foreach (var rule in rules)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.quoteRules.col.rule")" class="primary">@rule.Name <small class="text-muted">@Texts.Get("crm.quoteRules.priorityVersion", rule.Priority, rule.Version)</small>
+                                    @if (!string.IsNullOrWhiteSpace(rule.Description)) { <div class="small text-muted">@rule.Description</div> }</td>
+                                <td data-label="@Texts.Get("crm.quoteRules.col.step")">@rule.Step</td>
+                                <td data-label="@Texts.Get("crm.quoteRules.col.conditions")">@Conditions(rule)</td>
+                                <td data-label="@Texts.Get("contracts.approvalRules.col.approver")">@(rule.ApproverId is null ? Texts.Get("crm.quoteRules.anyApprover") : Lookups.MemberName(rule.ApproverId))</td>
+                                <td data-label="@Texts.Get("common.field.status")">@(rule.IsActive ? Texts.Get("crm.quoteRules.active") : Texts.Get("common.inactive"))</td>
+                                <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditRule(rule)">@Texts.Get("common.edit")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 
@@ -208,22 +210,24 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("contracts.approvalRules.delegationsCaption")</caption>
-                <thead><tr><th scope="col">@Texts.Get("crm.quoteDelegations.col.from")</th><th scope="col">@Texts.Get("crm.quoteDelegations.col.to")</th><th scope="col">@Texts.Get("contracts.approvalRules.col.period")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr></thead>
-                <tbody>
-                    @foreach (var item in delegations)
-                    {
-                        <tr>
-                            <td data-label="@Texts.Get("crm.quoteDelegations.col.from")" class="primary">@Lookups.MemberName(item.FromUserId) @if (!string.IsNullOrWhiteSpace(item.Note)) { <div class="small text-muted">@item.Note</div> }</td>
-                            <td data-label="@Texts.Get("crm.quoteDelegations.col.to")">@Lookups.MemberName(item.ToUserId)</td>
-                            <td data-label="@Texts.Get("contracts.approvalRules.col.period")">@CrmLabels.Time(item.StartsAt) – @(item.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("crm.quoteDelegations.openEnded"))</td>
-                            <td data-label="@Texts.Get("common.field.status")">@DelegationState(item)</td>
-                            <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditDelegation(item)">@Texts.Get("common.edit")</button></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("contracts.approvalRules.delegationsCaption")</caption>
+                    <thead><tr><th scope="col">@Texts.Get("crm.quoteDelegations.col.from")</th><th scope="col">@Texts.Get("crm.quoteDelegations.col.to")</th><th scope="col">@Texts.Get("contracts.approvalRules.col.period")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col"></th></tr></thead>
+                    <tbody>
+                        @foreach (var item in delegations)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.quoteDelegations.col.from")" class="primary">@Lookups.MemberName(item.FromUserId) @if (!string.IsNullOrWhiteSpace(item.Note)) { <div class="small text-muted">@item.Note</div> }</td>
+                                <td data-label="@Texts.Get("crm.quoteDelegations.col.to")">@Lookups.MemberName(item.ToUserId)</td>
+                                <td data-label="@Texts.Get("contracts.approvalRules.col.period")">@CrmLabels.Time(item.StartsAt) – @(item.EndsAt is { } end ? CrmLabels.Time(end) : Texts.Get("crm.quoteDelegations.openEnded"))</td>
+                                <td data-label="@Texts.Get("common.field.status")">@DelegationState(item)</td>
+                                <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" @onclick="() => EditDelegation(item)">@Texts.Get("common.edit")</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 </AuthGate>

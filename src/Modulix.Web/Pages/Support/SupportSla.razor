@@ -29,24 +29,26 @@
             else if (policies.Count == 0) { <p class="text-muted">@Texts.Get("support.sla.noPolicies")</p> }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("support.sla.policies")</caption>
-                    <thead><tr><th scope="col">@Texts.Get("support.slaPanel.policy")</th><th scope="col">@Texts.Get("support.routing.col.constraints")</th><th scope="col">@Texts.Get("support.sla.targets")</th><th scope="col">@Texts.Get("support.sla.calendar")</th><th scope="col">@Texts.Get("contracts.signaturePanel.order")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                    <tbody>
-                        @foreach (var p in policies)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("support.slaPanel.policy")" class="primary">@p.Name <small class="text-muted">@(p.IsDefault ? Texts.Get("support.sla.revisionDefault", p.Revision) : Texts.Get("support.sla.revision", p.Revision))</small></td>
-                                <td data-label="@Texts.Get("support.routing.col.constraints")">@Constraints(p)</td>
-                                <td data-label="@Texts.Get("support.sla.targets")">@Targets(p)</td>
-                                <td data-label="@Texts.Get("support.sla.calendar")">@(p.CalendarId is { } id ? calendars?.FirstOrDefault(c => c.Id == id)?.Name ?? "—" : "7/24")</td>
-                                <td data-label="@Texts.Get("contracts.signaturePanel.order")">@p.Precedence</td>
-                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(p.IsActive ? "won" : "cancelled")">@(p.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditPolicy(p)" disabled="@busy">@Texts.Get("common.edit")</button></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("support.sla.policies")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("support.slaPanel.policy")</th><th scope="col">@Texts.Get("support.routing.col.constraints")</th><th scope="col">@Texts.Get("support.sla.targets")</th><th scope="col">@Texts.Get("support.sla.calendar")</th><th scope="col">@Texts.Get("contracts.signaturePanel.order")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in policies)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("support.slaPanel.policy")" class="primary">@p.Name <small class="text-muted">@(p.IsDefault ? Texts.Get("support.sla.revisionDefault", p.Revision) : Texts.Get("support.sla.revision", p.Revision))</small></td>
+                                    <td data-label="@Texts.Get("support.routing.col.constraints")">@Constraints(p)</td>
+                                    <td data-label="@Texts.Get("support.sla.targets")">@Targets(p)</td>
+                                    <td data-label="@Texts.Get("support.sla.calendar")">@(p.CalendarId is { } id ? calendars?.FirstOrDefault(c => c.Id == id)?.Name ?? "—" : "7/24")</td>
+                                    <td data-label="@Texts.Get("contracts.signaturePanel.order")">@p.Precedence</td>
+                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(p.IsActive ? "won" : "cancelled")">@(p.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
+                                    <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditPolicy(p)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
 
             @if (dialog == "pol")
@@ -221,23 +223,25 @@
             else if (calendars.Count == 0) { <p class="text-muted">@Texts.Get("support.sla.noCalendars")</p> }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("support.sla.calendars")</caption>
-                    <thead><tr><th scope="col">@Texts.Get("support.sla.calendar")</th><th scope="col">@Texts.Get("support.sla.timeZone")</th><th scope="col">@Texts.Get("support.sla.workingHours")</th><th scope="col">@Texts.Get("support.sla.holiday")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                    <tbody>
-                        @foreach (var c in calendars)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("support.sla.calendar")" class="primary">@c.Name</td>
-                                <td data-label="@Texts.Get("support.sla.timeZone")">@(c.IsAlwaysOpen ? "7/24" : c.TimeZoneId)</td>
-                                <td data-label="@Texts.Get("support.sla.workingHours")">@WeeklySummary(c)</td>
-                                <td data-label="@Texts.Get("support.sla.holiday")">@HolidayCount(c)</td>
-                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(c.IsActive ? "won" : "cancelled")">@(c.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
-                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditCalendar(c)" disabled="@busy">@Texts.Get("common.edit")</button></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("support.sla.calendars")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("support.sla.calendar")</th><th scope="col">@Texts.Get("support.sla.timeZone")</th><th scope="col">@Texts.Get("support.sla.workingHours")</th><th scope="col">@Texts.Get("support.sla.holiday")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in calendars)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("support.sla.calendar")" class="primary">@c.Name</td>
+                                    <td data-label="@Texts.Get("support.sla.timeZone")">@(c.IsAlwaysOpen ? "7/24" : c.TimeZoneId)</td>
+                                    <td data-label="@Texts.Get("support.sla.workingHours")">@WeeklySummary(c)</td>
+                                    <td data-label="@Texts.Get("support.sla.holiday")">@HolidayCount(c)</td>
+                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(c.IsActive ? "won" : "cancelled")">@(c.IsActive ? Texts.Get("support.settings.enabled") : Texts.Get("common.inactive"))</span></td>
+                                    <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" data-row-open class="btn btn-sm btn-outline-secondary" @onclick="() => EditCalendar(c)" disabled="@busy">@Texts.Get("common.edit")</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
 
             @if (dialog == "cal")

@@ -326,13 +326,13 @@ tr.done td.primary {
     color: var(--bs-secondary-color);
 }
 
-/* Birincil hücredeki kayıt adı düğmesi (btn-link) bağlantı gibi hizalanır: düğme dolgusu adı başlığın sağına itmez,
-   telefon kartında ortalanmaz (Firmalar'daki <a> bağlantısıyla aynı). */
 /* Koşullu çizilen satır düğmeleri arasında boşluk karakteri kalmaz; yan yana düğmeler yapışmasın. */
 .record-table td.actions > .btn + .btn {
     margin-left: var(--mx-space-1);
 }
 
+/* Birincil hücredeki kayıt adı düğmesi (btn-link) bağlantı gibi hizalanır: düğme dolgusu adı başlığın sağına itmez,
+   telefon kartında ortalanmaz (Firmalar'daki <a> bağlantısıyla aynı). */
 .record-table td.primary > .btn-link {
     padding: 0;
     border: 0;
@@ -670,6 +670,79 @@ tr.done td.primary {
         text-align: right;
         white-space: nowrap;
     }
+
+    /* Tablo olmayan uzun liste (kartlar, oturumlar) için aynı yükseklik kuralı; dolgu kart gölgelerinin kırpılmasını önler. */
+    .scroll-frame {
+        overflow: auto;
+        padding: var(--mx-space-1);
+        margin: calc(-1 * var(--mx-space-1));
+        margin-bottom: var(--mx-space-3);
+        border-radius: var(--mx-radius-card);
+    }
+
+    /* Uzun tablo çerçevesi: tablo sayfayı uzatmaz, çerçevede kayar (yükseklik js/table-frame.js); çerçeve kartın kenarını, köşesini ve
+       gölgesini üstlenir, başlık satırı üstte sabit kalır. */
+    .table-frame {
+        position: relative;
+        width: 100%;
+        margin-bottom: var(--mx-space-4);
+        overflow: auto;
+        contain: inline-size;
+        border: 1px solid var(--mx-border);
+        border-radius: var(--mx-radius-card);
+        box-shadow: var(--mx-shadow);
+        background: var(--mx-surface);
+    }
+
+        .table-frame:focus-visible,
+        .scroll-frame:focus-visible {
+            outline: 0;
+            box-shadow: var(--mx-focus-ring);
+        }
+
+        .table-frame > .record-table {
+            margin-bottom: 0;
+            border-width: 0;
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+            .table-frame > .record-table > thead > tr:first-child > * {
+                position: sticky;
+                top: 0;
+                z-index: 2;
+            }
+
+            /* Toplam satırı da çerçevenin altında görünür kalır. */
+            .table-frame > .record-table > tfoot > tr:last-child > * {
+                position: sticky;
+                bottom: 0;
+                z-index: 2;
+                background: var(--mx-surface);
+                box-shadow: inset 0 1px 0 var(--mx-border);
+            }
+
+            /* Yatay kayan geniş tabloda satır menüsü ("⋯") sağ kenarda görünür kalır. */
+            .table-frame > .record-table > tbody > tr > .row-menu-cell {
+                position: sticky;
+                right: 0;
+                z-index: 1;
+                background: var(--mx-surface);
+            }
+
+            .table-frame > .record-table > thead > tr:first-child > .row-menu-cell {
+                right: 0;
+                z-index: 3;
+            }
+
+            /* Açık menü, altındaki satırların sabit hücrelerinin üstünde kalır. */
+            .table-frame > .record-table > tbody > tr > .row-menu-cell:has(.row-menu-list) {
+                z-index: 4;
+            }
+
+            .table-frame > .record-table > tbody > tr:hover > .row-menu-cell {
+                background: var(--mx-surface-hover);
+            }
 }
 
 /* Fareyle kullanımda "⋯" düğmesi satırı büyütmez; dokunmatikte 44 px hedef korunur. */

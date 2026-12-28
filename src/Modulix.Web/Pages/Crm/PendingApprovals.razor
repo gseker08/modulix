@@ -33,40 +33,42 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("crm.pending.caption")</caption>
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.kind")" ColumnIcon="tag" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.record")" ColumnIcon="type" Asc="title" Desc="-title" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.related")" ColumnIcon="building" Asc="related" Desc="-related" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("crm.approval.waiting")" ColumnIcon="clock" Asc="since" Desc="-since" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in ClientSort.Apply(Visible, sort, SortColumns))
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("crm.pending.caption")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("crm.pending.col.kind")"><span class="badge stage-@(item.Kind == "quote" ? "qualified" : "open")">@Texts.Get(item.Kind == "quote" ? "crm.pending.kind.quote" : "crm.pending.kind.contract")</span></td>
-                        <td data-label="@Texts.Get("crm.pending.col.record")" class="primary">
-                            <a href="@item.RecordHref">@item.Title</a> <small class="text-muted">@item.Number</small>
-                        </td>
-                        <td data-label="@Texts.Get("crm.pending.col.related")">@item.Related</td>
-                        <td data-label="@Texts.Get("crm.approval.waiting")">
-                            @item.Waiting
-                            @if (item.Overdue) { <span class="badge stage-lost">@Texts.Get("crm.pending.overdue")</span> }
-                        </td>
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
-                                <a class="view-menu-item" role="menuitem" href="@item.RecordHref"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
-                                <a class="view-menu-item" role="menuitem" href="@item.DecideHref"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("crm.approval.review")</span></a>
-                            </RowMenu>
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.kind")" ColumnIcon="tag" Asc="kind" Desc="-kind" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.record")" ColumnIcon="type" Asc="title" Desc="-title" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.pending.col.related")" ColumnIcon="building" Asc="related" Desc="-related" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("crm.approval.waiting")" ColumnIcon="clock" Asc="since" Desc="-since" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var item in ClientSort.Apply(Visible, sort, SortColumns))
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("crm.pending.col.kind")"><span class="badge stage-@(item.Kind == "quote" ? "qualified" : "open")">@Texts.Get(item.Kind == "quote" ? "crm.pending.kind.quote" : "crm.pending.kind.contract")</span></td>
+                            <td data-label="@Texts.Get("crm.pending.col.record")" class="primary">
+                                <a href="@item.RecordHref">@item.Title</a> <small class="text-muted">@item.Number</small>
+                            </td>
+                            <td data-label="@Texts.Get("crm.pending.col.related")">@item.Related</td>
+                            <td data-label="@Texts.Get("crm.approval.waiting")">
+                                @item.Waiting
+                                @if (item.Overdue) { <span class="badge stage-lost">@Texts.Get("crm.pending.overdue")</span> }
+                            </td>
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Title)">
+                                    <a class="view-menu-item" role="menuitem" href="@item.RecordHref"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                    <a class="view-menu-item" role="menuitem" href="@item.DecideHref"><AppIcon Name="check-circle" Size="16" /> <span>@Texts.Get("crm.approval.review")</span></a>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </AuthGate>
 

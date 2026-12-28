@@ -33,43 +33,45 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("nav.app.accounting.trial-balance")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.ledger.col.code")</th>
-                        <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.ledger.col.name")</th>
-                        <th scope="col" class="text-end"><AppIcon Name="history" Size="14" /> @Texts.Get("accounting.trial.opening")</th>
-                        <th scope="col" class="text-end"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.journal.col.debit")</th>
-                        <th scope="col" class="text-end"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.journal.col.credit")</th>
-                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.debit-balance")</th>
-                        <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.credit-balance")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (TrialBalanceRowDto row in trial.Rows)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("nav.app.accounting.trial-balance")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("accounting.ledger.col.code")" class="primary"><a href="@($"muhasebe/yevmiye?hesap={row.LedgerAccountId}")">@row.Code</a></td>
-                            <td data-label="@Texts.Get("accounting.ledger.col.name")">@row.Name</td>
-                            <td data-label="@Texts.Get("accounting.trial.opening")" class="text-end">@Amount(row.OpeningBalance)</td>
-                            <td data-label="@Texts.Get("accounting.journal.col.debit")" class="text-end">@Amount(row.PeriodDebit)</td>
-                            <td data-label="@Texts.Get("accounting.journal.col.credit")" class="text-end">@Amount(row.PeriodCredit)</td>
-                            <td data-label="@Texts.Get("accounting.trial.debit-balance")" class="text-end">@Amount(Math.Max(0m, row.ClosingBalance))</td>
-                            <td data-label="@Texts.Get("accounting.trial.credit-balance")" class="text-end">@Amount(Math.Max(0m, -row.ClosingBalance))</td>
+                            <th scope="col"><AppIcon Name="hash" Size="14" /> @Texts.Get("accounting.ledger.col.code")</th>
+                            <th scope="col"><AppIcon Name="file-text" Size="14" /> @Texts.Get("accounting.ledger.col.name")</th>
+                            <th scope="col" class="text-end"><AppIcon Name="history" Size="14" /> @Texts.Get("accounting.trial.opening")</th>
+                            <th scope="col" class="text-end"><AppIcon Name="arrow-down" Size="14" /> @Texts.Get("accounting.journal.col.debit")</th>
+                            <th scope="col" class="text-end"><AppIcon Name="arrow-up" Size="14" /> @Texts.Get("accounting.journal.col.credit")</th>
+                            <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.debit-balance")</th>
+                            <th scope="col" class="text-end"><AppIcon Name="coins" Size="14" /> @Texts.Get("accounting.trial.credit-balance")</th>
                         </tr>
-                    }
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <th scope="row" colspan="3">@Texts.Get("accounting.trial.total")</th>
-                        <td data-label="@Texts.Get("accounting.journal.col.debit")" class="text-end"><strong>@Amount(trial.TotalDebit)</strong></td>
-                        <td data-label="@Texts.Get("accounting.journal.col.credit")" class="text-end"><strong>@Amount(trial.TotalCredit)</strong></td>
-                        <td data-label="@Texts.Get("accounting.trial.debit-balance")" class="text-end"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, r.ClosingBalance)))</strong></td>
-                        <td data-label="@Texts.Get("accounting.trial.credit-balance")" class="text-end"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, -r.ClosingBalance)))</strong></td>
-                    </tr>
-                </tfoot>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (TrialBalanceRowDto row in trial.Rows)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("accounting.ledger.col.code")" class="primary"><a href="@($"muhasebe/yevmiye?hesap={row.LedgerAccountId}")">@row.Code</a></td>
+                                <td data-label="@Texts.Get("accounting.ledger.col.name")">@row.Name</td>
+                                <td data-label="@Texts.Get("accounting.trial.opening")" class="text-end">@Amount(row.OpeningBalance)</td>
+                                <td data-label="@Texts.Get("accounting.journal.col.debit")" class="text-end">@Amount(row.PeriodDebit)</td>
+                                <td data-label="@Texts.Get("accounting.journal.col.credit")" class="text-end">@Amount(row.PeriodCredit)</td>
+                                <td data-label="@Texts.Get("accounting.trial.debit-balance")" class="text-end">@Amount(Math.Max(0m, row.ClosingBalance))</td>
+                                <td data-label="@Texts.Get("accounting.trial.credit-balance")" class="text-end">@Amount(Math.Max(0m, -row.ClosingBalance))</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th scope="row" colspan="3">@Texts.Get("accounting.trial.total")</th>
+                            <td data-label="@Texts.Get("accounting.journal.col.debit")" class="text-end"><strong>@Amount(trial.TotalDebit)</strong></td>
+                            <td data-label="@Texts.Get("accounting.journal.col.credit")" class="text-end"><strong>@Amount(trial.TotalCredit)</strong></td>
+                            <td data-label="@Texts.Get("accounting.trial.debit-balance")" class="text-end"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, r.ClosingBalance)))</strong></td>
+                            <td data-label="@Texts.Get("accounting.trial.credit-balance")" class="text-end"><strong>@Amount(trial.Rows.Sum(r => Math.Max(0m, -r.ClosingBalance)))</strong></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
         }
         <p class="text-muted">@Texts.Get("accounting.trial.hint")</p>
     }

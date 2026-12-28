@@ -94,37 +94,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.key")" ColumnIcon="hash" Asc="key" Desc="-key" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col">@Texts.Get("platform.modules")</th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.col.seats")" ColumnIcon="users" Asc="seats" Desc="-seats" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.col.subscribers")" ColumnIcon="building" Asc="subscribers" Desc="-subscribers" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="active" Desc="-active" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var plan in ClientSort.Apply(plans, sort, SortColumns))
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("common.field.name")" class="primary">@plan.Name</td>
-                        <td data-label="@Texts.Get("platform.plans.key")">@plan.Key</td>
-                        <td data-label="@Texts.Get("platform.modules")">@ModuleNames(plan.Modules)</td>
-                        <td data-label="@Texts.Get("platform.plans.col.seats")">@(plan.Limits.TryGetValue("seats", out var seats) ? seats.ToString() : Texts.Get("platform.plans.unlimited"))</td>
-                        <td data-label="@Texts.Get("platform.plans.col.subscribers")">@plan.SubscriberCount</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge @(plan.IsActive ? "user-active" : "user-disabled")">@(plan.IsActive ? Texts.Get("platform.plans.status.active") : Texts.Get("platform.plans.status.closed"))</span></td>
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="() => Edit(plan)" Label="@Texts.Get("common.rowActionsOf", plan.Name)">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(plan)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                            </RowMenu>
-                        </td>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.key")" ColumnIcon="hash" Asc="key" Desc="-key" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col">@Texts.Get("platform.modules")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.col.seats")" ColumnIcon="users" Asc="seats" Desc="-seats" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("platform.plans.col.subscribers")" ColumnIcon="building" Asc="subscribers" Desc="-subscribers" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="active" Desc="-active" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var plan in ClientSort.Apply(plans, sort, SortColumns))
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("common.field.name")" class="primary">@plan.Name</td>
+                            <td data-label="@Texts.Get("platform.plans.key")">@plan.Key</td>
+                            <td data-label="@Texts.Get("platform.modules")">@ModuleNames(plan.Modules)</td>
+                            <td data-label="@Texts.Get("platform.plans.col.seats")">@(plan.Limits.TryGetValue("seats", out var seats) ? seats.ToString() : Texts.Get("platform.plans.unlimited"))</td>
+                            <td data-label="@Texts.Get("platform.plans.col.subscribers")">@plan.SubscriberCount</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @(plan.IsActive ? "user-active" : "user-disabled")">@(plan.IsActive ? Texts.Get("platform.plans.status.active") : Texts.Get("platform.plans.status.closed"))</span></td>
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="() => Edit(plan)" Label="@Texts.Get("common.rowActionsOf", plan.Name)">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(plan)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     }
 </PlatformGate>
 

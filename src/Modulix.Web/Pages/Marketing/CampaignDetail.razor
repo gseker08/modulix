@@ -167,24 +167,26 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.sources")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.source")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th>@if (CanEntries) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
-                            <tbody>
-                                @foreach (var e in entries)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("common.field.kind")"><span class="badge stage-@(e.Mode == "Exclude" ? "lost" : "won")">@(e.Mode == "Exclude" ? Texts.Get("marketing.exclude") : Texts.Get("marketing.include"))</span></td>
-                                        <td data-label="@Texts.Get("marketing.campaignDetail.col.source")">@(e.SegmentId is { } sid ? SegmentName(sid) : Texts.Get("marketing.campaignDetail.manualTarget", e.TargetId.ToString()![^8..]))</td>
-                                        <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@(e.Reason ?? "—")</td>
-                                        @if (CanEntries)
-                                        {
-                                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><ConfirmAction Class="btn btn-sm btn-outline-secondary" Disabled="@busy" OnConfirm="() => RemoveEntryAsync(e)">@Texts.Get("marketing.remove")</ConfirmAction></td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.sources")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.source")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th>@if (CanEntries) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var e in entries)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("common.field.kind")"><span class="badge stage-@(e.Mode == "Exclude" ? "lost" : "won")">@(e.Mode == "Exclude" ? Texts.Get("marketing.exclude") : Texts.Get("marketing.include"))</span></td>
+                                            <td data-label="@Texts.Get("marketing.campaignDetail.col.source")">@(e.SegmentId is { } sid ? SegmentName(sid) : Texts.Get("marketing.campaignDetail.manualTarget", e.TargetId.ToString()![^8..]))</td>
+                                            <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@(e.Reason ?? "—")</td>
+                                            @if (CanEntries)
+                                            {
+                                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><ConfirmAction Class="btn btn-sm btn-outline-secondary" Disabled="@busy" OnConfirm="() => RemoveEntryAsync(e)">@Texts.Get("marketing.remove")</ConfirmAction></td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
 
                     @if (CanEntries)
@@ -324,23 +326,25 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.snapshotsCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("marketing.col.time")</th><th scope="col">@Texts.Get("marketing.col.target")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.resolved")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.eligible")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.excluded")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
-                        <tbody>
-                            @foreach (var s in snapshots)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("marketing.col.time")" class="primary">@CrmLabels.Time(s.TakenAt)</td>
-                                    <td data-label="@Texts.Get("marketing.col.target")">@s.TargetCount.ToString("N0")</td>
-                                    <td data-label="@Texts.Get("marketing.campaignDetail.col.resolved")">@s.ResolvedTargetCount.ToString("N0")</td>
-                                    <td data-label="@Texts.Get("marketing.campaignDetail.col.eligible")">@s.EligibleCount.ToString("N0")</td>
-                                    <td data-label="@Texts.Get("marketing.campaignDetail.col.excluded")">@s.ExcludedCount.ToString("N0")</td>
-                                    <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => OpenSnapshotAsync(s)">@Texts.Get("marketing.campaignDetail.viewRecipients")</button></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.snapshotsCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("marketing.col.time")</th><th scope="col">@Texts.Get("marketing.col.target")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.resolved")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.eligible")</th><th scope="col">@Texts.Get("marketing.campaignDetail.col.excluded")</th><th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th></tr></thead>
+                            <tbody>
+                                @foreach (var s in snapshots)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("marketing.col.time")" class="primary">@CrmLabels.Time(s.TakenAt)</td>
+                                        <td data-label="@Texts.Get("marketing.col.target")">@s.TargetCount.ToString("N0")</td>
+                                        <td data-label="@Texts.Get("marketing.campaignDetail.col.resolved")">@s.ResolvedTargetCount.ToString("N0")</td>
+                                        <td data-label="@Texts.Get("marketing.campaignDetail.col.eligible")">@s.EligibleCount.ToString("N0")</td>
+                                        <td data-label="@Texts.Get("marketing.campaignDetail.col.excluded")">@s.ExcludedCount.ToString("N0")</td>
+                                        <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => OpenSnapshotAsync(s)">@Texts.Get("marketing.campaignDetail.viewRecipients")</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
 
                 @if (opened is not null)
@@ -362,20 +366,22 @@
                         }
                         else if (recipients is not null)
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.recipientsCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("marketing.col.reason")</th></tr></thead>
-                                <tbody>
-                                    @foreach (var r in recipients.Items)
-                                    {
-                                        <tr>
-                                            <td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? "…" + r.TargetId.ToString()[^8..])</td>
-                                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(r.Status == "Eligible" ? "won" : r.Status == "Excluded" ? "lost" : "onhold")">@MarketingLabels.RecipientStatus(r.Status)</span></td>
-                                            <td data-label="@Texts.Get("marketing.col.reason")">@(r.Code is null ? "—" : MarketingLabels.Reason(r.Code))</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.recipientsCaption")</caption>
+                                    <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("marketing.col.reason")</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in recipients.Items)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? "…" + r.TargetId.ToString()[^8..])</td>
+                                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(r.Status == "Eligible" ? "won" : r.Status == "Excluded" ? "lost" : "onhold")">@MarketingLabels.RecipientStatus(r.Status)</span></td>
+                                                <td data-label="@Texts.Get("marketing.col.reason")">@(r.Code is null ? "—" : MarketingLabels.Reason(r.Code))</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                             <Pager Page="recipients.Page" PageSize="recipients.PageSize" TotalCount="recipients.TotalCount" PageChanged="LoadRecipientsAsync" />
                         }
                     </section>
@@ -670,16 +676,18 @@
         @if (counts.Count > 0)
         {
             <h3 class="h6">@title</h3>
-            <table class="table record-table">
-                <caption class="visually-hidden">@title</caption>
-                <thead><tr><th scope="col">@Texts.Get("marketing.col.reason")</th><th scope="col">@Texts.Get("marketing.col.count")</th></tr></thead>
-                <tbody>
-                    @foreach (var (code, count) in counts.OrderByDescending(c => c.Value))
-                    {
-                        <tr><td data-label="@Texts.Get("marketing.col.reason")" class="primary">@MarketingLabels.Reason(code)</td><td data-label="@Texts.Get("marketing.col.count")">@count.ToString("N0")</td></tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@title</caption>
+                    <thead><tr><th scope="col">@Texts.Get("marketing.col.reason")</th><th scope="col">@Texts.Get("marketing.col.count")</th></tr></thead>
+                    <tbody>
+                        @foreach (var (code, count) in counts.OrderByDescending(c => c.Value))
+                        {
+                            <tr><td data-label="@Texts.Get("marketing.col.reason")" class="primary">@MarketingLabels.Reason(code)</td><td data-label="@Texts.Get("marketing.col.count")">@count.ToString("N0")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </text>;
 

@@ -79,50 +79,52 @@
     }
     else
     {
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("templates.title")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <th scope="col"><SortHeader Label="@column.Label" ColumnIcon="@column.Icon" Asc="@column.SortAsc" Desc="@column.SortDesc" Value="@grid.Sort" Default="@grid.DefaultSort" ValueChanged="SortBy" /></th>
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var template in PageItems(filtered, pageNumber))
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("templates.title")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, template)</td>
+                            <th scope="col"><SortHeader Label="@column.Label" ColumnIcon="@column.Icon" Asc="@column.SortAsc" Desc="@column.SortDesc" Value="@grid.Sort" Default="@grid.DefaultSort" ValueChanged="SortBy" /></th>
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu Label="@Texts.Get("common.rowActionsOf", template.Name)">
-                                <a class="view-menu-item" role="menuitem" href="yonetim/sablonlar/@template.Id"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></a>
-                                @if (CanCopy(template))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
-                                }
-                                @* Durum ve sahip değişikliği silmeyle aynı yazma kuralına bağlıdır (sunucu da denetler). *@
-                                @if (CanDelete(template))
-                                {
-                                    bool isActive = template.Status == TemplateText.Active;
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => SetStatusAsync(template, !isActive)">
-                                        <AppIcon Name="@(isActive ? "x" : "check")" Size="16" /> <span>@Texts.Get(isActive ? "templates.action.deactivate" : "templates.action.activate")</span>
-                                    </button>
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ownerTarget = template">
-                                        <AppIcon Name="user" Size="16" /> <span>@Texts.Get("templates.owner.change")</span>
-                                    </button>
-                                    <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var template in PageItems(filtered, pageNumber))
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                <td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, template)</td>
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu Label="@Texts.Get("common.rowActionsOf", template.Name)">
+                                    <a class="view-menu-item" role="menuitem" href="yonetim/sablonlar/@template.Id"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></a>
+                                    @if (CanCopy(template))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => CopyAsync(template)"><AppIcon Name="copy" Size="16" /> <span>@Texts.Get("templates.copy")</span></button>
+                                    }
+                                    @* Durum ve sahip değişikliği silmeyle aynı yazma kuralına bağlıdır (sunucu da denetler). *@
+                                    @if (CanDelete(template))
+                                    {
+                                        bool isActive = template.Status == TemplateText.Active;
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => SetStatusAsync(template, !isActive)">
+                                            <AppIcon Name="@(isActive ? "x" : "check")" Size="16" /> <span>@Texts.Get(isActive ? "templates.action.deactivate" : "templates.action.activate")</span>
+                                        </button>
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ownerTarget = template">
+                                            <AppIcon Name="user" Size="16" /> <span>@Texts.Get("templates.owner.change")</span>
+                                        </button>
+                                        <RowMenuDelete Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="() => DeleteAsync(template)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="pageNumber" PageSize="ListPaging.Size" TotalCount="filtered.Count" PageChanged="GoToPage" />
     }
     <TemplateOwnerDialog Template="ownerTarget" Busy="ownerBusy" OnClose="() => ownerTarget = null" OnSave="ChangeOwnerAsync" />

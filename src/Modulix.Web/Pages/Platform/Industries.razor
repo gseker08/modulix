@@ -67,30 +67,32 @@
         }
         else
         {
-            <table class="table record-table">
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("warehouse.code")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="active" Desc="-active" Value="@sort" Default="" ValueChanged="SortBy" /></th>
-                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var industry in ClientSort.Apply(shown, sort, SortColumns))
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("common.field.name")" class="primary">@industry.Name</td>
-                            <td data-label="@Texts.Get("warehouse.code")"><code>@industry.Code</code></td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @(industry.IsActive ? "user-active" : "user-disabled")">@WarehouseLabels.ActiveText(industry.IsActive)</span></td>
-                            <td class="actions">
-                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" aria-label="@(industry.IsActive ? Texts.Get("platform.industries.deactivateOf", industry.Name) : Texts.Get("platform.industries.activateOf", industry.Name))"
-                                        @onclick="() => SetActiveAsync(industry, !industry.IsActive)">@(industry.IsActive ? Texts.Get("admin.subProfiles.deactivate") : Texts.Get("admin.subProfiles.activate"))</button>
-                            </td>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.name")" ColumnIcon="type" Asc="name" Desc="-name" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("warehouse.code")" ColumnIcon="hash" Asc="code" Desc="-code" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("common.field.status")" ColumnIcon="tag" Asc="active" Desc="-active" Value="@sort" Default="" ValueChanged="SortBy" /></th>
+                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var industry in ClientSort.Apply(shown, sort, SortColumns))
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("common.field.name")" class="primary">@industry.Name</td>
+                                <td data-label="@Texts.Get("warehouse.code")"><code>@industry.Code</code></td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @(industry.IsActive ? "user-active" : "user-disabled")">@WarehouseLabels.ActiveText(industry.IsActive)</span></td>
+                                <td class="actions">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@busy" aria-label="@(industry.IsActive ? Texts.Get("platform.industries.deactivateOf", industry.Name) : Texts.Get("platform.industries.activateOf", industry.Name))"
+                                            @onclick="() => SetActiveAsync(industry, !industry.IsActive)">@(industry.IsActive ? Texts.Get("admin.subProfiles.deactivate") : Texts.Get("admin.subProfiles.activate"))</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
 </PlatformGate>

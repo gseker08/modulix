@@ -227,67 +227,69 @@
                 }
                 else
                 {
-                    <table class="table record-table" aria-busy="@(treeLoading ? "true" : "false")">
-                        <caption class="visually-hidden">@Texts.Get("crm.salesTargets.view.tree")</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.name")</th>
-                                <th scope="col">@Texts.Get("crm.salesForecasts.scope")</th>
-                                <th scope="col">@Texts.Get("crm.salesTarget.target")</th>
-                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.children")</th>
-                                <th scope="col">@Texts.Get("crm.sales-card.realized")</th>
-                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.expected")</th>
-                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.progress")</th>
-                                <th scope="col">@Texts.Get("crm.salesTargets.tree.col.warnings")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in treeRows)
-                            {
-                                var metric = SalesTargetTreeRows.MetricOf(row.Node, treeMetric);
-                                var name = SalesTargetTreeRows.NodeName(row.Node);
-                                var attainment = SalesTargetTreeRows.Attainment(metric);
+                    <div class="table-frame">
+                        <table class="table record-table" aria-busy="@(treeLoading ? "true" : "false")">
+                            <caption class="visually-hidden">@Texts.Get("crm.salesTargets.view.tree")</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.name")" class="primary">
-                                        <span class="d-inline-flex align-items-center ms-@(Math.Min(row.Depth * 2, 5))">
-                                            @if (row.HasChildren)
+                                    <th scope="col">@Texts.Get("crm.salesTargets.tree.col.name")</th>
+                                    <th scope="col">@Texts.Get("crm.salesForecasts.scope")</th>
+                                    <th scope="col">@Texts.Get("crm.salesTarget.target")</th>
+                                    <th scope="col">@Texts.Get("crm.salesTargets.tree.col.children")</th>
+                                    <th scope="col">@Texts.Get("crm.sales-card.realized")</th>
+                                    <th scope="col">@Texts.Get("crm.salesTargets.tree.col.expected")</th>
+                                    <th scope="col">@Texts.Get("crm.salesTargets.tree.col.progress")</th>
+                                    <th scope="col">@Texts.Get("crm.salesTargets.tree.col.warnings")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in treeRows)
+                                {
+                                    var metric = SalesTargetTreeRows.MetricOf(row.Node, treeMetric);
+                                    var name = SalesTargetTreeRows.NodeName(row.Node);
+                                    var attainment = SalesTargetTreeRows.Attainment(metric);
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.salesTargets.tree.col.name")" class="primary">
+                                            <span class="d-inline-flex align-items-center ms-@(Math.Min(row.Depth * 2, 5))">
+                                                @if (row.HasChildren)
+                                                {
+                                                    <IconAction Icon="@(row.Expanded ? "chevron-down" : "chevron-right")" Label="@Texts.Get(row.Expanded ? "crm.salesTargets.tree.collapse" : "crm.salesTargets.tree.expand", name)"
+                                                                OnClick="() => Toggle(row.Key)" aria-expanded="@(row.Expanded ? "true" : "false")" />
+                                                }
+                                                else
+                                                {
+                                                    <span class="btn btn-icon invisible" aria-hidden="true"></span>
+                                                }
+                                                <strong>@name</strong>
+                                            </span>
+                                        </td>
+                                        <td data-label="@Texts.Get("crm.salesForecasts.scope")">@SalesTargetTreeRows.ScopeText(row.Node.Kind)</td>
+                                        <td data-label="@Texts.Get("crm.salesTarget.target")">@(metric?.Target is null ? Texts.Get("crm.salesTargets.tree.noTarget") : SalesTargetTreeRows.ValueText(treeMetric, metric.Target, metric.Currency))</td>
+                                        <td data-label="@Texts.Get("crm.salesTargets.tree.col.children")">@(metric?.ChildrenMixedCurrency == true ? "—" : SalesTargetTreeRows.ValueText(treeMetric, metric?.ChildTotal, metric?.Currency))</td>
+                                        <td data-label="@Texts.Get("crm.sales-card.realized")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.Actual, metric?.Currency)</td>
+                                        <td data-label="@Texts.Get("crm.salesTargets.tree.col.expected")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.ExpectedOpen, metric?.Currency)</td>
+                                        <td data-label="@Texts.Get("crm.salesTargets.tree.col.progress")">
+                                            @if (attainment is { } value)
                                             {
-                                                <IconAction Icon="@(row.Expanded ? "chevron-down" : "chevron-right")" Label="@Texts.Get(row.Expanded ? "crm.salesTargets.tree.collapse" : "crm.salesTargets.tree.expand", name)"
-                                                            OnClick="() => Toggle(row.Key)" aria-expanded="@(row.Expanded ? "true" : "false")" />
+                                                <GoalMeter OnSurface="true" Realized="value" Weighted="@(SalesTargetTreeRows.ExpectedShare(metric) ?? 0m)" Label="@Texts.Get("crm.salesTarget.attainmentOf", name)" />
+                                                <span>@SalesLabels.Percent(Math.Round(value, 0))</span>
                                             }
                                             else
                                             {
-                                                <span class="btn btn-icon invisible" aria-hidden="true"></span>
+                                                <span>—</span>
                                             }
-                                            <strong>@name</strong>
-                                        </span>
-                                    </td>
-                                    <td data-label="@Texts.Get("crm.salesForecasts.scope")">@SalesTargetTreeRows.ScopeText(row.Node.Kind)</td>
-                                    <td data-label="@Texts.Get("crm.salesTarget.target")">@(metric?.Target is null ? Texts.Get("crm.salesTargets.tree.noTarget") : SalesTargetTreeRows.ValueText(treeMetric, metric.Target, metric.Currency))</td>
-                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.children")">@(metric?.ChildrenMixedCurrency == true ? "—" : SalesTargetTreeRows.ValueText(treeMetric, metric?.ChildTotal, metric?.Currency))</td>
-                                    <td data-label="@Texts.Get("crm.sales-card.realized")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.Actual, metric?.Currency)</td>
-                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.expected")">@SalesTargetTreeRows.ValueText(treeMetric, metric?.ExpectedOpen, metric?.Currency)</td>
-                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.progress")">
-                                        @if (attainment is { } value)
-                                        {
-                                            <GoalMeter OnSurface="true" Realized="value" Weighted="@(SalesTargetTreeRows.ExpectedShare(metric) ?? 0m)" Label="@Texts.Get("crm.salesTarget.attainmentOf", name)" />
-                                            <span>@SalesLabels.Percent(Math.Round(value, 0))</span>
-                                        }
-                                        else
-                                        {
-                                            <span>—</span>
-                                        }
-                                    </td>
-                                    <td data-label="@Texts.Get("crm.salesTargets.tree.col.warnings")">
-                                        @foreach (var badge in SalesTargetTreeRows.RowBadges(metric))
-                                        {
-                                            <span class="badge stage-onhold" title="@BadgeHint(badge)">@Texts.Get($"crm.salesTargets.tree.badge.{badge}")</span>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                                        </td>
+                                        <td data-label="@Texts.Get("crm.salesTargets.tree.col.warnings")">
+                                            @foreach (var badge in SalesTargetTreeRows.RowBadges(metric))
+                                            {
+                                                <span class="badge stage-onhold" title="@BadgeHint(badge)">@Texts.Get($"crm.salesTargets.tree.badge.{badge}")</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                     <p class="form-text">@Texts.Get("crm.salesTargets.tree.legend")</p>
                 }
             }
@@ -350,38 +352,40 @@
         }
         else
         {
-            <table class="table record-table" aria-busy="@(loading ? "true" : "false")">
-                <caption class="visually-hidden">@Texts.Get("crm.salesTargets.title")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col"><SortHeader Label="@Texts.Get("crm.salesOverview.col.period")" ColumnIcon="calendar" Asc="periodStart" Desc="-periodStart" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTargets.metric")" ColumnIcon="target" Asc="metric" Desc="-metric" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("crm.salesForecasts.scope")" ColumnIcon="users" Asc="scopeType" Desc="-scopeType" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTarget.target")" ColumnIcon="coins" Asc="value" Desc="-value" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTargets.col.revision")" ColumnIcon="history" Asc="revisionNo" Desc="-revisionNo" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
-                        <th scope="col">@Texts.Get("crm.salesTargets.note")</th>
-                        @if (CanManage) { <th scope="col"><span class="visually-hidden">@Texts.Get("crm.lead.actions")</span></th> }
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var target in page.Items)
-                    {
+            <div class="table-frame">
+                <table class="table record-table" aria-busy="@(loading ? "true" : "false")">
+                    <caption class="visually-hidden">@Texts.Get("crm.salesTargets.title")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("crm.salesOverview.col.period")" class="primary">@SalesLabels.Period(target.PeriodStart, target.PeriodEnd)</td>
-                            <td data-label="@Texts.Get("crm.salesTargets.metric")">@SalesLabels.Metric(target.Metric)</td>
-                            <td data-label="@Texts.Get("crm.salesForecasts.scope")">@ScopeText(target)</td>
-                            <td data-label="@Texts.Get("crm.salesTarget.target")">@ValueText(target)</td>
-                            <td data-label="@Texts.Get("crm.salesTargets.col.revision")">@(target.RevisionNo > 0 ? Texts.Get("crm.salesTargets.revisionNo", target.RevisionNo) : Texts.Get("crm.salesTargets.firstValue"))</td>
-                            <td data-label="@Texts.Get("crm.salesTargets.note")">@(target.Note ?? "—")</td>
-                            @if (CanManage)
-                            {
-                                var editable = RecordAllowed.CanUpdate(flags, target.Id) || RecordAllowed.CanDelete(flags, target.Id);
-                                <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get(editable ? "crm.salesTargets.editAria" : "crm.salesTargets.openAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</button></td>
-                            }
+                            <th scope="col"><SortHeader Label="@Texts.Get("crm.salesOverview.col.period")" ColumnIcon="calendar" Asc="periodStart" Desc="-periodStart" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTargets.metric")" ColumnIcon="target" Asc="metric" Desc="-metric" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("crm.salesForecasts.scope")" ColumnIcon="users" Asc="scopeType" Desc="-scopeType" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTarget.target")" ColumnIcon="coins" Asc="value" Desc="-value" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col"><SortHeader Label="@Texts.Get("crm.salesTargets.col.revision")" ColumnIcon="history" Asc="revisionNo" Desc="-revisionNo" Value="@sort" Default="" ValueChanged="SortAsync" /></th>
+                            <th scope="col">@Texts.Get("crm.salesTargets.note")</th>
+                            @if (CanManage) { <th scope="col"><span class="visually-hidden">@Texts.Get("crm.lead.actions")</span></th> }
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var target in page.Items)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("crm.salesOverview.col.period")" class="primary">@SalesLabels.Period(target.PeriodStart, target.PeriodEnd)</td>
+                                <td data-label="@Texts.Get("crm.salesTargets.metric")">@SalesLabels.Metric(target.Metric)</td>
+                                <td data-label="@Texts.Get("crm.salesForecasts.scope")">@ScopeText(target)</td>
+                                <td data-label="@Texts.Get("crm.salesTarget.target")">@ValueText(target)</td>
+                                <td data-label="@Texts.Get("crm.salesTargets.col.revision")">@(target.RevisionNo > 0 ? Texts.Get("crm.salesTargets.revisionNo", target.RevisionNo) : Texts.Get("crm.salesTargets.firstValue"))</td>
+                                <td data-label="@Texts.Get("crm.salesTargets.note")">@(target.Note ?? "—")</td>
+                                @if (CanManage)
+                                {
+                                    var editable = RecordAllowed.CanUpdate(flags, target.Id) || RecordAllowed.CanDelete(flags, target.Id);
+                                    <td class="actions"><button type="button" data-row-open class="btn btn-outline-primary btn-sm" aria-label="@Texts.Get(editable ? "crm.salesTargets.editAria" : "crm.salesTargets.openAria", SalesLabels.Period(target.PeriodStart, target.PeriodEnd))" @onclick="() => StartEdit(target)">@(editable ? Texts.Get("common.edit") : Texts.Get("common.open"))</button></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <Pager Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
         }
     }

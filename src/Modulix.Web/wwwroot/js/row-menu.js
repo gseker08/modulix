@@ -1,9 +1,9 @@
-// Kaydırma kabı (.table-responsive) içindeki satır menüsü (.row-menu-list): kap overflow-x: auto olduğundan mutlak konumlu menü kabın
+// Kaydırma kabı (.table-responsive, .table-frame) içindeki satır menüsü (.row-menu-list): kap overflow-x: auto olduğundan mutlak konumlu menü kabın
 // kenarında kırpılırdı. Menü açılınca fixed konuma alınır, düğmenin altına (sığmazsa üstüne) sağa yaslı yerleşir; kap ya da sayfa
 // kayarsa menü kapanır (arka plan katmanına tıklanır). Bileşen koduna dokunmaz; Blazor çizimini DOM'dan izler
 // (docs/design-system/component-catalog.md → "Satır menüsü kaydırma kabında").
 (function () {
-    const host = '.table-responsive';
+    const host = '.table-responsive, .table-frame';
 
     function place(menu) {
         const button = menu.closest('.row-menu')?.querySelector('button');

@@ -135,30 +135,32 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.item.discountList")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var item in items)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
-                                    <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
-                                    <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
-                                    <td data-label="@Texts.Get("crm.priceLists.item.discountList")">@if (item.DiscountListId is { } discountId) { <span class="badge status-info">@DiscountListName(discountId)</span> }</td>
-                                    <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
-                                    <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
-                                    <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
-                                    <td class="actions">
-                                        @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
-                                        {
-                                            <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
-                                            <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <thead><tr><th>@Texts.Get("crm.priceLists.col.product")</th><th>@Texts.Get("crm.priceLists.col.unit")</th><th>@Texts.Get("crm.priceLists.col.method")</th><th>@Texts.Get("crm.priceLists.item.discountList")</th><th>@Texts.Get("crm.priceLists.col.min")</th><th>@Texts.Get("crm.priceLists.col.max")</th><th>@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var item in items)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("crm.priceLists.col.product")" class="primary">@item.ProductCode — @item.ProductName</td>
+                                        <td data-label="@Texts.Get("crm.priceLists.col.unit")">@(item.UnitCode ?? "—")</td>
+                                        <td data-label="@Texts.Get("crm.priceLists.col.method")">@MethodText(item)</td>
+                                        <td data-label="@Texts.Get("crm.priceLists.item.discountList")">@if (item.DiscountListId is { } discountId) { <span class="badge status-info">@DiscountListName(discountId)</span> }</td>
+                                        <td data-label="@Texts.Get("crm.priceLists.col.min")">@item.MinQuantity.ToString("0.######")</td>
+                                        <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
+                                        <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
+                                        <td class="actions">
+                                            @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
+                                            {
+                                                <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
+                                                <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
 
                 @if (itemMessage is not null)
@@ -347,37 +349,39 @@
     }
     else
     {
-        <table class="table record-table">
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var list in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, list)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            <RowMenu RowOpen="@(list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite) ? EventCallback.Factory.Create(this, () => Edit(list)) : default)" Label="@Texts.Get("common.rowActionsOf", list.Name)">
-                                <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItemsAsync(list)"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("crm.priceLists.items")</span></button>
-                                @if (list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
-                                {
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(list)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                }
-                            </RowMenu>
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var list in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, list)
+                            }
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="@(list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite) ? EventCallback.Factory.Create(this, () => Edit(list)) : default)" Label="@Texts.Get("common.rowActionsOf", list.Name)">
+                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => OpenItemsAsync(list)"><AppIcon Name="list" Size="16" /> <span>@Texts.Get("crm.priceLists.items")</span></button>
+                                    @if (list.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(list)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

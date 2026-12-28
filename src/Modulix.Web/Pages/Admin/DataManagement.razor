@@ -64,58 +64,60 @@
                         <h3 class="section-card-title mt-3">@Texts.Get("dedup.cond.title")</h3>
                         <p class="text-muted">@Texts.Get("dedup.cond.help", DuplicateRuleText.MaxConditions)</p>
                         <FieldError Field="conditions" Errors="errors" />
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("dedup.cond.title")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">@Texts.Get("dedup.cond.field")</th>
-                                    <th scope="col">@Texts.Get("dedup.cond.mode")</th>
-                                    <th scope="col">@Texts.Get("dedup.cond.length")</th>
-                                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (int i = 0; i < rows.Count; i++)
-                                {
-                                    int index = i;
-                                    ConditionRow row = rows[index];
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("dedup.cond.title")</caption>
+                                <thead>
                                     <tr>
-                                        <td data-label="@Texts.Get("dedup.cond.field")" class="primary">
-                                            <select class="form-select" aria-label="@Texts.Get("dedup.cond.field")" value="@row.Field" @onchange="e => ChangeField(row, e.Value?.ToString())">
-                                                @foreach (string field in DuplicateRuleText.AvailableFields(formType, OtherFields(index), row.Field))
-                                                {
-                                                    <option value="@field" selected="@(field == row.Field)">@DuplicateRuleText.FieldLabel(field)</option>
-                                                }
-                                            </select>
-                                            <FieldError Field="@("field" + index)" Errors="rowErrors" />
-                                        </td>
-                                        <td data-label="@Texts.Get("dedup.cond.mode")">
-                                            <select class="form-select" aria-label="@Texts.Get("dedup.cond.mode")" value="@row.Mode" @onchange="e => ChangeMode(row, e.Value?.ToString())">
-                                                @foreach (string mode in DuplicateRuleText.ModesFor(formType, row.Field))
-                                                {
-                                                    <option value="@mode" selected="@(mode == row.Mode)">@DuplicateRuleText.ModeLabel(mode)</option>
-                                                }
-                                            </select>
-                                            <FieldError Field="@("mode" + index)" Errors="rowErrors" />
-                                        </td>
-                                        <td data-label="@Texts.Get("dedup.cond.length")">
-                                            @if (DuplicateRuleText.UsesLength(row.Mode))
-                                            {
-                                                <input class="form-control" type="number" min="@DuplicateRuleText.MinLength" max="@DuplicateRuleText.MaxLength" aria-label="@Texts.Get("dedup.cond.length")" @bind="row.Length" />
-                                                <FieldError Field="@("length" + index)" Errors="rowErrors" />
-                                            }
-                                            else
-                                            {
-                                                <span class="text-muted">—</span>
-                                            }
-                                        </td>
-                                        <td class="actions">
-                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.cond.remove")" OnConfirm="() => RemoveRow(index)">@Texts.Get("common.delete")</ConfirmAction>
-                                        </td>
+                                        <th scope="col">@Texts.Get("dedup.cond.field")</th>
+                                        <th scope="col">@Texts.Get("dedup.cond.mode")</th>
+                                        <th scope="col">@Texts.Get("dedup.cond.length")</th>
+                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                     </tr>
-                                }
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    @for (int i = 0; i < rows.Count; i++)
+                                    {
+                                        int index = i;
+                                        ConditionRow row = rows[index];
+                                        <tr>
+                                            <td data-label="@Texts.Get("dedup.cond.field")" class="primary">
+                                                <select class="form-select" aria-label="@Texts.Get("dedup.cond.field")" value="@row.Field" @onchange="e => ChangeField(row, e.Value?.ToString())">
+                                                    @foreach (string field in DuplicateRuleText.AvailableFields(formType, OtherFields(index), row.Field))
+                                                    {
+                                                        <option value="@field" selected="@(field == row.Field)">@DuplicateRuleText.FieldLabel(field)</option>
+                                                    }
+                                                </select>
+                                                <FieldError Field="@("field" + index)" Errors="rowErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("dedup.cond.mode")">
+                                                <select class="form-select" aria-label="@Texts.Get("dedup.cond.mode")" value="@row.Mode" @onchange="e => ChangeMode(row, e.Value?.ToString())">
+                                                    @foreach (string mode in DuplicateRuleText.ModesFor(formType, row.Field))
+                                                    {
+                                                        <option value="@mode" selected="@(mode == row.Mode)">@DuplicateRuleText.ModeLabel(mode)</option>
+                                                    }
+                                                </select>
+                                                <FieldError Field="@("mode" + index)" Errors="rowErrors" />
+                                            </td>
+                                            <td data-label="@Texts.Get("dedup.cond.length")">
+                                                @if (DuplicateRuleText.UsesLength(row.Mode))
+                                                {
+                                                    <input class="form-control" type="number" min="@DuplicateRuleText.MinLength" max="@DuplicateRuleText.MaxLength" aria-label="@Texts.Get("dedup.cond.length")" @bind="row.Length" />
+                                                    <FieldError Field="@("length" + index)" Errors="rowErrors" />
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                            <td class="actions">
+                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.cond.remove")" OnConfirm="() => RemoveRow(index)">@Texts.Get("common.delete")</ConfirmAction>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                         <div class="form-actions">
                             <button type="button" class="btn btn-tonal" disabled="@(busy || !DuplicateRuleText.CanAddCondition(formType, Fields()))" @onclick="AddRow">@Texts.Get("dedup.cond.add")</button>
                         </div>
@@ -176,43 +178,45 @@
             }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("dedup.tab.rules")</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">@Texts.Get("dedup.col.name")</th>
-                            <th scope="col">@Texts.Get("dedup.form.type")</th>
-                            <th scope="col">@Texts.Get("dedup.col.condition")</th>
-                            <th scope="col">@Texts.Get("common.field.status")</th>
-                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (DuplicateRuleDto rule in VisibleRules)
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("dedup.tab.rules")</caption>
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("dedup.col.name")" class="primary"><strong>@rule.Name</strong></td>
-                                <td data-label="@Texts.Get("dedup.form.type")">@DuplicateRuleText.TypeLabel(rule.EntityType)</td>
-                                <td data-label="@Texts.Get("dedup.col.condition")">@DuplicateRuleText.Summary(ConditionsOf(rule.Id))</td>
-                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @DuplicateRuleText.StatusBadge(rule.Status)">@DuplicateRuleText.StatusLabel(rule.Status)</span></td>
-                                <td class="actions">
-                                    @if (DuplicateRuleText.CanEdit(rule.Status, CanManage))
-                                    {
-                                        <IconAction Icon="square-pen" Label="@Texts.Get("dedup.edit", rule.Name)" Disabled="@busy" OnClick="() => StartEdit(rule)" />
-                                    }
-                                    @if (DuplicateRuleText.CanToggle(CanManage))
-                                    {
-                                        <IconAction Icon="@(rule.Status == DuplicateRuleText.Published ? "toggle" : "check-circle")" Label="@Texts.Get(rule.Status == DuplicateRuleText.Published ? "dedup.unpublish" : "dedup.publish", rule.Name)" Disabled="@busy" OnClick="() => ToggleAsync(rule)" />
-                                    }
-                                    @if (DuplicateRuleText.CanEdit(rule.Status, CanManage))
-                                    {
-                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.delete", rule.Name)" Disabled="@busy" OnConfirm="() => DeleteAsync(rule)">@Texts.Get("common.delete")</ConfirmAction>
-                                    }
-                                </td>
+                                <th scope="col">@Texts.Get("dedup.col.name")</th>
+                                <th scope="col">@Texts.Get("dedup.form.type")</th>
+                                <th scope="col">@Texts.Get("dedup.col.condition")</th>
+                                <th scope="col">@Texts.Get("common.field.status")</th>
+                                <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (DuplicateRuleDto rule in VisibleRules)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("dedup.col.name")" class="primary"><strong>@rule.Name</strong></td>
+                                    <td data-label="@Texts.Get("dedup.form.type")">@DuplicateRuleText.TypeLabel(rule.EntityType)</td>
+                                    <td data-label="@Texts.Get("dedup.col.condition")">@DuplicateRuleText.Summary(ConditionsOf(rule.Id))</td>
+                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge @DuplicateRuleText.StatusBadge(rule.Status)">@DuplicateRuleText.StatusLabel(rule.Status)</span></td>
+                                    <td class="actions">
+                                        @if (DuplicateRuleText.CanEdit(rule.Status, CanManage))
+                                        {
+                                            <IconAction Icon="square-pen" Label="@Texts.Get("dedup.edit", rule.Name)" Disabled="@busy" OnClick="() => StartEdit(rule)" />
+                                        }
+                                        @if (DuplicateRuleText.CanToggle(CanManage))
+                                        {
+                                            <IconAction Icon="@(rule.Status == DuplicateRuleText.Published ? "toggle" : "check-circle")" Label="@Texts.Get(rule.Status == DuplicateRuleText.Published ? "dedup.unpublish" : "dedup.publish", rule.Name)" Disabled="@busy" OnClick="() => ToggleAsync(rule)" />
+                                        }
+                                        @if (DuplicateRuleText.CanEdit(rule.Status, CanManage))
+                                        {
+                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.delete", rule.Name)" Disabled="@busy" OnConfirm="() => DeleteAsync(rule)">@Texts.Get("common.delete")</ConfirmAction>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
             <p class="text-muted">@Texts.Get("dedup.note", DuplicateRuleText.MaxPublished)</p>
         }
@@ -251,47 +255,49 @@
             }
             else
             {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("dedup.scan.list")</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">@Texts.Get("dedup.scan.col.started")</th>
-                            <th scope="col">@Texts.Get("common.field.status")</th>
-                            <th scope="col">@Texts.Get("dedup.scan.col.read")</th>
-                            <th scope="col">@Texts.Get("dedup.scan.col.groups")</th>
-                            <th scope="col">@Texts.Get("dedup.scan.col.rules")</th>
-                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (DuplicateScanDto scan in scans)
-                        {
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("dedup.scan.list")</caption>
+                        <thead>
                             <tr>
-                                <td data-label="@Texts.Get("dedup.scan.col.started")" class="primary"><strong>@scan.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
-                                <td data-label="@Texts.Get("common.field.status")">
-                                    <span class="badge @DuplicateScanText.StatusBadge(scan.Status)">@DuplicateScanText.StatusLabel(scan.Status)</span>
-                                    @if (scan.IsPartial && scan.PartialReasons.Count > 0)
-                                    {
-                                        <small class="text-muted d-block">@Texts.Get("dedup.scan.partial", DuplicateScanText.ReasonsText(scan.PartialReasons))</small>
-                                    }
-                                </td>
-                                <td data-label="@Texts.Get("dedup.scan.col.read")">@scan.ReadCount</td>
-                                <td data-label="@Texts.Get("dedup.scan.col.groups")">@Texts.Get("dedup.scan.groupCount", scan.GroupCount)</td>
-                                <td data-label="@Texts.Get("dedup.scan.col.rules")">@string.Join(", ", scan.RuleNames)</td>
-                                <td class="actions">
-                                    @if (DuplicateScanText.HasGroups(scan.Status))
-                                    {
-                                        <IconAction Icon="eye" Label="@Texts.Get("dedup.scan.open")" Disabled="@scanBusy" OnClick="() => OpenScanAsync(scan.Id, 1)" />
-                                    }
-                                    @if (CanRunScan && scan.StartedByMe)
-                                    {
-                                        <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.scan.delete")" Disabled="@scanBusy" OnConfirm="() => DeleteScanAsync(scan)">@Texts.Get("common.delete")</ConfirmAction>
-                                    }
-                                </td>
+                                <th scope="col">@Texts.Get("dedup.scan.col.started")</th>
+                                <th scope="col">@Texts.Get("common.field.status")</th>
+                                <th scope="col">@Texts.Get("dedup.scan.col.read")</th>
+                                <th scope="col">@Texts.Get("dedup.scan.col.groups")</th>
+                                <th scope="col">@Texts.Get("dedup.scan.col.rules")</th>
+                                <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach (DuplicateScanDto scan in scans)
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("dedup.scan.col.started")" class="primary"><strong>@scan.StartedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</strong></td>
+                                    <td data-label="@Texts.Get("common.field.status")">
+                                        <span class="badge @DuplicateScanText.StatusBadge(scan.Status)">@DuplicateScanText.StatusLabel(scan.Status)</span>
+                                        @if (scan.IsPartial && scan.PartialReasons.Count > 0)
+                                        {
+                                            <small class="text-muted d-block">@Texts.Get("dedup.scan.partial", DuplicateScanText.ReasonsText(scan.PartialReasons))</small>
+                                        }
+                                    </td>
+                                    <td data-label="@Texts.Get("dedup.scan.col.read")">@scan.ReadCount</td>
+                                    <td data-label="@Texts.Get("dedup.scan.col.groups")">@Texts.Get("dedup.scan.groupCount", scan.GroupCount)</td>
+                                    <td data-label="@Texts.Get("dedup.scan.col.rules")">@string.Join(", ", scan.RuleNames)</td>
+                                    <td class="actions">
+                                        @if (DuplicateScanText.HasGroups(scan.Status))
+                                        {
+                                            <IconAction Icon="eye" Label="@Texts.Get("dedup.scan.open")" Disabled="@scanBusy" OnClick="() => OpenScanAsync(scan.Id, 1)" />
+                                        }
+                                        @if (CanRunScan && scan.StartedByMe)
+                                        {
+                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("dedup.scan.delete")" Disabled="@scanBusy" OnConfirm="() => DeleteScanAsync(scan)">@Texts.Get("common.delete")</ConfirmAction>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
 
             @if (detail is { } open)
@@ -318,46 +324,48 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("dedup.scan.groups")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">@Texts.Get("dedup.scan.col.group")</th>
-                                        <th scope="col">@Texts.Get("dedup.scan.col.members")</th>
-                                        <th scope="col">@Texts.Get("dedup.scan.col.matchedRules")</th>
-                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (DuplicateScanGroupDto group in open.Groups)
-                                    {
-                                        string? mergeHref = CanMerge(open.Scan.EntityType) ? DuplicateScanText.MergeHref(open.Scan.EntityType, group.Members) : null;
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("dedup.scan.groups")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("dedup.scan.col.group")" class="primary">@group.Position</td>
-                                            <td data-label="@Texts.Get("dedup.scan.col.members")">
-                                                @foreach (DuplicateScanMemberDto member in group.Members)
-                                                {
-                                                    <div><a href="@DuplicateScanText.RecordHref(open.Scan.EntityType, member.Id)">@member.Name</a></div>
-                                                }
-                                            </td>
-                                            <td data-label="@Texts.Get("dedup.scan.col.matchedRules")">
-                                                @string.Join(", ", group.RuleNames)
-                                                <span class="badge @DuplicateScanText.StrengthBadge(group.Strength)">@DuplicateScanText.StrengthLabel(group.Strength)</span>
-                                            </td>
-                                            <td class="actions">
-                                                @if (mergeHref is not null)
-                                                {
-                                                    <a class="btn btn-tonal btn-sm" href="@mergeHref">@Texts.Get("dedup.scan.merge")</a>
-                                                }
-                                                @if (CanRunScan)
-                                                {
-                                                    <IconAction Icon="x" Label="@Texts.Get("dedup.scan.dismiss", group.Position)" Disabled="@scanBusy" OnClick="() => DismissAsync(open.Scan.Id, group)" />
-                                                }
-                                            </td>
+                                            <th scope="col">@Texts.Get("dedup.scan.col.group")</th>
+                                            <th scope="col">@Texts.Get("dedup.scan.col.members")</th>
+                                            <th scope="col">@Texts.Get("dedup.scan.col.matchedRules")</th>
+                                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (DuplicateScanGroupDto group in open.Groups)
+                                        {
+                                            string? mergeHref = CanMerge(open.Scan.EntityType) ? DuplicateScanText.MergeHref(open.Scan.EntityType, group.Members) : null;
+                                            <tr>
+                                                <td data-label="@Texts.Get("dedup.scan.col.group")" class="primary">@group.Position</td>
+                                                <td data-label="@Texts.Get("dedup.scan.col.members")">
+                                                    @foreach (DuplicateScanMemberDto member in group.Members)
+                                                    {
+                                                        <div><a href="@DuplicateScanText.RecordHref(open.Scan.EntityType, member.Id)">@member.Name</a></div>
+                                                    }
+                                                </td>
+                                                <td data-label="@Texts.Get("dedup.scan.col.matchedRules")">
+                                                    @string.Join(", ", group.RuleNames)
+                                                    <span class="badge @DuplicateScanText.StrengthBadge(group.Strength)">@DuplicateScanText.StrengthLabel(group.Strength)</span>
+                                                </td>
+                                                <td class="actions">
+                                                    @if (mergeHref is not null)
+                                                    {
+                                                        <a class="btn btn-tonal btn-sm" href="@mergeHref">@Texts.Get("dedup.scan.merge")</a>
+                                                    }
+                                                    @if (CanRunScan)
+                                                    {
+                                                        <IconAction Icon="x" Label="@Texts.Get("dedup.scan.dismiss", group.Position)" Disabled="@scanBusy" OnClick="() => DismissAsync(open.Scan.Id, group)" />
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                             <Pager Page="open.Page" PageSize="open.PageSize" TotalCount="open.TotalGroups" PageChanged="p => OpenScanAsync(open.Scan.Id, p)" />
                         }
                         <p class="text-muted">@Texts.Get("dedup.scan.note")</p>
@@ -381,35 +389,37 @@
                         }
                         else
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("dedup.scan.dismissals.title")</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">@Texts.Get("dedup.scan.col.pair")</th>
-                                        <th scope="col">@Texts.Get("dedup.scan.col.dismissedAt")</th>
-                                        <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (DuplicateDismissalDto item in dismissals)
-                                    {
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("dedup.scan.dismissals.title")</caption>
+                                    <thead>
                                         <tr>
-                                            <td data-label="@Texts.Get("dedup.scan.col.pair")" class="primary">
-                                                <a href="@DuplicateScanText.RecordHref(item.EntityType, item.LowId)">@item.LowName</a>
-                                                <span class="text-muted"> · </span>
-                                                <a href="@DuplicateScanText.RecordHref(item.EntityType, item.HighId)">@item.HighName</a>
-                                            </td>
-                                            <td data-label="@Texts.Get("dedup.scan.col.dismissedAt")">@item.DismissedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</td>
-                                            <td class="actions">
-                                                @if (CanRunScan)
-                                                {
-                                                    <IconAction Icon="repeat" Label="@Texts.Get("dedup.scan.undo", item.LowName, item.HighName)" Disabled="@scanBusy" OnClick="() => UndoAsync(item)" />
-                                                }
-                                            </td>
+                                            <th scope="col">@Texts.Get("dedup.scan.col.pair")</th>
+                                            <th scope="col">@Texts.Get("dedup.scan.col.dismissedAt")</th>
+                                            <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                         </tr>
-                                    }
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (DuplicateDismissalDto item in dismissals)
+                                        {
+                                            <tr>
+                                                <td data-label="@Texts.Get("dedup.scan.col.pair")" class="primary">
+                                                    <a href="@DuplicateScanText.RecordHref(item.EntityType, item.LowId)">@item.LowName</a>
+                                                    <span class="text-muted"> · </span>
+                                                    <a href="@DuplicateScanText.RecordHref(item.EntityType, item.HighId)">@item.HighName</a>
+                                                </td>
+                                                <td data-label="@Texts.Get("dedup.scan.col.dismissedAt")">@item.DismissedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)</td>
+                                                <td class="actions">
+                                                    @if (CanRunScan)
+                                                    {
+                                                        <IconAction Icon="repeat" Label="@Texts.Get("dedup.scan.undo", item.LowName, item.HighName)" Disabled="@scanBusy" OnClick="() => UndoAsync(item)" />
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
                         }
                     </div>
                 </section>

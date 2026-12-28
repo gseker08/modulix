@@ -51,45 +51,47 @@
                 </div>
             </section>
 
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("usage.tab.usage")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("usage.col.metric")</th>
-                        <th scope="col">@Texts.Get("usage.col.usage")</th>
-                        <th scope="col">@Texts.Get("usage.col.limit")</th>
-                        <th scope="col">@Texts.Get("common.field.status")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (UsageMetricDto metric in summary.Metrics)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("usage.tab.usage")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("usage.col.metric")" class="primary"><strong>@UsageText.MetricLabel(metric.Key)</strong></td>
-                            <td data-label="@Texts.Get("usage.col.usage")">
-                                @UsageText.Value(metric.Key, metric.Value)
-                                @if (metric.Limit is { } limit)
-                                {
-                                    <div class="dash-meter" aria-hidden="true">
-                                        <i class="chart-fill-0" style="width:@(UsageText.Percent(metric.Value, limit))%"></i>
-                                    </div>
-                                }
-                            </td>
-                            <td data-label="@Texts.Get("usage.col.limit")">@UsageText.Limit(metric.Key, metric.Limit)</td>
-                            <td data-label="@Texts.Get("common.field.status")">
-                                @if (metric.Limit is null)
-                                {
-                                    <span>—</span>
-                                }
-                                else
-                                {
-                                    <span class="badge @UsageText.LevelBadge(metric.Level)">@UsageText.LevelLabel(metric.Level)</span>
-                                }
-                            </td>
+                            <th scope="col">@Texts.Get("usage.col.metric")</th>
+                            <th scope="col">@Texts.Get("usage.col.usage")</th>
+                            <th scope="col">@Texts.Get("usage.col.limit")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (UsageMetricDto metric in summary.Metrics)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("usage.col.metric")" class="primary"><strong>@UsageText.MetricLabel(metric.Key)</strong></td>
+                                <td data-label="@Texts.Get("usage.col.usage")">
+                                    @UsageText.Value(metric.Key, metric.Value)
+                                    @if (metric.Limit is { } limit)
+                                    {
+                                        <div class="dash-meter" aria-hidden="true">
+                                            <i class="chart-fill-0" style="width:@(UsageText.Percent(metric.Value, limit))%"></i>
+                                        </div>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("usage.col.limit")">@UsageText.Limit(metric.Key, metric.Limit)</td>
+                                <td data-label="@Texts.Get("common.field.status")">
+                                    @if (metric.Limit is null)
+                                    {
+                                        <span>—</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge @UsageText.LevelBadge(metric.Level)">@UsageText.LevelLabel(metric.Level)</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
             <p class="text-muted">@Texts.Get("usage.note.usage")</p>
         }
     }
@@ -108,28 +110,30 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("usage.tab.modules")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("usage.col.module")</th>
-                        <th scope="col">@Texts.Get("common.field.status")</th>
-                        <th scope="col">@Texts.Get("usage.col.validUntil")</th>
-                        <th scope="col">@Texts.Get("usage.col.source")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (UsageModuleDto module in modules)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("usage.tab.modules")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("usage.col.module")" class="primary"><strong>@module.Name</strong></td>
-                            <td data-label="@Texts.Get("common.field.status")"><span class="badge @UsageText.StatusBadge(module.Status)">@UsageText.StatusLabel(module.Status, module.DaysLeft)</span></td>
-                            <td data-label="@Texts.Get("usage.col.validUntil")">@(module.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</td>
-                            <td data-label="@Texts.Get("usage.col.source")">@UsageText.SourceLabel(module.Source)</td>
+                            <th scope="col">@Texts.Get("usage.col.module")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("usage.col.validUntil")</th>
+                            <th scope="col">@Texts.Get("usage.col.source")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (UsageModuleDto module in modules)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("usage.col.module")" class="primary"><strong>@module.Name</strong></td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @UsageText.StatusBadge(module.Status)">@UsageText.StatusLabel(module.Status, module.DaysLeft)</span></td>
+                                <td data-label="@Texts.Get("usage.col.validUntil")">@(module.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</td>
+                                <td data-label="@Texts.Get("usage.col.source")">@UsageText.SourceLabel(module.Source)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
     else
@@ -148,26 +152,28 @@
         }
         else
         {
-            <table class="table record-table">
-                <caption class="visually-hidden">@Texts.Get("usage.tab.records")</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@Texts.Get("usage.col.recordType")</th>
-                        <th scope="col">@Texts.Get("usage.col.module")</th>
-                        <th scope="col">@Texts.Get("usage.col.count")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (UsageRecordCountDto record in records)
-                    {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("usage.tab.records")</caption>
+                    <thead>
                         <tr>
-                            <td data-label="@Texts.Get("usage.col.recordType")" class="primary"><strong>@record.Label</strong></td>
-                            <td data-label="@Texts.Get("usage.col.module")">@record.ModuleName</td>
-                            <td data-label="@Texts.Get("usage.col.count")">@UsageText.Count(record.Count)</td>
+                            <th scope="col">@Texts.Get("usage.col.recordType")</th>
+                            <th scope="col">@Texts.Get("usage.col.module")</th>
+                            <th scope="col">@Texts.Get("usage.col.count")</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (UsageRecordCountDto record in records)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("usage.col.recordType")" class="primary"><strong>@record.Label</strong></td>
+                                <td data-label="@Texts.Get("usage.col.module")">@record.ModuleName</td>
+                                <td data-label="@Texts.Get("usage.col.count")">@UsageText.Count(record.Count)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
 </AuthGate>

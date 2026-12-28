@@ -82,36 +82,38 @@
                 <TabPanel State="tabs" Key="brackets">
                     <FormSection Title="@Texts.Get("hr.payroll.params.brackets")" Icon="percent" Description="@Texts.Get("hr.payroll.params.brackets-help")">
                         <FieldError Field="incomeTaxBrackets" Errors="errors" />
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("hr.payroll.params.brackets")</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">@Texts.Get("hr.payroll.params.bracket-limit")</th>
-                                    <th scope="col">@Texts.Get("hr.payroll.params.bracket-rate")</th>
-                                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (var i = 0; i < form.Brackets.Count; i++)
-                                {
-                                    var row = form.Brackets[i];
-                                    var index = i;
-                                    var last = i == form.Brackets.Count - 1;
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("hr.payroll.params.brackets")</caption>
+                                <thead>
                                     <tr>
-                                        <td data-label="@Texts.Get("hr.payroll.params.bracket-limit")">
-                                            <input class="form-control" type="number" min="0" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-limit-n", i + 1)"
-                                                   placeholder="@(last ? Texts.Get("hr.payroll.params.bracket-unlimited") : null)" disabled="@last" @bind="row.UpTo" />
-                                        </td>
-                                        <td data-label="@Texts.Get("hr.payroll.params.bracket-rate")">
-                                            <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-rate-n", i + 1)" @bind="row.RatePercent" />
-                                        </td>
-                                        <td class="row-menu-cell">
-                                            <IconAction Icon="x" Label="@Texts.Get("hr.payroll.params.bracket-remove", i + 1)" Disabled="@(form.Brackets.Count <= 1)" OnClick="() => RemoveBracket(index)" />
-                                        </td>
+                                        <th scope="col">@Texts.Get("hr.payroll.params.bracket-limit")</th>
+                                        <th scope="col">@Texts.Get("hr.payroll.params.bracket-rate")</th>
+                                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                                     </tr>
-                                }
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    @for (var i = 0; i < form.Brackets.Count; i++)
+                                    {
+                                        var row = form.Brackets[i];
+                                        var index = i;
+                                        var last = i == form.Brackets.Count - 1;
+                                        <tr>
+                                            <td data-label="@Texts.Get("hr.payroll.params.bracket-limit")">
+                                                <input class="form-control" type="number" min="0" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-limit-n", i + 1)"
+                                                       placeholder="@(last ? Texts.Get("hr.payroll.params.bracket-unlimited") : null)" disabled="@last" @bind="row.UpTo" />
+                                            </td>
+                                            <td data-label="@Texts.Get("hr.payroll.params.bracket-rate")">
+                                                <input class="form-control" type="number" min="0" max="100" step="0.01" aria-label="@Texts.Get("hr.payroll.params.bracket-rate-n", i + 1)" @bind="row.RatePercent" />
+                                            </td>
+                                            <td class="row-menu-cell">
+                                                <IconAction Icon="x" Label="@Texts.Get("hr.payroll.params.bracket-remove", i + 1)" Disabled="@(form.Brackets.Count <= 1)" OnClick="() => RemoveBracket(index)" />
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                         <button type="button" class="btn btn-tonal" @onclick="AddBracket"><AppIcon Name="plus" Size="16" /> @Texts.Get("hr.payroll.params.bracket-add")</button>
                     </FormSection>
                 </TabPanel>
@@ -140,37 +142,39 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.payroll.params.listed", page.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("nav.app.hr.payroll-parameters")</caption>
-            <thead>
-                <tr>
-                    @foreach (var column in grid.VisibleColumns)
-                    {
-                        <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
-                    }
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var set in page.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("nav.app.hr.payroll-parameters")</caption>
+                <thead>
                     <tr>
                         @foreach (var column in grid.VisibleColumns)
                         {
-                            @Cell(column, set)
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
                         }
-                        <td class="row-menu-cell">
-                            @if (Session.Can(HrAccess.PayrollManage))
-                            {
-                                <RowMenu RowOpen="() => Open(set)" Label="@Texts.Get("hr.payroll.params.row-actions", HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom")))">
-                                    <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(set)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var set in page.Items)
+                    {
+                        <tr>
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, set)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(HrAccess.PayrollManage))
+                                {
+                                    <RowMenu RowOpen="() => Open(set)" Label="@Texts.Get("hr.payroll.params.row-actions", HrLabels.Date(WarehouseLabels.Text(set, "effectiveFrom")))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(set)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

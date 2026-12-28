@@ -173,13 +173,15 @@
                         }
                         else if (preview.Rows.Count > 0)
                         {
-                            <table class="table record-table">
-                                <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.previewCaption")</caption>
-                                <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th></tr></thead>
-                                <tbody>
-                                    @foreach (var r in preview.Rows) { <tr><td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? r.Id.ToString())</td></tr> }
-                                </tbody>
-                            </table>
+                            <div class="table-frame">
+                                <table class="table record-table">
+                                    <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.previewCaption")</caption>
+                                    <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var r in preview.Rows) { <tr><td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? r.Id.ToString())</td></tr> }
+                                    </tbody>
+                                </table>
+                            </div>
                             <Pager Page="previewPage" PageSize="10" TotalCount="preview.Count" PageChanged="PreviewAsync" />
                         }
                     </section>
@@ -215,22 +217,24 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.membersCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th>@if (CanManageMembers && IsDynamic) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
-                            <tbody>
-                                @foreach (var r in members.Rows)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? r.Id.ToString())</td>
-                                        @if (CanManageMembers && IsDynamic)
-                                        {
-                                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => ExcludeAsync(r)">@Texts.Get("marketing.excludeAction")</button></td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.membersCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("marketing.col.target")</th>@if (CanManageMembers && IsDynamic) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var r in members.Rows)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("marketing.col.target")" class="primary">@(r.Label ?? r.Id.ToString())</td>
+                                            @if (CanManageMembers && IsDynamic)
+                                            {
+                                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => ExcludeAsync(r)">@Texts.Get("marketing.excludeAction")</button></td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                         <Pager Page="membersPage" PageSize="10" TotalCount="members.Count" PageChanged="LoadMembersAsync" />
                     }
                 </section>
@@ -247,24 +251,26 @@
                     }
                     else
                     {
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.memberRecordsCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.targetId")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th>@if (CanManageMembers) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
-                            <tbody>
-                                @foreach (var m in exceptions)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("common.field.kind")"><span class="badge stage-@(m.Kind == "Exclude" ? "lost" : "won")">@(m.Kind == "Exclude" ? Texts.Get("marketing.exclude") : Texts.Get("marketing.include"))</span></td>
-                                        <td data-label="@Texts.Get("marketing.segmentDetail.col.targetId")"><code>…@m.TargetId.ToString()[^8..]</code></td>
-                                        <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@(m.Reason ?? "—")</td>
-                                        @if (CanManageMembers)
-                                        {
-                                            <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><ConfirmAction Class="btn btn-sm btn-outline-secondary" Disabled="@busy" OnConfirm="() => RemoveMemberAsync(m)">@Texts.Get("marketing.remove")</ConfirmAction></td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="table-frame">
+                            <table class="table record-table">
+                                <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.memberRecordsCaption")</caption>
+                                <thead><tr><th scope="col">@Texts.Get("common.field.kind")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.targetId")</th><th scope="col">@Texts.Get("crm.quoteApprovals.reasonLabel")</th>@if (CanManageMembers) { <th scope="col">@Texts.Get("crm.quoteApprovals.col.action")</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var m in exceptions)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("common.field.kind")"><span class="badge stage-@(m.Kind == "Exclude" ? "lost" : "won")">@(m.Kind == "Exclude" ? Texts.Get("marketing.exclude") : Texts.Get("marketing.include"))</span></td>
+                                            <td data-label="@Texts.Get("marketing.segmentDetail.col.targetId")"><code>…@m.TargetId.ToString()[^8..]</code></td>
+                                            <td data-label="@Texts.Get("crm.quoteApprovals.reasonLabel")">@(m.Reason ?? "—")</td>
+                                            @if (CanManageMembers)
+                                            {
+                                                <td data-label="@Texts.Get("crm.quoteApprovals.col.action")"><ConfirmAction Class="btn btn-sm btn-outline-secondary" Disabled="@busy" OnConfirm="() => RemoveMemberAsync(m)">@Texts.Get("marketing.remove")</ConfirmAction></td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
                     }
 
                     @if (CanManageMembers)
@@ -316,20 +322,22 @@
                 }
                 else
                 {
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.versionsCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("marketing.segments.col.version")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.publishedAt")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.condition")</th></tr></thead>
-                        <tbody>
-                            @foreach (var v in versions)
-                            {
-                                <tr>
-                                    <td data-label="@Texts.Get("marketing.segments.col.version")" class="primary">v@(v.VersionNo)</td>
-                                    <td data-label="@Texts.Get("marketing.segmentDetail.col.publishedAt")">@CrmLabels.Time(v.PublishedAt)</td>
-                                    <td data-label="@Texts.Get("marketing.segmentDetail.col.condition")"><details><summary>@Texts.Get("marketing.segmentDetail.showCondition")</summary><pre class="cond-json">@v.Definition</pre></details></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("marketing.segmentDetail.versionsCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("marketing.segments.col.version")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.publishedAt")</th><th scope="col">@Texts.Get("marketing.segmentDetail.col.condition")</th></tr></thead>
+                            <tbody>
+                                @foreach (var v in versions)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("marketing.segments.col.version")" class="primary">v@(v.VersionNo)</td>
+                                        <td data-label="@Texts.Get("marketing.segmentDetail.col.publishedAt")">@CrmLabels.Time(v.PublishedAt)</td>
+                                        <td data-label="@Texts.Get("marketing.segmentDetail.col.condition")"><details><summary>@Texts.Get("marketing.segmentDetail.showCondition")</summary><pre class="cond-json">@v.Definition</pre></details></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </div>
         }

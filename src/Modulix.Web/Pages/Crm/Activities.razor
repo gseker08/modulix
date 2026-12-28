@@ -122,34 +122,36 @@
                             <button type="button" class="btn btn-outline-danger btn-sm" disabled="@busy" @onclick='() => BulkAsync("cancel")'>@Texts.Get("crm.act.cancel")</button>
                         </div>
                     }
-                    <table class="table record-table">
-                        <thead>
-                            <tr>
-                                <th scope="col"><span class="visually-hidden">@Texts.Get("crm.act.select")</span></th>
-                                @foreach (var column in grid.VisibleColumns)
-                                {
-                                    <GridHeader Column="column" State="grid" />
-                                }
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var activity in items)
-                            {
-                                <tr class="@ActivityLabels.Css(activity)">
-                                    <td class="check-cell">
-                                        @if (!activity.Masked && ActivityStatus.IsOpen(activity.Status) && Session.Can(CrmAccess.ActivitiesWrite))
-                                        {
-                                            <input type="checkbox" aria-label="@Texts.Get("crm.act.selectRow", activity.Subject)" checked="@picked.Contains(activity.Id)" @onchange="e => Pick(activity, e)" />
-                                        }
-                                    </td>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col"><span class="visually-hidden">@Texts.Get("crm.act.select")</span></th>
                                     @foreach (var column in grid.VisibleColumns)
                                     {
-                                        <td data-label="@column.Label" class="@(column.Key == "subject" ? "primary" : null)">@CellContent(column.Key, activity)</td>
+                                        <GridHeader Column="column" State="grid" />
                                     }
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach (var activity in items)
+                                {
+                                    <tr class="@ActivityLabels.Css(activity)">
+                                        <td class="check-cell">
+                                            @if (!activity.Masked && ActivityStatus.IsOpen(activity.Status) && Session.Can(CrmAccess.ActivitiesWrite))
+                                            {
+                                                <input type="checkbox" aria-label="@Texts.Get("crm.act.selectRow", activity.Subject)" checked="@picked.Contains(activity.Id)" @onchange="e => Pick(activity, e)" />
+                                            }
+                                        </td>
+                                        @foreach (var column in grid.VisibleColumns)
+                                        {
+                                            <td data-label="@column.Label" class="@(column.Key == "subject" ? "primary" : null)">@CellContent(column.Key, activity)</td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                     <Pager Page="pageNumber" PageSize="PageSize" TotalCount="total" PageChanged="LoadPageAsync" />
                 }
             }

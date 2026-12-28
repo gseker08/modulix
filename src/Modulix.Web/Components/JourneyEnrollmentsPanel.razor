@@ -74,48 +74,50 @@
     else if (list is not null)
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("marketing.journeyEnrollments.listed", list.TotalCount)</p>
-        <table class="table record-table">
-            <caption class="visually-hidden">@Texts.Get("marketing.journeyEnrollments.caption")</caption>
-            <thead>
-                <tr>
-                    <th scope="col">@Texts.Get("marketing.col.target")</th>
-                    <th scope="col">@Texts.Get("common.field.status")</th>
-                    <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.entered")</th>
-                    <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.exited")</th>
-                    <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.reason")</th>
-                    <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.response")</th>
-                    <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var e in list.Items)
-                {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("marketing.journeyEnrollments.caption")</caption>
+                <thead>
                     <tr>
-                        <td data-label="@Texts.Get("marketing.col.target")" class="primary">@LabelOf(e)</td>
-                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@MarketingLabels.EnrollmentBadge(e.Status)">@MarketingLabels.Label(MarketingLabels.EnrollmentStatuses, e.Status)</span></td>
-                        <td data-label="@Texts.Get("marketing.journeyEnrollments.col.entered")">@CrmLabels.Time(e.EnteredAt)</td>
-                        <td data-label="@Texts.Get("marketing.journeyEnrollments.col.exited")">@(e.ExitedAt is { } at ? CrmLabels.Time(at) : "—")</td>
-                        <td data-label="@Texts.Get("marketing.journeyEnrollments.col.reason")">@(e.ExitReason is { } why ? MarketingLabels.EnrollmentReason(why) : "—")</td>
-                        <td data-label="@Texts.Get("marketing.journeyEnrollments.col.response")">@(e.LastResponseKind is { } last ? MarketingLabels.Label(MarketingLabels.ResponseKinds, last) : "—")</td>
-                        <td class="row-menu-cell">
-                            @if (e.Status == "Active" && (CanExit || CanRespond))
-                            {
-                                <RowMenu Label="@Texts.Get("common.rowActionsOf", LabelOf(e))">
-                                    @if (CanRespond)
-                                    {
-                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Begin(e, Act.Respond)"><AppIcon Name="message-square" Size="16" /> <span>@Texts.Get("marketing.journeyEnrollments.respond")</span></button>
-                                    }
-                                    @if (CanExit)
-                                    {
-                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Begin(e, Act.Exit)"><AppIcon Name="log-out" Size="16" /> <span>@Texts.Get("marketing.journeyEnrollments.exit")</span></button>
-                                    }
-                                </RowMenu>
-                            }
-                        </td>
+                        <th scope="col">@Texts.Get("marketing.col.target")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.entered")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.exited")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.reason")</th>
+                        <th scope="col">@Texts.Get("marketing.journeyEnrollments.col.response")</th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var e in list.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("marketing.col.target")" class="primary">@LabelOf(e)</td>
+                            <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@MarketingLabels.EnrollmentBadge(e.Status)">@MarketingLabels.Label(MarketingLabels.EnrollmentStatuses, e.Status)</span></td>
+                            <td data-label="@Texts.Get("marketing.journeyEnrollments.col.entered")">@CrmLabels.Time(e.EnteredAt)</td>
+                            <td data-label="@Texts.Get("marketing.journeyEnrollments.col.exited")">@(e.ExitedAt is { } at ? CrmLabels.Time(at) : "—")</td>
+                            <td data-label="@Texts.Get("marketing.journeyEnrollments.col.reason")">@(e.ExitReason is { } why ? MarketingLabels.EnrollmentReason(why) : "—")</td>
+                            <td data-label="@Texts.Get("marketing.journeyEnrollments.col.response")">@(e.LastResponseKind is { } last ? MarketingLabels.Label(MarketingLabels.ResponseKinds, last) : "—")</td>
+                            <td class="row-menu-cell">
+                                @if (e.Status == "Active" && (CanExit || CanRespond))
+                                {
+                                    <RowMenu Label="@Texts.Get("common.rowActionsOf", LabelOf(e))">
+                                        @if (CanRespond)
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Begin(e, Act.Respond)"><AppIcon Name="message-square" Size="16" /> <span>@Texts.Get("marketing.journeyEnrollments.respond")</span></button>
+                                        }
+                                        @if (CanExit)
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Begin(e, Act.Exit)"><AppIcon Name="log-out" Size="16" /> <span>@Texts.Get("marketing.journeyEnrollments.exit")</span></button>
+                                        }
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
         <Pager PageSizeChoice="true" Page="list.Page" PageSize="list.PageSize" TotalCount="list.TotalCount" PageChanged="LoadAsync" />
     }
 </section>
