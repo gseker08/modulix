@@ -7,6 +7,10 @@
 
 @* Yeni müşteri yolculuğu (ADR-0056): taslak olarak açılır; giriş segmenti etkin ve hedef türüyle aynı olmalıdır. Yayın ve adımlar sonradan eklenir. *@
 <AuthGate Module="@MarketingAccess.ModuleKey" Permission="@MarketingAccess.JourneysWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        <RecordActions Busy="busy" FormId="journey-new-form" SaveLabel="@Texts.Get("marketing.create")" />
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("marketing.journeys.new")</h1>
@@ -18,7 +22,7 @@
     <Notice Text="@message" Failed="true" />
     <ErrorSummary Errors="@errors" />
 
-    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <form id="journey-new-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
         <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("marketing.journeyNew.formSections")" />
         <fieldset disabled="@busy">
             <TabPanel State="tabs" Key="form-genel">
@@ -70,7 +74,6 @@
                 </div>
             </TabPanel>
         </fieldset>
-        <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("marketing.create")</button></div>
     </form>
 </AuthGate>
 

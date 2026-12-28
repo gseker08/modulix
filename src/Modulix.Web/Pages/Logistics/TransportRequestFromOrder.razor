@@ -10,6 +10,13 @@
 @* Sipariş teslimatından taşıma talebi (ADR-0038, köprü). Müşteri siparişten gelir ve salt okunurdur; tutar bu ekranda hiç yer almaz.
    Talep "Yeni" durumunda açılır; sipariş ve teslimat durumu değişmez. *@
 <AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.RequestsWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!notFound && preview is not null && preview.OrderApproved && preview.DeliveryPlanned && !preview.HasActiveRequest)
+        {
+            <RecordActions Busy="busy" FormId="request-from-order-form" Disabled="@(preview.CustomerPartyId is null)" SaveLabel="@Texts.Get("logistics.fromorder.submit")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("logistics.fromorder.title")</h1>
@@ -90,7 +97,7 @@
 
         @if (preview.OrderApproved && preview.DeliveryPlanned && !preview.HasActiveRequest)
         {
-            <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+            <form id="request-from-order-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
                 <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("logistics.fromquote.tabs-label")" />
                 <fieldset disabled="@(busy || preview.CustomerPartyId is null)">
                     <legend class="visually-hidden">@Texts.Get("logistics.fromquote.legend")</legend>
@@ -214,9 +221,6 @@
                         </div>
                     </TabPanel>
                 </fieldset>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || preview.CustomerPartyId is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("logistics.fromorder.submit")</button>
-                </div>
             </form>
         }
     }

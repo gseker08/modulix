@@ -1405,12 +1405,14 @@
     display: none;
 }
 
-/* Telefonda yuva başlığı sıkıştırmaz: başlığın üstünde, solda kendi satırında durur (yine yapışkan). */
+/* Telefonda yuva başlığı sıkıştırmaz: başlığın üstünde, sağda kendi satırında durur (yine yapışkan). */
 @media (max-width: 767.98px) {
+    /* Sağa yaslanır: sayfa kayınca yapışkan kutu sola yaslı metnin (başlık, alan etiketi) üstüne binmez. */
     .record-actions-dock {
+        display: flex;
         float: none;
         width: fit-content;
-        margin: 0 0 var(--mx-space-3);
+        margin: 0 0 var(--mx-space-3) auto;
     }
 }
 

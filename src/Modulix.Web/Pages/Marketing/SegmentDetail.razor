@@ -17,6 +17,17 @@
     }
     else
     {
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (Session.Can(MarketingAccess.SegmentsWrite))
+            {
+                <NewRecordLink Href="pazarlama/segmentler/yeni" Title="@Texts.Get("marketing.segments.new")" />
+            }
+            @if (CanWrite && !IsArchived)
+            {
+                <RecordActions IsDirty="() => generalDirty" Busy="busy" FormId="segment-form" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@segment.Name</h1>
@@ -30,7 +41,7 @@
                 <a class="btn btn-outline-secondary" href="pazarlama/segmentler">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanPublish && !IsArchived)
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="PublishAsync">@(segment.Status == "Active" ? Texts.Get("marketing.segmentDetail.publishNew") : Texts.Get("marketing.segmentDetail.publish"))</button>
+                    <button type="button" class="btn @(generalDirty ? "btn-tonal" : "btn-primary")" disabled="@busy" @onclick="PublishAsync">@(segment.Status == "Active" ? Texts.Get("marketing.segmentDetail.publishNew") : Texts.Get("marketing.segmentDetail.publish"))</button>
                 }
                 @if (CanPublish && segment.Status == "Active")
                 {
@@ -47,10 +58,6 @@
                 @if (CanWrite)
                 {
                     <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => { message = null; copying = true; }">@Texts.Get("marketing.segmentDetail.copy")</button>
-                }
-                @if (Session.Can(MarketingAccess.SegmentsWrite))
-                {
-                    <NewRecordLink Href="pazarlama/segmentler/yeni" Title="@Texts.Get("marketing.segments.new")" />
                 }
             </div>
         </div>
@@ -96,7 +103,7 @@
         <TabBar Tabs="Tabs" State="tabState" Label="@Texts.Get("marketing.segmentDetail.sections")" Changed="OnTabChangedAsync" />
 
         <div id="tabpanel-genel" role="tabpanel" aria-labelledby="tab-genel" hidden="@tabState.Hidden("genel")">
-            <form class="record-form" novalidate @onsubmit="SaveGeneralAsync" @onsubmit:preventDefault>
+            <form id="segment-form" class="record-form" novalidate @onsubmit="SaveGeneralAsync" @onsubmit:preventDefault @oninput="() => generalDirty = true" @onchange="() => generalDirty = true">
                 <fieldset disabled="@(busy || !CanWrite || IsArchived)">
                     <div class="form-grid">
                         <div class="span-6">
@@ -119,10 +126,6 @@
                 @if (IsArchived)
                 {
                     <p class="text-muted">@Texts.Get("marketing.segmentDetail.archivedNote")</p>
-                }
-                else if (CanWrite)
-                {
-                    <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
                 }
             </form>
         </div>
@@ -378,6 +381,9 @@
     private string? message;
     private bool failed;
     private bool busy;
+
+    // Genel bilgiler formunda kaydedilmemiş değişiklik: başlıktaki Kaydet ikonu dolu çizilir.
+    private bool generalDirty;
     private bool copying;
     private bool addingTarget;
     private string copyName = string.Empty;
@@ -454,6 +460,7 @@
     private void Apply(SegmentDto value)
     {
         segment = value;
+        generalDirty = false;
         name = value.Name;
         purpose = value.Purpose ?? string.Empty;
         description = value.Description ?? string.Empty;

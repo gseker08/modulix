@@ -25,6 +25,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (rule is not null && CanManage)
+            {
+                <NewRecordLink Href="crm/atama-kurallari/yeni" Title="@Texts.Get("crm.assignmentRules.new")" />
+            }
+            @if (CanManage)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="assignment-rule-form" CancelHref="@(rule is null ? "crm/atama-kurallari" : $"crm/atama-kurallari/{rule.Id}")" />
+            }
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="user-check" Size="24" /></span>
@@ -42,14 +53,13 @@
             {
                 <div class="header-actions">
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.assignmentRules.deleteQuestion", rule.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
-                    <NewRecordLink Href="crm/atama-kurallari/yeni" Title="@Texts.Get("crm.assignmentRules.new")" />
                 </div>
             }
         </div>
 
         <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.assignmentRules.tabs.aria")" Changed="_ => { }" />
 
-        <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+        <form id="assignment-rule-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
             <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@tabs.Hidden(TabGeneral)">
                 <FormSection Title="@Texts.Get("crm.assignmentRules.tab.general")" Icon="user-check">
                     <div class="mb-3">
@@ -140,15 +150,6 @@
                     </div>
                 </FormSection>
             </div>
-
-            @if (CanManage)
-            {
-                <div class="form-actions">
-                    <UnsavedChanges IsDirty="() => dirty" />
-                    <a class="btn btn-outline-secondary ms-auto" href="@(rule is null ? "crm/atama-kurallari" : $"crm/atama-kurallari/{rule.Id}")">@Texts.Get("common.cancel")</a>
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
-            }
         </form>
 
         @if (rule is not null && tabs.Rendered(TabMembers))

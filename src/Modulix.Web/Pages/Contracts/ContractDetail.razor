@@ -22,6 +22,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (contract is not null && CanWrite)
+            {
+                <NewRecordLink Href="sozlesmeler/sihirbaz" Title="@Texts.Get("contracts.list.new")" />
+            }
+            @if (CanEditHeader)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="contract-header-form" Disabled="layout is null" ConfirmLeave="false" SaveLabel="@Texts.Get(contract is null ? "crm.quoteDetail.createDraft" : "common.save")" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@(contract?.Title ?? Texts.Get("contracts.list.new"))</h1>
@@ -62,11 +73,7 @@
                     </HeaderActions>
                     @foreach (var action in actions.Where(IsHeaderPrimary))
                     {
-                        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
-                    }
-                    @if (CanWrite)
-                    {
-                        <NewRecordLink Href="sozlesmeler/sihirbaz" Title="@Texts.Get("contracts.list.new")" />
+                        <button type="button" class="btn @(dirty ? "btn-tonal" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
                     }
                 }
             </div>
@@ -113,7 +120,7 @@
         @if (contract is null || tabs.Rendered(TabGeneral))
         {
             <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@(contract is not null && tabs.Hidden(TabGeneral))">
-                <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <form id="contract-header-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                     <fieldset>
                         <legend class="visually-hidden">@Texts.Get("crm.quoteDetail.generalInfo")</legend>
                         @if (errors is { Count: > 0 })
@@ -260,13 +267,6 @@
                             </LayoutForm>
                         </div>
                     </fieldset>
-                    @if (CanEditHeader)
-                    {
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get(contract is null ? "crm.quoteDetail.createDraft" : "common.save")</button>
-                            @if (dirty) { <span class="text-muted" role="status">@Texts.Get("crm.quoteDetail.unsaved")</span> }
-                        </div>
-                    }
                 </form>
             </div>
         }

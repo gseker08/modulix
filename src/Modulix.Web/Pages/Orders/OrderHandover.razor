@@ -6,6 +6,13 @@
 <PageTitle>@Texts.Get("orders.handover-page.title") · Modulix</PageTitle>
 
 <AuthGate Module="@OrdersAccess.ModuleKey" Permission="@OrdersAccess.OrdersRead">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!notFoundOrder && !loading && detail is not null && Editable)
+        {
+            <RecordActions Busy="busy" FormId="handover-form" SaveLabel="@Texts.Get("orders.handover-page.save")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("orders.handover-page.title")@(order is null ? null : " · " + order.Number)</h1>
@@ -114,7 +121,7 @@
             }
         </section>
 
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <form id="handover-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("orders.handover-page.tabs-label")" />
             <fieldset disabled="@(!Editable || busy)">
                 <legend class="visually-hidden">@Texts.Get("orders.handover-page.legend")</legend>
@@ -171,10 +178,6 @@
                 </div>
                 </TabPanel>
             </fieldset>
-            @if (Editable)
-            {
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.handover-page.save")</button></div>
-            }
         </form>
 
         <section aria-labelledby="checklist-title">

@@ -17,6 +17,17 @@
     }
     else
     {
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (Session.Can(MarketingAccess.JourneysWrite))
+            {
+                <NewRecordLink Href="pazarlama/yolculuklar/yeni" Title="@Texts.Get("marketing.journeys.new")" />
+            }
+            @if (CanWrite && !IsArchived)
+            {
+                <RecordActions IsDirty="() => generalDirty" Busy="busy" FormId="journey-form" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@journey.Name</h1>
@@ -29,11 +40,11 @@
                 <a class="btn btn-outline-secondary" href="pazarlama/yolculuklar">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanPublish && journey.Status == "Draft")
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick='() => TransitionAsync("publish", "marketing.journeyDetail.published")'>@Texts.Get("marketing.journeyDetail.publish")</button>
+                    <button type="button" class="btn @(generalDirty ? "btn-tonal" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick='() => TransitionAsync("publish", "marketing.journeyDetail.published")'>@Texts.Get("marketing.journeyDetail.publish")</button>
                 }
                 @if (CanPublish && journey.Status == "Paused")
                 {
-                    <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick='() => TransitionAsync("resume", "marketing.journeyDetail.resumed")'>@Texts.Get("marketing.journeyDetail.resume")</button>
+                    <button type="button" class="btn @(generalDirty ? "btn-tonal" : "btn-primary")" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick='() => TransitionAsync("resume", "marketing.journeyDetail.resumed")'>@Texts.Get("marketing.journeyDetail.resume")</button>
                 }
                 @if (CanPublish && journey.Status == "Active")
                 {
@@ -43,10 +54,6 @@
                 {
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("marketing.journeyDetail.archiveConfirm")" OnConfirm='() => TransitionAsync("archive", "marketing.journeyDetail.archived")'>@Texts.Get("marketing.archive")</ConfirmAction>
                 }
-                @if (Session.Can(MarketingAccess.JourneysWrite))
-                {
-                    <NewRecordLink Href="pazarlama/yolculuklar/yeni" Title="@Texts.Get("marketing.journeys.new")" />
-                }
             </div>
         </div>
 
@@ -55,7 +62,7 @@
         <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("marketing.journeyDetail.sections")" Changed="OnTabChangedAsync" />
 
         <TabPanel State="tabs" Key="genel">
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <form id="journey-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => generalDirty = true" @onchange="() => generalDirty = true">
                 <fieldset disabled="@(busy || !CanWrite || IsArchived)">
                     <div class="form-grid">
                         <div class="span-6">
@@ -80,10 +87,6 @@
                 @if (IsArchived)
                 {
                     <p class="text-muted">@Texts.Get("marketing.journeyDetail.archivedNote")</p>
-                }
-                else if (CanWrite)
-                {
-                    <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
                 }
             </form>
 
@@ -217,6 +220,9 @@
     private string? message;
     private bool failed;
     private bool busy;
+
+    // Genel bilgiler formunda kaydedilmemiş değişiklik: başlıktaki Kaydet ikonu dolu çizilir.
+    private bool generalDirty;
     private string name = string.Empty;
     private string description = string.Empty;
     private string reentry = "Never";
@@ -271,6 +277,7 @@
     private async Task ApplyAsync(JourneyDto value)
     {
         journey = value;
+        generalDirty = false;
         name = value.Name;
         description = value.Description ?? string.Empty;
         reentry = value.ReentryPolicy;

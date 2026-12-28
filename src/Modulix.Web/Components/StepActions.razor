@@ -1,0 +1,69 @@
+@* Adım işlemleri (28.12.2026 kararı): sihirbazın Geri / Devam / Kaydet ve devam düğmeleri kartın altında değil, sayfa başlığının
+   sağındaki yuvada (record-actions-dock) ikon olarak durur ve sayfa kayarken üstte kalır; kayıt formundaki RecordActions ile aynı yerdir.
+   "Geri" burada önceki adıma döner (ok ikonu), "Geri al" değildir. İkonların adı title + aria-label ile verilir.
+   İlerleme düğmesi form gönderiyorsa FormId verilir (düğme formun dışında çizildiği için), göndermiyorsa OnNext çağrılır. *@
+<span class="record-actions" role="group" aria-label="@Texts.Get("form.actions.aria")">
+    @if (CancelHref is not null)
+    {
+        <a class="btn btn-icon record-action" href="@CancelHref" title="@Texts.Get("common.cancel")" aria-label="@Texts.Get("common.cancel")" @onclick="OnCancel">
+            <AppIcon Name="x" Size="18" />
+        </a>
+    }
+    @if (OnBack.HasDelegate)
+    {
+        <button type="button" class="btn btn-icon record-action" disabled="@Busy" title="@BackLabel" aria-label="@BackLabel" @onclick="OnBack">
+            <AppIcon Name="arrow-left" Size="18" />
+        </button>
+    }
+    @if (FormId is not null)
+    {
+        <button type="submit" form="@FormId" class="btn btn-icon btn-primary" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : "false")" title="@NextLabel" aria-label="@NextLabel">
+            @NextIcon
+        </button>
+    }
+    else if (OnNext.HasDelegate)
+    {
+        <button type="button" class="btn btn-icon btn-primary" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : "false")" title="@NextLabel" aria-label="@NextLabel" @onclick="OnNext">
+            @NextIcon
+        </button>
+    }
+</span>
+
+@code {
+    /// <summary>İşlem sürüyor: düğmeler kapanır, ilerleme ikonunun yerinde dönen işaret görünür.</summary>
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>İlerleme düğmesi kapalı (ör. zorunlu seçim yapılmadı).</summary>
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Önceki adıma dönüş; verilmezse Geri çizilmez (ilk adım).</summary>
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    [Parameter] public string BackLabel { get; set; } = "";
+
+    /// <summary>İlerleme düğmesinin göndereceği formun kimliği; boşsa <see cref="OnNext"/> çağrılır.</summary>
+    [Parameter] public string? FormId { get; set; }
+
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    [Parameter] public string NextLabel { get; set; } = "";
+
+    /// <summary>İlerleme ikonu: kaydeden adımda "save", yalnız ilerleyen adımda "arrow-right", son adımda "check".</summary>
+    [Parameter] public string Icon { get; set; } = "arrow-right";
+
+    /// <summary>Vazgeçme bağlantısı (tek ekranlı sihirbazda listeye dönüş); verilmezse çizilmez.</summary>
+    [Parameter] public string? CancelHref { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private RenderFragment NextIcon => @<text>
+        @if (Busy)
+        {
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        }
+        else
+        {
+            <AppIcon Name="@Icon" Size="18" />
+        }
+    </text>;
+}

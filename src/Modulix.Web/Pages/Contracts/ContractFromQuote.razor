@@ -7,6 +7,13 @@
 <PageTitle>@Texts.Get("contracts.fromQuote.pageTitle") · Modulix</PageTitle>
 
 <AuthGate Module="@ContractsAccess.ModuleKey" Permission="@ContractsAccess.ContractsWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (Session.Can(ContractsAccess.FinancialsRead) && denied is null && !notFound && preview is not null)
+        {
+            <RecordActions Busy="busy" FormId="contract-from-quote-form" Disabled="@(!preview.CustomerLinked || selected.Count == 0)" SaveLabel="@Texts.Get("contracts.fromQuote.create")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("contracts.fromQuote.title")</h1>
@@ -51,7 +58,7 @@
             </p>
         </section>
 
-        <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <form id="contract-from-quote-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
             <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("contracts.fromQuote.formSections")" />
             <fieldset disabled="@(busy || !preview.CustomerLinked)">
                 <legend class="visually-hidden">@Texts.Get("contracts.fromQuote.legend")</legend>
@@ -122,9 +129,6 @@
                 </div>
                 </TabPanel>
             </fieldset>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || !preview.CustomerLinked || selected.Count == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.fromQuote.create")</button>
-            </div>
         </form>
     }
 </AuthGate>

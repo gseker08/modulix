@@ -7,6 +7,10 @@
 <PageTitle>@Texts.Get("nav.app.support.new") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.TicketsCreate">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        <RecordActions Busy="busy" FormId="ticket-new-form" SaveLabel="@Texts.Get("support.new.create")" />
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("nav.app.support.new")</h1>
@@ -31,7 +35,7 @@
         </div>
     }
 
-    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <form id="ticket-new-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
         <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("support.new.formSections")" />
         <fieldset disabled="@busy">
             <legend class="visually-hidden">@Texts.Get("support.detail.info")</legend>
@@ -157,9 +161,6 @@
                 </div>
             </TabPanel>
         </fieldset>
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.new.create")</button>
-        </div>
     </form>
 </AuthGate>
 

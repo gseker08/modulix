@@ -9,6 +9,12 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@CrmAccess.QuickCampaignsRun">
     <a class="back-link" href="crm/hizli-kampanyalar">← @Texts.Get("crm.quickCampaigns.title")</a>
+    <div class="record-actions-dock">
+        @if (Selection.HasTargets)
+        {
+            <StepActions Busy="saving" CancelHref="crm/hizli-kampanyalar" OnCancel="Selection.Clear" FormId="quick-campaign-form" Icon="check" NextLabel="@Texts.Get("crm.quickCampaigns.run")" />
+        }
+    </div>
     <PageHeader Title="@Texts.Get("crm.quickCampaigns.wizard.title")" Icon="megaphone" Subtitle="@Texts.Get("crm.quickCampaigns.wizard.subtitle")" />
 
     @if (!Selection.HasTargets)
@@ -28,7 +34,7 @@
 
         <TabBar Tabs="WizardTabs" State="tabs" Label="@Texts.Get("crm.quickCampaigns.wizard.steps")" Changed="_ => { }" />
 
-        <form class="record-form sectioned" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
+        <form id="quick-campaign-form" class="record-form sectioned" novalidate @onsubmit="RunAsync" @onsubmit:preventDefault>
             <div role="tabpanel" id="tabpanel-@TabName" aria-labelledby="tab-@TabName" class="record-tabpanel" hidden="@tabs.Hidden(TabName)">
                 <FormSection Title="@Texts.Get("crm.quickCampaigns.step.name")" Icon="megaphone">
                     <div class="mb-3">
@@ -110,10 +116,6 @@
                 </FormSection>
             </div>
 
-            <div class="form-actions">
-                <a class="btn btn-outline-secondary ms-auto" href="crm/hizli-kampanyalar" @onclick="Selection.Clear">@Texts.Get("common.cancel")</a>
-                <button type="submit" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("crm.quickCampaigns.run")</button>
-            </div>
         </form>
     }
 </AuthGate>

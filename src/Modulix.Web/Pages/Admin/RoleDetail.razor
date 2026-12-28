@@ -44,6 +44,11 @@
             {
                 <NewRecordLink Href="yonetim/roller/yeni" Title="@Texts.Get("admin.roles.new")" />
             }
+            @* Üyeler ve menü düzeni sekmeleri formun parçası değildir; Kaydet ikonu yalnızca form sekmelerinde görünür. *@
+            @if (OnFormTab && role is not { IsSystem: true })
+            {
+                <RecordActions Busy="busy" FormId="role-form" CancelHref="yonetim/roller" SaveLabel="@(IsNew ? Texts.Get("admin.roleDetail.create") : Texts.Get("common.save"))" />
+            }
         </div>
 
         @if (!IsNew)
@@ -65,7 +70,7 @@
         }
         else
         {
-            <form class="record-form" novalidate hidden="@(!OnFormTab)" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <form id="role-form" class="record-form" novalidate hidden="@(!OnFormTab)" @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <TabPanel State="tabs" Key="form-genel">
                 <div class="form-grid">
                     @if (IsNew && templates.Count > 0)
@@ -213,12 +218,6 @@
                 </fieldset>
                 </TabPanel>
                 </TabPanel>
-
-                @* Üyeler ve menü düzeni sekmeleri formun parçası değildir; kaydet satırı yalnızca form sekmelerinde görünür. *@
-                <div class="form-actions" hidden="@(!OnFormTab)">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@(IsNew ? Texts.Get("admin.roleDetail.create") : Texts.Get("common.save"))</button>
-                    <a class="btn btn-outline-secondary" href="yonetim/roller">@Texts.Get("common.dismiss")</a>
-                </div>
             </form>
 
             @if (role is not null)

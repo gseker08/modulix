@@ -25,6 +25,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (sequence is not null && CanManage)
+            {
+                <NewRecordLink Href="crm/satis-siralari/yeni" Title="@Texts.Get("crm.sequences.new")" />
+            }
+            @if (CanManage)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="sequence-form" CancelHref="@(sequence is null ? "crm/satis-siralari" : $"crm/satis-siralari/{sequence.Id}")" />
+            }
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="repeat" Size="24" /></span>
@@ -50,7 +61,6 @@
                         <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => ChangeStatusAsync("Inactive"))">@Texts.Get("crm.sequences.deactivate")</button>
                     }
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.sequences.deleteQuestion", sequence.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
-                    <NewRecordLink Href="crm/satis-siralari/yeni" Title="@Texts.Get("crm.sequences.new")" />
                 </div>
             }
         </div>
@@ -58,7 +68,7 @@
         <TabBar Tabs="DetailTabs" State="tabs" Label="@Texts.Get("crm.sequences.tabs.aria")" Changed="_ => { }" />
 
         <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@tabs.Hidden(TabGeneral)">
-            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <form id="sequence-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                 <FormSection Title="@Texts.Get("crm.sequences.tab.general")" Icon="repeat">
                     <div class="mb-3">
                         <label class="form-label" for="seq-name">@Texts.Get("common.field.name")</label>
@@ -96,15 +106,6 @@
                         <FieldError Field="description" Errors="errors" />
                     </div>
                 </FormSection>
-
-                @if (CanManage)
-                {
-                    <div class="form-actions">
-                        <UnsavedChanges IsDirty="() => dirty" />
-                        <a class="btn btn-outline-secondary ms-auto" href="@(sequence is null ? "crm/satis-siralari" : $"crm/satis-siralari/{sequence.Id}")">@Texts.Get("common.cancel")</a>
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                    </div>
-                }
             </form>
         </div>
 

@@ -29,6 +29,17 @@
     }
     else
     {
+        @* Kaydet / İptal ikonları ve "+" (yeni kayıt) başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (document is not null && Session.Can(CrmAccess.SalesDocumentsWrite))
+            {
+                <NewRecordLink Href="crm/satis-belgeleri/yeni" Title="@Texts.Get("crm.salesDocs.new")" />
+            }
+            @if (CanEdit)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="sales-document-form" Disabled="layout is null" CancelHref="@(document is null ? "crm/satis-belgeleri" : $"crm/satis-belgeleri/{document.Id}")" />
+            }
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="file-text" Size="24" /></span>
@@ -47,7 +58,6 @@
             {
                 <div class="header-actions">
                     <ConfirmAction Class="btn btn-outline-secondary" Disabled="@busy" Question="@Texts.Get(IsArchived ? "crm.salesDocs.unarchiveQuestion" : "crm.salesDocs.archiveQuestion", document.Name)" OnConfirm="ToggleArchiveAsync">@Texts.Get(IsArchived ? "crm.salesDocs.unarchive" : "crm.salesDocs.archive")</ConfirmAction>
-                    <NewRecordLink Href="crm/satis-belgeleri/yeni" Title="@Texts.Get("crm.salesDocs.new")" />
                 </div>
             }
         </div>
@@ -58,7 +68,7 @@
         }
 
         <div role="@(document is not null ? "tabpanel" : null)" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="@(document is not null ? "record-tabpanel" : null)" hidden="@(document is not null && tabs.Hidden(TabGeneral))">
-            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+            <form id="sales-document-form" class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                 <div class="record-main">
                     <LayoutForm Layout="layout" Errors="errors" TabsLabel="@Texts.Get("crm.salesDocs.form.sections")">
                         <Field Context="f">
@@ -102,15 +112,6 @@
                             }
                         </Field>
                     </LayoutForm>
-
-                    @if (CanEdit)
-                    {
-                        <div class="form-actions">
-                            <UnsavedChanges IsDirty="() => dirty" />
-                            <a class="btn btn-outline-secondary ms-auto" href="@(document is null ? "crm/satis-belgeleri" : $"crm/satis-belgeleri/{document.Id}")">@Texts.Get("common.cancel")</a>
-                            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                        </div>
-                    }
                 </div>
             </form>
         </div>

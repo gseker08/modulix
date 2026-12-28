@@ -6,6 +6,10 @@
 <PageTitle>@Texts.Get("marketing.campaigns.new") · Modulix</PageTitle>
 
 <AuthGate Module="@MarketingAccess.ModuleKey" Permission="@MarketingAccess.CampaignsWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        <RecordActions Busy="busy" FormId="campaign-new-form" SaveLabel="@Texts.Get("marketing.create")" />
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("marketing.campaigns.new")</h1>
@@ -17,7 +21,7 @@
     <Notice Text="@message" Failed="true" />
     <ErrorSummary Errors="@errors" />
 
-    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <form id="campaign-new-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
         <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("marketing.campaignNew.formSections")" />
         <fieldset disabled="@busy">
             <TabPanel State="tabs" Key="form-genel">
@@ -105,7 +109,6 @@
                 </div>
             </TabPanel>
         </fieldset>
-        <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("marketing.create")</button></div>
     </form>
 </AuthGate>
 
