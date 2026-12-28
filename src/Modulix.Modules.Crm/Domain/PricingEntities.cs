@@ -28,8 +28,8 @@ public sealed class TaxRate : CrmEntity
 }
 
 /// <summary>
-/// Fiyat listesi başlığı. Yalnızca <c>Published</c> listeler fiyat seçiminde kullanılır; yayımlanmış liste (başlık ve satırlar) değişmez,
-/// yalnızca arşivlenebilir. Değişiklik için yeni liste açılır. Kapsam: <c>Default</c> (tenant varsayılanı), <c>Customer</c> (firmaya özel),
+/// Fiyat listesi başlığı. Yalnızca <c>Published</c> listeler fiyat seçiminde kullanılır; yayımlanmış listenin başlığı değişmez, yalnızca
+/// arşivlenebilir. Satırları yayımlıyken düzenlenir; Amount dışı fiyat kayıtta yeniden hesaplanır. Kapsam: <c>Default</c> (tenant varsayılanı), <c>Customer</c> (firmaya özel),
 /// <c>Segment</c> (segment/kanal adı eşleşmesi).
 /// </summary>
 public sealed class PriceList : CrmEntity
@@ -86,7 +86,7 @@ public sealed class PriceListItem : CrmEntity
 
     public MeasureUnit? Unit { get; internal set; }
 
-    /// <summary><see cref="PricingRules.PricingMethods"/>; Amount dışında fiyat yayımda hesaplanıp <see cref="UnitPrice"/>'a dondurulur.</summary>
+    /// <summary><see cref="PricingRules.PricingMethods"/>; Amount dışında fiyat yayımda (yayımlanmış listede satır kaydında) hesaplanıp <see cref="UnitPrice"/>'a dondurulur.</summary>
     public string PricingMethod { get; internal set; } = PricingRules.PricingAmount;
 
     /// <summary>Yöntem yüzdesi; Amount'ta boştur.</summary>

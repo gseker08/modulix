@@ -1044,11 +1044,17 @@ internal static class CrmMessages
 
         public static ServerMessage PriceListNotFound => ServerMessage.Of("crm.server.pricing.price-list-not-found", "Fiyat listesi bulunamadı.");
 
-        public static ServerMessage DraftLinesOnly =>
-            ServerMessage.Of("crm.server.pricing.draft-lines-only", "Yalnızca taslak fiyat listesinin satırı değiştirilebilir.");
+        public static ServerMessage ArchivedLinesLocked =>
+            ServerMessage.Of("crm.server.pricing.archived-lines-locked", "Arşivlenmiş fiyat listesinin satırı değiştirilemez.");
 
-        public static ServerMessage DraftLinesDeleteOnly =>
-            ServerMessage.Of("crm.server.pricing.draft-lines-delete-only", "Yalnızca taslak fiyat listesinin satırı silinebilir.");
+        public static ServerMessage LineListFixed =>
+            ServerMessage.Of("crm.server.pricing.line-list-fixed", "Satır başka fiyat listesine taşınamaz.");
+
+        public static ServerMessage PublishedLastLine =>
+            ServerMessage.Of("crm.server.pricing.published-last-line", "Yayımlanmış fiyat listesinin son satırı silinemez; listeyi arşive alın.");
+
+        public static ServerMessage TierGap =>
+            ServerMessage.Of("crm.server.pricing.tier-gap", "Kademeli fiyatlamada miktar bantları boşluksuz olmalıdır.");
 
         public static ServerMessage MaxAboveMin => ServerMessage.Of("crm.server.pricing.max-above-min", "Üst sınır, alt sınırdan büyük olmalıdır.");
 

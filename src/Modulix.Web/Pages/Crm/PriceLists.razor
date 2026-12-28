@@ -150,7 +150,7 @@
                                         <td data-label="@Texts.Get("crm.priceLists.col.maxShort")">@(item.MaxQuantity?.ToString("0.######") ?? Texts.Get("crm.priceLists.unlimited"))</td>
                                         <td data-label="@Texts.Get(opened.TierMethod == "Flat" ? "crm.priceLists.col.bandAmount" : "crm.priceLists.col.unitPrice")">@PriceText(item)</td>
                                         <td class="actions">
-                                            @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
+                                            @if (CanEditLines)
                                             {
                                                 <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenItemAsync(item)" />
                                                 <ConfirmAction OnConfirm="() => DeleteItemAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
@@ -168,7 +168,7 @@
                     <div class="alert alert-danger" role="alert">@itemMessage</div>
                 }
 
-                @if (opened.Status == "Draft" && Session.Can(CrmAccess.PricesWrite))
+                @if (CanEditLines)
                 {
                     <div class="form-actions">
                         <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="OpenNewItemAsync"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.priceLists.addItem")</button>
@@ -683,6 +683,9 @@
         items = loaded;
         itemMessage = error;
     }
+
+    // Satırlar taslakta ve yayımlanmış listede düzenlenir; arşivde salt okunur.
+    private bool CanEditLines => opened is { Status: "Draft" or "Published" } && Session.Can(CrmAccess.PricesWrite);
 
     private IEnumerable<(string Key, string Label)> MethodChoices =>
         PricingLabels.Methods.Where(m => !PricingLabels.IsCostBased(m.Key) || Session.Can(CrmAccess.ProductCostsRead));
