@@ -150,6 +150,8 @@
         if (!string.IsNullOrEmpty(NewRequested) && !editing && Session.Can(CrmAccess.ContactsWrite))
         {
             Open(null);
+            // Sorgu adresten silinir; sayfa yenilenince pencere yeniden açılmaz.
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("yeni", (string?)null), replace: true);
         }
     }
 

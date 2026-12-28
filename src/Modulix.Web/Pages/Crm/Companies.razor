@@ -201,6 +201,8 @@
         if (!string.IsNullOrEmpty(CreateNew) && !editing && Session.Can(CrmAccess.CompaniesWrite))
         {
             New();
+            // Sorgu adresten silinir; sayfa yenilenince pencere yeniden açılmaz.
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("yeni", (string?)null), replace: true);
         }
     }
 
