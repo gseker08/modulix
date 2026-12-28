@@ -437,6 +437,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
         services.AddScoped<IOrderWorkflow, OrderWorkflow>();
         services.AddScoped<IOrderChangeRequests, OrderChangeRequests>();
         services.AddScoped<IOrderFromQuote, OrderFromQuote>();
+        services.AddScoped<IDirectOrders, DirectOrders>();
         services.AddScoped<IOrderQueries, OrderQueries>();
         services.AddScoped<Modulix.Modules.Orders.Contracts.Billing.IBillableOrderSource, BillableOrderSource>();
         services.AddScoped<Modulix.Modules.Orders.Contracts.Shipping.IShippableDeliverySource, ShippableDeliverySource>();
