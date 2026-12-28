@@ -28,8 +28,14 @@
     }
     else
     {
-        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
-        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
+        @* Kayıt formunun Geri al / Kaydet ikonları ve "+" (yeni kayıt): başlığın sağında tek kutuda durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (Session.Can(CrmAccess.OpportunitiesWrite))
+            {
+                <NewRecordLink Href="crm/firsatlar?yeni=true" Title="@Texts.Get("crm.opportunities.new")" />
+            }
+            <SectionOutlet SectionName="@RecordActions.Section" />
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="target" Size="24" /></span>
@@ -80,10 +86,6 @@
                 @if (Session.Can(CrmAccess.QuotesWrite) && opportunity.Status == OpportunityStatus.Open)
                 {
                     <a class="btn btn-tonal" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>
-                }
-                @if (Session.Can(CrmAccess.OpportunitiesWrite))
-                {
-                    <NewRecordLink Href="crm/firsatlar?yeni=true" Title="@Texts.Get("crm.opportunities.new")" />
                 }
             </div>
         </div>

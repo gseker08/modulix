@@ -26,10 +26,6 @@
                 </p>
             </div>
             <div class="header-actions">
-                @if (Session.Can(MarketingAccess.JourneysWrite))
-                {
-                    <NewRecordLink Href="pazarlama/yolculuklar/yeni" Title="@Texts.Get("marketing.journeys.new")" />
-                }
                 <a class="btn btn-outline-secondary" href="pazarlama/yolculuklar">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanPublish && journey.Status == "Draft")
                 {
@@ -46,6 +42,10 @@
                 @if (CanPublish && journey.Status != "Archived")
                 {
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("marketing.journeyDetail.archiveConfirm")" OnConfirm='() => TransitionAsync("archive", "marketing.journeyDetail.archived")'>@Texts.Get("marketing.archive")</ConfirmAction>
+                }
+                @if (Session.Can(MarketingAccess.JourneysWrite))
+                {
+                    <NewRecordLink Href="pazarlama/yolculuklar/yeni" Title="@Texts.Get("marketing.journeys.new")" />
                 }
             </div>
         </div>

@@ -27,10 +27,6 @@
                 </p>
             </div>
             <div class="header-actions">
-                @if (Session.Can(MarketingAccess.SegmentsWrite))
-                {
-                    <NewRecordLink Href="pazarlama/segmentler/yeni" Title="@Texts.Get("marketing.segments.new")" />
-                }
                 <a class="btn btn-outline-secondary" href="pazarlama/segmentler">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanPublish && !IsArchived)
                 {
@@ -51,6 +47,10 @@
                 @if (CanWrite)
                 {
                     <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => { message = null; copying = true; }">@Texts.Get("marketing.segmentDetail.copy")</button>
+                }
+                @if (Session.Can(MarketingAccess.SegmentsWrite))
+                {
+                    <NewRecordLink Href="pazarlama/segmentler/yeni" Title="@Texts.Get("marketing.segments.new")" />
                 }
             </div>
         </div>

@@ -22,8 +22,14 @@
     }
     else
     {
-        @* Kayıt formunun Geri al / Kaydet ikonları: başlığın sağında durur, sayfa kayınca üstte kalır (RecordActions). *@
-        <div class="record-actions-dock"><SectionOutlet SectionName="@RecordActions.Section" /></div>
+        @* Kayıt formunun Geri al / Kaydet ikonları ve "+" (yeni kayıt): başlığın sağında tek kutuda durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (Session.Can(CrmAccess.CompaniesWrite))
+            {
+                <NewRecordLink Href="crm/firmalar?yeni=1" Title="@Texts.Get("crm.companies.new")" />
+            }
+            <SectionOutlet SectionName="@RecordActions.Section" />
+        </div>
         <div class="page-header">
             <div class="page-heading">
                 <span class="page-icon" aria-hidden="true"><AppIcon Name="building" Size="24" /></span>
@@ -50,10 +56,6 @@
                 @if (Session.Can(CrmAccess.CompaniesMerge))
                 {
                     <a class="btn btn-outline-secondary" href="@($"crm/firmalar/{Id}/birlestir")">@Texts.Get("crm.company.merge")</a>
-                }
-                @if (Session.Can(CrmAccess.CompaniesWrite))
-                {
-                    <NewRecordLink Href="crm/firmalar?yeni=1" Title="@Texts.Get("crm.companies.new")" />
                 }
             </div>
         </div>

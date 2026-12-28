@@ -41,8 +41,8 @@
             @if (rule is not null && CanManage)
             {
                 <div class="header-actions">
-                    <NewRecordLink Href="crm/atama-kurallari/yeni" Title="@Texts.Get("crm.assignmentRules.new")" />
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.assignmentRules.deleteQuestion", rule.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                    <NewRecordLink Href="crm/atama-kurallari/yeni" Title="@Texts.Get("crm.assignmentRules.new")" />
                 </div>
             }
         </div>

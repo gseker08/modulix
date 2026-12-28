@@ -43,10 +43,6 @@
                     </p>
                 </div>
                 <div class="form-toolbar-actions">
-                    @if (invoice is not null && !Kind.IsReturn && Session.Can(Kind.Write))
-                    {
-                        <NewRecordLink Href="@($"{Kind.Route}/yeni")" Title="@Kind.Text("new")" />
-                    }
                     @if (Editable)
                     {
                         <UnsavedChanges IsDirty="() => dirty" />
@@ -54,7 +50,6 @@
                         {
                             <ConfirmAction Class="btn btn-tonal" Disabled="@(busy || dirty)" Question="@Kind.Text("issue-question")" OnConfirm="IssueAsync">@Kind.Text("issue")</ConfirmAction>
                         }
-                        <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="saving" Disabled="@(busy || layout is null)" />
                     }
                     @if (!Kind.IsReturn && !Editable && Status == AccountingLabels.Issued && Amount("openAmount") > 0m && Session.Can(PaymentOf.Write))
                     {
@@ -71,6 +66,14 @@
                     @if (!Editable && Status == AccountingLabels.Issued && Session.Can(Kind.Cancel) && !cancelling)
                     {
                         <button type="button" class="btn btn-outline-danger" @onclick="() => cancelling = true">@Texts.Get("accounting.invoice.cancel")</button>
+                    }
+                    @if (invoice is not null && !Kind.IsReturn && Session.Can(Kind.Write))
+                    {
+                        <NewRecordLink Href="@($"{Kind.Route}/yeni")" Title="@Kind.Text("new")" />
+                    }
+                    @if (Editable)
+                    {
+                        <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="saving" Disabled="@(busy || layout is null)" />
                     }
                 </div>
             </div>

@@ -1,7 +1,6 @@
 {
   "common.journal.posted": "Accounting entry posted: {0}",
   "common.journal.skipped": "Accounting entry not posted: {0}",
-  "common.new": "New",
   "common.save": "Save",
   "common.saved": "Saved.",
   "common.deleted": "Deleted.",

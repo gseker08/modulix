@@ -26,10 +26,6 @@
         var rule = detail.Rule;
         <PageHeader Title="@rule.Name" Icon="zap" Subtitle="@AutomationLabels.Behaviour(rule)">
             <span class="badge stage-@AutomationLabels.StatusBadge(rule.Status)">@AutomationLabels.Status(rule.Status)</span>
-            @if (Session.Can(CoreAccess.ManageAutomation))
-            {
-                <NewRecordLink Href="yonetim/otomasyon/yeni" Title="@Texts.Get("admin.automationEditor.newTitle")" />
-            }
             @if (Session.Can(CoreAccess.ReadAutomationLogs) && detail.Published is not null)
             {
                 <a class="btn btn-ghost" href="yonetim/gunlukler/otomasyon?kural=@rule.Id">@Texts.Get("admin.automationRule.runs")</a>
@@ -48,6 +44,10 @@
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@(busy || detail.DraftIssues.Count > 0)" @onclick="() => PublishAsync(false)">@Texts.Get("admin.automationRule.publishOff")</button>
                 <button type="button" class="btn btn-primary" disabled="@(busy || detail.DraftIssues.Count > 0)" @onclick="() => confirming = Confirm.PublishAndOpen">@Texts.Get("admin.automationRule.publishOn")</button>
+            }
+            @if (Session.Can(CoreAccess.ManageAutomation))
+            {
+                <NewRecordLink Href="yonetim/otomasyon/yeni" Title="@Texts.Get("admin.automationEditor.newTitle")" />
             }
         </PageHeader>
 

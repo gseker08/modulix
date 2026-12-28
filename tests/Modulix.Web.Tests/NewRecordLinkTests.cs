@@ -2,7 +2,7 @@ using Modulix.Web.Services;
 
 namespace Modulix.Web.Tests;
 
-/// <summary>Kayıt detayındaki "+ Yeni" (28.12.2026). Bileşen test altyapısı olmadığı için bağlantı kaynak metinden denetlenir.</summary>
+/// <summary>Kayıt detayındaki "+" (yeni kayıt, 28.12.2026). Bileşen test altyapısı olmadığı için bağlantı kaynak metinden denetlenir.</summary>
 public sealed class NewRecordLinkTests
 {
     private const string Record = "crm/teklifler/6f9619ff-8b86-d011-b42d-00cf4fc964ff";
@@ -50,11 +50,11 @@ public sealed class NewRecordLinkTests
     }
 
     [Fact]
-    public void The_link_is_a_tonal_anchor_named_by_its_title()
+    public void The_link_is_an_icon_only_anchor_named_by_its_title()
     {
         string source = File.ReadAllText(Path.Combine(WebDirectory(), "Components", "NewRecordLink.razor"));
 
-        Assert.Contains("<a class=\"btn btn-tonal\" href=\"@Href\" title=\"@Title\" aria-label=\"@Title\">", source);
+        Assert.Contains("<a class=\"btn btn-icon record-action\" href=\"@Href\" title=\"@Title\" aria-label=\"@Title\"><AppIcon Name=\"plus\" Size=\"18\" /></a>", source);
         Assert.DoesNotContain("btn-primary", source);
     }
 

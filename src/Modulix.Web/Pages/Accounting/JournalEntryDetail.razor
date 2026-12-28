@@ -35,10 +35,6 @@
                     </p>
                 </div>
                 <div class="form-toolbar-actions">
-                    @if (entry is not null && Session.Can(AccountingAccess.JournalWrite))
-                    {
-                        <NewRecordLink Href="muhasebe/yevmiye/yeni" Title="@Texts.Get("accounting.journal.new")" />
-                    }
                     @if (entry is not null && Status == AccountingLabels.Draft && Session.Can(AccountingAccess.JournalPost))
                     {
                         <button type="button" class="btn btn-tonal" disabled="@(busy || dirty)" aria-busy="@(busy ? "true" : "false")" title="@(dirty ? Texts.Get("accounting.journal.save-first") : null)" @onclick="PostAsync">
@@ -52,6 +48,13 @@
                     @if (CanEdit)
                     {
                         <UnsavedChanges IsDirty="() => dirty" />
+                    }
+                    @if (entry is not null && Session.Can(AccountingAccess.JournalWrite))
+                    {
+                        <NewRecordLink Href="muhasebe/yevmiye/yeni" Title="@Texts.Get("accounting.journal.new")" />
+                    }
+                    @if (CanEdit)
+                    {
                         <ToolbarButton Submit="true" Icon="save" Label="@Texts.Get("common.save")" Busy="saving" Disabled="@(busy || layout is null)" />
                     }
                 </div>
