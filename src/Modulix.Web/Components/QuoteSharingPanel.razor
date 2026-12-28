@@ -4,172 +4,205 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
 
-@* Sunulmuş teklifin müşteri belgesi (PDF), paylaşım bağlantıları ve müşterinin kararı (ADR-0019). Her şey sunucudan gelir; maliyet/iç not yoktur. *@
+@* Sunulmuş teklifin müşteriye gönderimi (ADR-0019): müşteri belgesi (PDF), paylaşım bağlantıları ve müşterinin kararı tek kartta.
+   Yeni bağlantı ve iptal gerekçesi pencerede açılır. Her şey sunucudan gelir; maliyet/iç not yoktur. *@
 <section aria-labelledby="share-title" class="quote-sharing">
-    <h2 id="share-title">@Texts.Get("crm.quoteShare.title")</h2>
     <Notice Text="@notice" Failed="@noticeFailed" />
 
-    @if (!loaded)
+    @if (created is not null && CanShare)
     {
-        <LoadingState />
+        <div class="alert alert-success" role="status">
+            <strong>@Texts.Get("crm.quoteShare.createdTitle")</strong> @Texts.Strong("crm.quoteShare.createdNote", Texts.Get("crm.quoteShare.neverAgain"))
+            <div class="share-url">
+                <label class="visually-hidden" for="share-url">@Texts.Get("crm.quoteShare.urlLabel")</label>
+                <input id="share-url" class="form-control" readonly value="@FullUrl(created)" />
+                <button type="button" class="btn btn-outline-primary" @onclick="() => CopyAsync(created)">@Texts.Get("crm.quoteShare.copy")</button>
+                <IconAction Icon="x" Label="@Texts.Get("common.close")" OnClick="() => created = null" />
+            </div>
+            <div class="small text-muted">@Texts.Get("crm.quoteShare.tokenNote")</div>
+        </div>
     }
-    else
-    {
-        <h3 class="h6">@Texts.Get("crm.quoteShare.documents")</h3>
-        @if (documents.Count == 0)
-        {
-            <p class="text-muted">@Texts.Get("crm.quoteShare.noDocument")</p>
-            @if (CanShare && Quote.Status == "Presented")
+
+    <div class="send-card">
+        <div class="send-head">
+            <h2 id="share-title">@Texts.Get("crm.quoteShare.title")</h2>
+            @if (loaded && CanShare && Quote.Status == "Presented")
             {
-                <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="GenerateAsync">@Texts.Get("crm.quoteShare.generate")</button>
+                <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="OpenShare"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.quoteShare.send")</button>
             }
+        </div>
+
+        @if (!loaded)
+        {
+            <LoadingState />
         }
         else
         {
-            <ul class="summary-list">
-                @foreach (var document in documents)
-                {
-                    <li>
-                        <a href="api/crm/quotes/@Quote.Id/documents/@document.Id/file" download="@document.FileName">@document.FileName</a>
-                        <span class="text-muted">@Texts.Get("crm.quoteShare.docMeta", document.SizeBytes / 1024, CrmLabels.Time(document.CreatedAt), document.TemplateVersion)</span>
-                        <div class="small text-muted">SHA-256: <code title="@document.Sha256">@document.Sha256[..16]…@document.Sha256[^8..]</code></div>
-                    </li>
-                }
-            </ul>
-            <p class="small text-muted">@Texts.Get("crm.quoteShare.docNote")</p>
-        }
+            <div class="send-row">
+                <span class="send-label">@Texts.Get("crm.quoteShare.row.document")</span>
+                <div class="send-value">
+                    @if (documents.Count == 0)
+                    {
+                        <span class="text-muted">@Texts.Get("crm.quoteShare.noDocument")</span>
+                        @if (CanShare && Quote.Status == "Presented")
+                        {
+                            <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" @onclick="GenerateAsync">@Texts.Get("crm.quoteShare.generate")</button>
+                        }
+                    }
+                    else
+                    {
+                        <ul class="send-list">
+                            @foreach (var document in documents)
+                            {
+                                <li @key="document.Id">
+                                    <span class="file-pill" title="SHA-256: @document.Sha256">
+                                        <a href="api/crm/quotes/@Quote.Id/documents/@document.Id/file" download="@document.FileName"><AppIcon Name="file-text" Size="16" /> @document.FileName</a>
+                                    </span>
+                                    <span class="text-muted small" title="@Texts.Get("crm.quoteShare.docNote")">@Texts.Get("crm.quoteShare.docMeta", document.SizeBytes / 1024, CrmLabels.Time(document.CreatedAt), document.TemplateVersion)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
 
-        @if (CanShare)
-        {
-            <h3 class="h6">@Texts.Get("crm.quoteShare.links")</h3>
-            @if (created is not null)
+            @if (CanShare)
             {
-                <div class="alert alert-success" role="status">
-                    <strong>@Texts.Get("crm.quoteShare.createdTitle")</strong> @Texts.Strong("crm.quoteShare.createdNote", Texts.Get("crm.quoteShare.neverAgain"))
-                    <div class="share-url">
-                        <label class="visually-hidden" for="share-url">@Texts.Get("crm.quoteShare.urlLabel")</label>
-                        <input id="share-url" class="form-control" readonly value="@FullUrl(created)" />
-                        <button type="button" class="btn btn-outline-primary" @onclick="() => CopyAsync(created)">@Texts.Get("crm.quoteShare.copy")</button>
-                        <IconAction Icon="x" Label="@Texts.Get("common.close")" OnClick="() => created = null" />
+                <div class="send-row">
+                    <span class="send-label">@Texts.Get("crm.quoteShare.row.links")</span>
+                    <div class="send-value">
+                        @if (links.Count == 0)
+                        {
+                            <span class="text-muted">@Texts.Get("crm.quoteShare.noLinks")</span>
+                        }
+                        else
+                        {
+                            <ul class="send-list" aria-label="@Texts.Get("crm.quoteShare.links")">
+                                @foreach (var link in links)
+                                {
+                                    <li @key="link.Id" title="…@link.TokenHint">
+                                        <strong>@(link.RecipientName ?? "—")</strong>
+                                        @if (link.RecipientEmail is not null) { <span class="text-muted">@link.RecipientEmail</span> }
+                                        <span class="badge stage-@(link.State == "Active" ? "qualified" : "cancelled")">@LinkState(link.State)</span>
+                                        <span class="text-muted small">@Texts.Get("crm.quoteShare.col.expires"): @CrmLabels.Time(link.ExpiresAt)</span>
+                                        <span class="text-muted small">@Texts.Get("crm.quoteShare.col.firstViewed"): @(link.FirstViewedAt is { } viewed ? CrmLabels.Time(viewed) : Texts.Get("crm.quoteShare.notOpened"))</span>
+                                        <span class="text-muted small">
+                                            @Texts.Get("crm.quoteShare.col.email"):
+                                            @if (link.DeliveryStatus == "NotSent")
+                                            {
+                                                @QuoteLabels.Label(QuoteLabels.Deliveries, "NotSent")
+                                            }
+                                            else
+                                            {
+                                                <span class="badge stage-@(link.DeliveryStatus == "Failed" ? "lost" : link.DeliveryStatus == "Succeeded" ? "won" : "onhold")">@QuoteLabels.Label(QuoteLabels.Deliveries, link.DeliveryStatus)</span>
+                                                @if (link.ProviderAcceptedAt is { } accepted) { <span>@CrmLabels.Time(accepted)</span> }
+                                            }
+                                        </span>
+                                        @if (link.State == "Active")
+                                        {
+                                            <span class="send-action">
+                                                <IconAction Icon="x" Label="@Texts.Get("crm.quoteShare.revokeLink")" Disabled="@busy" OnClick="() => StartRevoke(link)" />
+                                            </span>
+                                        }
+                                        @if (link.DeliveryError is not null) { <span class="send-sub text-muted small">@link.DeliveryError</span> }
+                                        @if (link.RevokeReason is not null) { <span class="send-sub text-muted small">@link.RevokeReason</span> }
+                                    </li>
+                                }
+                            </ul>
+                        }
                     </div>
-                    <div class="small text-muted">@Texts.Get("crm.quoteShare.tokenNote")</div>
                 </div>
             }
 
-            @if (links.Count == 0)
-            {
-                <EmptyState Title="@Texts.Get("crm.quoteShare.noLinks")" />
-            }
-            else
-            {
-                <table class="table record-table">
-                    <caption class="visually-hidden">@Texts.Get("crm.quoteShare.links")</caption>
-                    <thead>
-                        <tr><th scope="col">@Texts.Get("crm.quoteShare.col.recipient")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("crm.quoteShare.col.expires")</th><th scope="col">@Texts.Get("crm.quoteShare.col.firstViewed")</th><th scope="col">@Texts.Get("crm.quoteShare.col.email")</th><th scope="col">@Texts.Get("crm.quoteShare.col.link")</th><th scope="col">@Texts.Get("crm.quoteShare.col.action")</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var link in links)
-                        {
-                            <tr>
-                                <td data-label="@Texts.Get("crm.quoteShare.col.recipient")" class="primary">@(link.RecipientName ?? "—")@if (link.RecipientEmail is not null) { <small class="text-muted"> @link.RecipientEmail</small> }</td>
-                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@(link.State == "Active" ? "qualified" : "cancelled")">@LinkState(link.State)</span>
-                                    @if (link.RevokeReason is not null) { <div class="small text-muted">@link.RevokeReason</div> }</td>
-                                <td data-label="@Texts.Get("crm.quoteShare.col.expires")">@CrmLabels.Time(link.ExpiresAt)</td>
-                                <td data-label="@Texts.Get("crm.quoteShare.col.firstViewed")">@(link.FirstViewedAt is { } viewed ? CrmLabels.Time(viewed) : Texts.Get("crm.quoteShare.notOpened"))</td>
-                                <td data-label="@Texts.Get("crm.quoteShare.col.email")">
-                                    @if (link.DeliveryStatus == "NotSent") { <span class="text-muted">@QuoteLabels.Label(QuoteLabels.Deliveries, "NotSent")</span> }
-                                    else
-                                    {
-                                        <span class="badge stage-@(link.DeliveryStatus == "Failed" ? "lost" : link.DeliveryStatus == "Succeeded" ? "won" : "onhold")">@QuoteLabels.Label(QuoteLabels.Deliveries, link.DeliveryStatus)</span>
-                                        @if (link.ProviderAcceptedAt is { } accepted) { <div class="small text-muted">@CrmLabels.Time(accepted)</div> }
-                                        @if (link.DeliveryError is not null) { <div class="small text-muted">@link.DeliveryError</div> }
-                                    }
-                                </td>
-                                <td data-label="@Texts.Get("crm.quoteShare.col.link")"><code>…@link.TokenHint</code></td>
-                                <td class="actions">
-                                    @if (link.State == "Active")
-                                    {
-                                        @if (revoking == link.Id)
-                                        {
-                                            <form @onsubmit="() => RevokeAsync(link)" @onsubmit:preventDefault>
-                                                <label class="visually-hidden" for="revoke-@link.Id">@Texts.Get("crm.quoteShare.revokeReasonLabel")</label>
-                                                <input id="revoke-@link.Id" class="form-control form-control-sm" maxlength="500" placeholder="@Texts.Get("crm.quoteShare.revokeReasonPlaceholder")" @bind="revokeReason" />
-                                                <button type="submit" class="btn btn-outline-danger btn-sm" disabled="@busy">@Texts.Get("crm.quoteShare.revoke")</button>
-                                                <IconAction Icon="x" Label="@Texts.Get("common.dismiss")" OnClick="() => revoking = null" />
-                                            </form>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => StartRevoke(link)">@Texts.Get("crm.quoteShare.revokeLink")</button>
-                                        }
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            }
+            <div class="send-row">
+                <span class="send-label">@Texts.Get("crm.quoteShare.decision")</span>
+                <div class="send-value">
+                    @if (decisions.Count == 0)
+                    {
+                        <span class="text-muted">@Texts.Get("crm.quoteShare.noDecision")</span>
+                    }
+                    else
+                    {
+                        <ul class="send-list">
+                            @foreach (var decision in decisions)
+                            {
+                                <li @key="decision.Id">
+                                    <span class="badge stage-@(decision.Decision == "Accepted" ? "won" : "lost")">@Texts.Get(decision.Decision == "Accepted" ? "crm.quoteShare.decisionAccepted" : "crm.quoteShare.decisionRejected")</span>
+                                    <strong>@decision.SignerName</strong>
+                                    <span class="text-muted">@(decision.SignerTitle is null ? string.Empty : $"{decision.SignerTitle} · ")@CrmLabels.Time(decision.At)</span>
+                                    @if (decision.Reason is not null) { <span class="send-sub small">@Texts.Get("crm.quoteShare.reason", decision.Reason)</span> }
+                                    @if (decision.TermsStatement is not null) { <span class="send-sub small text-muted">@Texts.Get("crm.quoteShare.terms", decision.TermsStatement)</span> }
+                                    <span class="send-sub small text-muted">@(decision.SignerEmail is null ? string.Empty : $"{decision.SignerEmail} · ")@Texts.Get("crm.quoteShare.digest") <code title="@decision.DocumentSha256">@decision.DocumentSha256[..12]…</code>@(decision.ClientAddressMasked is null ? string.Empty : " · " + Texts.Get("crm.quoteShare.client", decision.ClientAddressMasked))</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
+    </div>
 
-            @if (Quote.Status == "Presented")
-            {
-                <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
-                    <h4 class="h6">@Texts.Get("crm.quoteShare.newLink")</h4>
+    @* Gönderim penceresi açıkken form penceresi çizilmez; kapatılınca yazılanlarla geri gelir. *@
+    @if (shareOpen && !sending && CanShare && Quote.Status == "Presented")
+    {
+        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.quoteShare.newLink")" Subtitle="@Quote.QuoteNumber" OnClose="CloseShare">
+            <ChildContent>
+                <Notice Text="@formError" Failed="true" />
+                <form id="quote-share-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
                     <div class="form-grid">
-                        <div>
+                        <div class="span-6">
                             <label class="form-label" for="share-name">@Texts.Get("crm.quoteShare.recipientName")</label>
                             <input id="share-name" class="form-control" maxlength="200" @bind="recipientName" />
                             <FieldError Errors="@errors" Field="recipientName" />
                         </div>
-                        <div>
+                        <div class="span-6">
                             <label class="form-label" for="share-email">@Texts.Get("crm.quoteShare.recipientEmail")</label>
                             <input id="share-email" class="form-control" type="email" maxlength="254" @bind="recipientEmail" />
                             <FieldError Errors="@errors" Field="recipientEmail" />
                         </div>
-                        <div class="form-check">
-                            <input id="share-send" class="form-check-input" type="checkbox" @bind="sendEmail" />
-                            <label class="form-check-label" for="share-send">@Texts.Get("crm.quoteShare.sendEmail")</label>
-                        </div>
-                        <div>
+                        <div class="span-6">
                             <label class="form-label" for="share-days">@Texts.Get("crm.quoteShare.validDays")</label>
                             <input id="share-days" class="form-control" type="number" min="1" max="180" placeholder="@Texts.Get("crm.quoteShare.auto")" @bind="validDays" />
                             <FieldError Errors="@errors" Field="validDays" />
                         </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get(OpensDialog ? "templates.use.send" : "crm.quoteShare.create")</button>
+                        <div class="span-12">
+                            <div class="form-check">
+                                <input id="share-send" class="form-check-input" type="checkbox" @bind="sendEmail" />
+                                <label class="form-check-label" for="share-send">@Texts.Get("crm.quoteShare.sendEmail")</label>
+                            </div>
+                        </div>
                     </div>
                     <p class="small text-muted">@Texts.Get("crm.quoteShare.createNote")</p>
                 </form>
-            }
-        }
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseShare">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="quote-share-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get(OpensDialog ? "templates.use.send" : "crm.quoteShare.create")</button>
+            </Footer>
+        </Modal>
+    }
 
-        @if (sending)
-        {
-            <QuoteSendDialog Quote="Quote" RecipientEmail="@recipientEmail" Busy="busy" Error="@sendError" Errors="@errors"
-                             OnClose="() => sending = false" OnSend="SendAsync" />
-        }
+    @if (sending)
+    {
+        <QuoteSendDialog Quote="Quote" RecipientEmail="@recipientEmail" Busy="busy" Error="@sendError" Errors="@errors"
+                         OnClose="() => sending = false" OnSend="SendAsync" />
+    }
 
-        <h3 class="h6">@Texts.Get("crm.quoteShare.decision")</h3>
-        @if (decisions.Count == 0)
-        {
-            <p class="text-muted">@Texts.Get("crm.quoteShare.noDecision")</p>
-        }
-        else
-        {
-            <ul class="summary-list">
-                @foreach (var decision in decisions)
-                {
-                    <li>
-                        <strong>@Texts.Get(decision.Decision == "Accepted" ? "crm.quoteShare.decisionAccepted" : "crm.quoteShare.decisionRejected")</strong>
-                        — @decision.SignerName@(decision.SignerTitle is null ? string.Empty : $", {decision.SignerTitle}")
-                        <span class="text-muted">· @CrmLabels.Time(decision.At)@(decision.SignerEmail is null ? string.Empty : $" · {decision.SignerEmail}")</span>
-                        @if (decision.Reason is not null) { <div class="small">@Texts.Get("crm.quoteShare.reason", decision.Reason)</div> }
-                        @if (decision.TermsStatement is not null) { <div class="small text-muted">@Texts.Get("crm.quoteShare.terms", decision.TermsStatement)</div> }
-                        <div class="small text-muted">@Texts.Get("crm.quoteShare.digest") <code>@decision.DocumentSha256[..12]…</code>@(decision.ClientAddressMasked is null ? string.Empty : " · " + Texts.Get("crm.quoteShare.client", decision.ClientAddressMasked))</div>
-                    </li>
-                }
-            </ul>
-        }
+    @if (links.FirstOrDefault(l => l.Id == revoking) is { } target)
+    {
+        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.quoteShare.revokeLink")" Subtitle="@(target.RecipientName ?? target.RecipientEmail)" OnClose="CloseRevoke">
+            <ChildContent>
+                <form id="quote-revoke-form" class="record-form" novalidate @onsubmit="() => RevokeAsync(target)" @onsubmit:preventDefault>
+                    <label class="form-label" for="revoke-reason">@Texts.Get("crm.quoteShare.revokeReasonLabel")</label>
+                    <input id="revoke-reason" class="form-control" maxlength="500" aria-invalid="@(revokeMissing ? "true" : null)" @bind="revokeReason" />
+                    @if (revokeMissing) { <div class="invalid-feedback d-block" role="alert">@Texts.Get("crm.quoteShare.revokeReasonRequired")</div> }
+                </form>
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseRevoke">@Texts.Get("common.dismiss")</button>
+                <button type="submit" form="quote-revoke-form" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteShare.revoke")</button>
+            </Footer>
+        </Modal>
     }
 </section>
 
@@ -198,6 +231,9 @@
 
     private bool sending;
     private string? sendError;
+    private bool shareOpen;
+    private string? formError;
+    private bool revokeMissing;
 
     private bool CanShare => Session.Can(CrmAccess.QuotesShare);
 
@@ -212,6 +248,8 @@
         }
 
         loadedFor = Quote.Id;
+        shareOpen = false;
+        revoking = null;
         await LoadAsync();
     }
 
@@ -241,10 +279,25 @@
         await OnChanged.InvokeAsync();
     }
 
+    private void OpenShare()
+    {
+        errors = null;
+        formError = null;
+        shareOpen = true;
+    }
+
+    private void CloseShare()
+    {
+        if (busy) { return; }
+        shareOpen = false;
+        errors = null;
+    }
+
     private async Task CreateAsync()
     {
         if (busy) { return; }
         errors = null;
+        formError = null;
         if (OpensDialog)
         {
             sendError = null;
@@ -268,6 +321,7 @@
         if (result.IsSuccess)
         {
             sending = false;
+            shareOpen = false;
             created = result.Value;
             var queued = request.SendEmail ? result.Value!.Link.DeliveryStatus : null;
             recipientName = recipientEmail = null;
@@ -291,21 +345,30 @@
             return;
         }
 
-        Notify(result.Error, failed: true);
+        formError = result.Error;
     }
 
     private void StartRevoke(QuoteShareLinkDto link)
     {
         revoking = link.Id;
         revokeReason = string.Empty;
+        revokeMissing = false;
+    }
+
+    private void CloseRevoke()
+    {
+        if (!busy)
+        {
+            revoking = null;
+        }
     }
 
     private async Task RevokeAsync(QuoteShareLinkDto link)
     {
         if (busy) { return; }
-        if (string.IsNullOrWhiteSpace(revokeReason))
+        revokeMissing = string.IsNullOrWhiteSpace(revokeReason);
+        if (revokeMissing)
         {
-            Notify(Texts.Get("crm.quoteShare.revokeReasonRequired"), failed: true);
             return;
         }
 
