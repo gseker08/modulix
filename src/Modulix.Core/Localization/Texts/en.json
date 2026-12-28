@@ -14293,6 +14293,8 @@
   "files.title": "Files",
   "notes.panel.title": "Notes",
   "notes.panel.new": "New note",
+  "files-notes.empty": "No files or notes yet.",
+  "files-notes.summary": "Files: {0} · Notes: {1}",
   "notes.panel.add": "Add note",
   "notes.panel.empty": "No notes yet.",
   "notes.panel.note": "Note",

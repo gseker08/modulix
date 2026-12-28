@@ -8,8 +8,8 @@
 @inject SessionState Session
 @inject ToastService Toasts
 
-<section class="settings-group" aria-label="@PanelTitle">
-    @if (!ShowAllFiles)
+<section class="@(Embedded ? "files-notes-part" : "settings-group")" role="@(Embedded ? "region" : null)" aria-label="@PanelTitle">
+    @if (!ShowAllFiles && !Embedded)
     {
         <h2>@PanelTitle</h2>
     }
@@ -19,7 +19,7 @@
         <div class="alert alert-danger" role="alert">@message</div>
     }
 
-    @if (ShowAllFiles || (CanWrite && !composing))
+    @if (!Embedded && (ShowAllFiles || (CanWrite && !composing)))
     {
         <div class="list-toolbar note-toolbar">
             @if (ShowAllFiles)
@@ -80,7 +80,7 @@
             </table>
         }
     }
-    else
+    else if (!Embedded || composing || items.Count > 0)
     {
         <div class="note-list">
             @if (CanWrite && composing)
@@ -114,7 +114,7 @@
                 </form>
             }
 
-            @if (items.Count == 0 && !composing)
+            @if (items.Count == 0 && !composing && !Embedded)
             {
                 <EmptyState Compact="true" Title="@Texts.Get("notes.panel.empty")" />
             }
@@ -227,6 +227,9 @@
 
     /// <summary>"Notlar" / "Bütün dosyalar" görünüm sekmelerini gösterir; başlık sayfanın sekmesinde olduğundan ayrıca yazılmaz.</summary>
     [Parameter] public bool ShowAllFiles { get; set; }
+
+    /// <summary>Tek panel görünümü (RecordFilesNotes): başlık, "Not ekle" düğmesi ve boş durum çizilmez; form <see cref="BeginCompose"/> ile açılır.</summary>
+    [Parameter] public bool Embedded { get; set; }
 
     /// <summary>Not sayısı yüklenince ya da değişince çağrılır.</summary>
     [Parameter] public EventCallback<int> CountChanged { get; set; }
@@ -385,6 +388,13 @@
     {
         editingId = null;
         composing = true;
+    }
+
+    /// <summary>Yeni not formunu dışarıdaki düğmeden açar.</summary>
+    public void BeginCompose()
+    {
+        StartCompose();
+        StateHasChanged();
     }
 
     private void CancelCompose()

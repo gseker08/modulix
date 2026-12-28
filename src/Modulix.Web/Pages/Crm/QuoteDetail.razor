@@ -684,9 +684,8 @@
             </TabPanel>
 
             <TabPanel State="tabs" Key="@TabNotes">
-                <AttachmentPanel @key="(quote.Id, filesVersion)" EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" />
-                @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-                <NotesPanel ParentEntityKey="@CrmEntityKeys.Quote" ParentId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" />
+                @* Dosyalar ve ekli notlar (ADR-0040, ADR-0057) tek kartta. *@
+                <RecordFilesNotes EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" FilesVersion="filesVersion" />
             </TabPanel>
 
             <TabPanel State="tabs" Key="@TabHistory">

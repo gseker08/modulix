@@ -14293,6 +14293,8 @@
   "files.title": "Fayllar",
   "notes.panel.title": "Qeydlər",
   "notes.panel.new": "Yeni qeyd",
+  "files-notes.empty": "Hələ fayl və ya qeyd əlavə edilməyib.",
+  "files-notes.summary": "{0} fayl · {1} qeyd",
   "notes.panel.add": "Qeyd əlavə et",
   "notes.panel.empty": "Hələ qeyd əlavə edilməyib.",
   "notes.panel.note": "Qeyd",
