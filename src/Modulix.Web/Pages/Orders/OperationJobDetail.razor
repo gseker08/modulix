@@ -17,6 +17,13 @@
     else
     {
         var job = detail.Job;
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (CanEdit)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="operation-job-form" OnRevert="Revert" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@job.Title</h1>
@@ -99,7 +106,7 @@
             @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok). *@
             @if (CanEdit)
             {
-                    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+                    <form id="operation-job-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
                         <fieldset disabled="@busy">
                             <legend class="visually-hidden">@Texts.Get("orders.jobdetail.edit-legend")</legend>
                             <FormTabs Title="@Texts.Get("orders.jobdetail.edit-legend")" Label="@Texts.Get("orders.jobdetail.tabs-label")">
@@ -118,11 +125,6 @@
                             </div>
                             </FormTabs>
                         </fieldset>
-                        <div class="form-actions">
-                            <UnsavedChanges IsDirty="() => dirty" />
-                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Revert">@Texts.Get("common.view.discard")</button>
-                            <button type="submit" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@busy">@Texts.Get("common.save")</button>
-                        </div>
                     </form>
             }
         </section>

@@ -4,7 +4,11 @@
    İkonların adı title + aria-label ile verilir. Değişiklik varken durum yazısı görünür ve Kaydet birincil (dolu) olur;
    değişiklik yokken nötrdür (ekranda dolu düğme yalnızca yapılacak iş varken görünür). *@
 <span class="record-actions" role="group" aria-label="@Texts.Get("form.actions.aria")">
-    @if (ConfirmLeave)
+    @if (IsDirty is null)
+    {
+        @* Değişiklik izlemeyen form ("yeni" sayfası): durum yazısı yoktur, Kaydet hep doludur. *@
+    }
+    else if (ConfirmLeave)
     {
         <UnsavedChanges IsDirty="IsDirty" />
     }
@@ -42,8 +46,8 @@
     /// <summary>Detay sayfasındaki yuvanın bölüm adı (SectionOutlet / SectionContent).</summary>
     public const string Section = "record-actions";
 
-    /// <summary>Formda kaydedilmemiş değişiklik var mı; her çizimde güncel değeri verir.</summary>
-    [Parameter, EditorRequired] public Func<bool> IsDirty { get; set; } = () => false;
+    /// <summary>Formda kaydedilmemiş değişiklik var mı; her çizimde güncel değeri verir. Verilmezse (değişiklik izlemeyen form) Kaydet hep doludur.</summary>
+    [Parameter] public Func<bool>? IsDirty { get; set; }
 
     /// <summary>Kaydetme sürüyor: düğmeler kapanır, Kaydet ikonunun yerinde dönen işaret görünür.</summary>
     [Parameter] public bool Busy { get; set; }
@@ -70,7 +74,7 @@
 
     private string SaveText => SaveLabel ?? Texts.Get("common.save");
 
-    private string SaveClass => IsDirty() ? "btn btn-icon btn-primary" : "btn btn-icon record-action";
+    private string SaveClass => IsDirty?.Invoke() != false ? "btn btn-icon btn-primary" : "btn btn-icon record-action";
 
     private RenderFragment SaveIcon => @<text>
         @if (Busy)

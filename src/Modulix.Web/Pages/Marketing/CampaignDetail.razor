@@ -16,6 +16,17 @@
     }
     else
     {
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (Session.Can(MarketingAccess.CampaignsWrite))
+            {
+                <NewRecordLink Href="pazarlama/kampanyalar/yeni" Title="@Texts.Get("marketing.campaigns.new")" />
+            }
+            @if (CanWrite && !IsArchived)
+            {
+                <RecordActions IsDirty="() => generalDirty" Busy="busy" FormId="campaign-form" ConfirmLeave="false" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@campaign.Name</h1>
@@ -30,10 +41,6 @@
                 {
                     <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ToggleArchiveAsync">@(IsArchived ? Texts.Get("marketing.restore") : Texts.Get("marketing.archive"))</button>
                 }
-                @if (Session.Can(MarketingAccess.CampaignsWrite))
-                {
-                    <NewRecordLink Href="pazarlama/kampanyalar/yeni" Title="@Texts.Get("marketing.campaigns.new")" />
-                }
             </div>
         </div>
 
@@ -43,7 +50,7 @@
         <TabBar Tabs="Tabs" State="tabState" Label="@Texts.Get("marketing.campaignDetail.sections")" Changed="OnTabChangedAsync" />
 
         <div id="tabpanel-genel" role="tabpanel" aria-labelledby="tab-genel" hidden="@tabState.Hidden("genel")">
-            <form class="record-form" novalidate @onsubmit="SaveGeneralAsync" @onsubmit:preventDefault>
+            <form id="campaign-form" class="record-form" novalidate @onsubmit="SaveGeneralAsync" @onsubmit:preventDefault @oninput="() => generalDirty = true" @onchange="() => generalDirty = true">
                 <fieldset disabled="@(busy || !CanWrite || IsArchived)">
                     <div class="form-grid">
                         <div class="span-6">
@@ -144,10 +151,6 @@
                 @if (IsArchived)
                 {
                     <p class="text-muted">@Texts.Get("marketing.campaignDetail.archivedNote")</p>
-                }
-                else if (CanWrite)
-                {
-                    <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
                 }
             </form>
         </div>
@@ -436,6 +439,9 @@
     private string? message;
     private bool failed;
     private bool busy;
+
+    // Genel bilgiler formunda kaydedilmemiş değişiklik: başlıktaki Kaydet ikonu dolu çizilir.
+    private bool generalDirty;
     private readonly TabState tabState = new("genel");
 
     private string name = string.Empty;
@@ -532,6 +538,7 @@
     private void Apply(CampaignDto value)
     {
         campaign = value;
+        generalDirty = false;
         name = value.Name;
         purpose = value.Purpose ?? string.Empty;
         description = value.Description ?? string.Empty;

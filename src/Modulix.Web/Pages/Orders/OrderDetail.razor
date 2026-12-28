@@ -16,6 +16,13 @@
     }
     else
     {
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (CanEdit)
+            {
+                <RecordActions IsDirty="() => dirty" Busy="busy" FormId="order-form" OnRevert="Revert" />
+            }
+        </div>
         <div class="page-header">
             <div>
                 <h1>@order.Title</h1>
@@ -174,7 +181,7 @@
                 }
                 else
                 {
-                    <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="MarkDirty">
+                    <form id="order-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="MarkDirty">
                         <fieldset disabled="@busy">
                             <legend class="visually-hidden">@Texts.Get("orders.detail.edit-legend")</legend>
                             <div class="form-grid">
@@ -228,11 +235,6 @@
                                 </div>
                             </div>
                         </fieldset>
-                        <div class="form-actions">
-                            <UnsavedChanges IsDirty="() => dirty" />
-                            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Revert">@Texts.Get("common.view.discard")</button>
-                            <button type="submit" class="btn btn-primary" aria-busy="@(busy ? "true" : null)" disabled="@busy">@Texts.Get("common.save")</button>
-                        </div>
                     </form>
                 }
             </section>
