@@ -348,7 +348,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">@Texts.Get("crm.opp.line.product")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.quantity")</th><th scope="col">@Texts.Get("crm.opp.line.unit")</th>
-                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.opp.line.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.total")</th>
                                     </tr>
                                 </thead>
@@ -360,7 +360,11 @@
                                             <td data-label="@Texts.Get("crm.opp.line.quantity")" class="text-end">@line.Quantity.ToString("0.######", Regional.Numbers)</td>
                                             <td data-label="@Texts.Get("crm.opp.line.unit")">@(line.UnitName ?? "—")</td>
                                             <td data-label="@Texts.Get("crm.opp.line.unitPrice")" class="text-end">@QuoteLabels.Money(line.UnitPrice, lineQuote.Currency)</td>
-                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare, lineQuote.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.volume.column")" class="text-end" title="@(line.VolumeDiscount > 0 ? line.VolumeDiscountListName : null)">
+                                                @if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
+                                                else { @VolumeDiscountText.Cell(line.VolumeDiscount, line.VolumeDiscountPercent, line.VolumeDiscountUnitAmount) }
+                                            </td>
+                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare - line.VolumeDiscount, lineQuote.Currency)</td>
                                             <td data-label="@Texts.Get("crm.opp.line.tax")" class="text-end">%@(line.TaxRatePercent.ToString("0.##", Regional.Numbers))</td>
                                             <td data-label="@Texts.Get("crm.opp.line.total")" class="text-end">@QuoteLabels.Money(line.Gross, lineQuote.Currency)</td>
                                         </tr>
@@ -526,6 +530,7 @@
                                         @if (ShowAmounts)
                                         {
                                             <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.unitPrice")</th>
+                                            <th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th>
                                             <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.discount")</th>
                                             <th scope="col" class="text-end">@Texts.Get("crm.opp.lines.lineTotal")</th>
                                         }
@@ -546,6 +551,10 @@
                                             @if (ShowAmounts)
                                             {
                                                 <td data-label="@Texts.Get("crm.opp.lines.unitPrice")" class="text-end text-nowrap">@(line.UnitPrice is { } unitPrice ? CrmLabels.Amount(unitPrice, opportunity.Currency) : "—")</td>
+                                                <td data-label="@Texts.Get("crm.volume.column")" class="text-end" title="@(line.VolumeDiscount > 0 ? line.VolumeDiscountListName : null)">
+                                                    @if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
+                                                    else { @VolumeDiscountText.Cell(line.VolumeDiscount ?? 0m, line.VolumeDiscountPercent ?? 0m, line.VolumeDiscountUnitAmount ?? 0m) }
+                                                </td>
                                                 <td data-label="@Texts.Get("crm.opp.lines.discount")" class="text-end">@DiscountText(line)</td>
                                                 <td data-label="@Texts.Get("crm.opp.lines.lineTotal")" class="text-end text-nowrap">@(line.LineTotal is { } lineTotal ? CrmLabels.Amount(lineTotal, opportunity.Currency) : "—")</td>
                                             }
@@ -563,7 +572,7 @@
                                 {
                                     <tfoot>
                                         <tr>
-                                            <th scope="row" colspan="5">@Texts.Get("crm.opp.lines.totalOf", oppLines.Count)</th>
+                                            <th scope="row" colspan="6">@Texts.Get("crm.opp.lines.totalOf", oppLines.Count)</th>
                                             <td data-label="@Texts.Get("crm.opp.lines.total")" class="text-end text-nowrap"><strong>@(LinesTotal is { } sum ? CrmLabels.Amount(sum, opportunity.Currency) : "—")</strong></td>
                                             <td></td>
                                         </tr>
@@ -810,6 +819,14 @@
                                     <label class="form-label" for="ol-price">@Texts.Get(lineForm.ProductId is null ? "crm.opp.lines.unitPrice" : "crm.opp.lines.unitPriceFromList")</label>
                                     <input id="ol-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice" />
                                     @if (linePrice.Hint(lineForm.UnitPrice) is { } priceHint) { <small class="text-muted">@priceHint</small> }
+                                    @if (linePrice.Volume(lineForm.UnitPrice, lineForm.StoredPrice, lineForm.StoredOverridden) is { } volumeHint)
+                                    {
+                                        <div class="small text-muted">@volumeHint.Text</div>
+                                        @if (volumeHint.CanReset)
+                                        {
+                                            <button type="button" class="btn btn-tonal btn-sm" @onclick="ResetLinePrice">@Texts.Get("crm.volume.resetPrice")</button>
+                                        }
+                                    }
                                     <FieldError Field="unitPrice" Errors="lineErrors" />
                                 </div>
                                 <div class="col-md-6">
@@ -1749,7 +1766,7 @@
         lineForm = new OpportunityLineForm
         {
             Id = line.Id, Version = line.Version, Position = line.Position, ProductId = line.ProductId, UnitId = line.UnitId, Name = line.Name, UnitName = line.UnitName,
-            Quantity = line.Quantity, UnitPrice = line.UnitPrice, DiscountKind = line.DiscountKind ?? "None", DiscountValue = line.DiscountValue, Description = line.Description,
+            Quantity = line.Quantity, UnitPrice = line.UnitPrice, StoredPrice = line.UnitPrice, StoredOverridden = line.PriceOverridden, DiscountKind = line.DiscountKind ?? "None", DiscountValue = line.DiscountValue, Description = line.Description,
         };
         linePrice.Reset();
         lineErrors = null;
@@ -1780,6 +1797,14 @@
 
         lineForm.ProductId = productId;
         return RefreshLinePriceAsync();
+    }
+
+    private void ResetLinePrice()
+    {
+        if (lineForm is not null)
+        {
+            lineForm.UnitPrice = linePrice.LastAuto;
+        }
     }
 
     // Son hesap görevi saklanır: kayıt, yoldaki fiyat yanıtını bekler.
@@ -1928,6 +1953,11 @@
         public string? UnitName { get; set; }
         public decimal Quantity { get; set; } = 1m;
         public decimal? UnitPrice { get; set; }
+
+        /// <summary>Kayıtlı satırın fiyatı ve elle verilip verilmediği; yeni satırda boş.</summary>
+        public decimal? StoredPrice { get; init; }
+
+        public bool? StoredOverridden { get; init; }
         public string DiscountKind { get; set; } = "None";
         public decimal? DiscountValue { get; set; }
         public string? Description { get; set; }

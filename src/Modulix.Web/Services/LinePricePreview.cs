@@ -12,6 +12,7 @@ public sealed class LinePricePreview
     private int sequence;
     private string? currency;
     private string? message;
+    private PriceCalculationDto? volume;
 
     /// <summary>Son hesaplanan liste birim fiyatı; fiyat yoksa ya da henüz hesaplanmadıysa null.</summary>
     public decimal? LastAuto { get; private set; }
@@ -23,6 +24,7 @@ public sealed class LinePricePreview
         LastAuto = null;
         currency = null;
         message = null;
+        volume = null;
     }
 
     /// <summary>Yeni hesap isteğinin sıra numarası; daha eski isteklerin yanıtı artık uygulanmaz.</summary>
@@ -36,6 +38,7 @@ public sealed class LinePricePreview
         LastAuto = null;
         currency = null;
         message = hint;
+        volume = null;
         return next;
     }
 
@@ -55,6 +58,7 @@ public sealed class LinePricePreview
             LastAuto = auto;
             currency = calculation.Currency;
             message = null;
+            volume = calculation.VolumeDiscountTotal > 0m ? calculation : null;
             return next;
         }
 
@@ -79,4 +83,46 @@ public sealed class LinePricePreview
             ? Texts.Get("crm.linePrice.listPrice", CrmLabels.Amount(auto, currency))
             : null;
     }
+
+    /// <summary>
+    /// Hesapta hacim indirimi varsa formdaki açıklaması; yoksa null. Kayıtlı ve elle verilmemiş fiyat, liste fiyatı sonradan
+    /// değiştiyse de elle yazılmış sayılmaz (sunucu saklı indirimi korur); bu durumda bir şey gösterilmez.
+    /// </summary>
+    public VolumeDiscountHint? Volume(decimal? unitPrice, decimal? storedPrice = null, bool? storedOverridden = null)
+    {
+        if (volume is not { } calculation || LastAuto is not { } auto || unitPrice is not { } price)
+        {
+            return null;
+        }
+
+        bool stored = price == storedPrice;
+        if (stored && storedOverridden == true)
+        {
+            return new VolumeDiscountHint(Texts.Get("crm.volume.manualHint"), price != auto);
+        }
+
+        if (price == auto)
+        {
+            return new VolumeDiscountHint(Texts.Get("crm.volume.hint",
+                VolumeDiscountText.Rate(calculation.VolumeDiscountPercent, calculation.VolumeDiscountAmount),
+                CrmLabels.Amount(calculation.VolumeDiscountTotal, calculation.Currency)), false);
+        }
+
+        return stored && storedOverridden == false ? null : new VolumeDiscountHint(Texts.Get("crm.volume.manualHint"), true);
+    }
+}
+
+/// <summary>Kalem formundaki hacim indirimi ipucu; <paramref name="CanReset"/> "Liste fiyatına dön" düğmesini açar.</summary>
+public sealed record VolumeDiscountHint(string Text, bool CanReset);
+
+/// <summary>Hacim indiriminin ekran yazımı.</summary>
+public static class VolumeDiscountText
+{
+    /// <summary>Oran ("%5") ya da birim başına tutar ("2,00/birim").</summary>
+    public static string Rate(decimal percent, decimal unitAmount) =>
+        percent > 0m ? $"%{percent.ToString("0.##")}" : Texts.Get("crm.volume.perUnit", unitAmount.ToString("N2"));
+
+    /// <summary>Satır hücresi: tutar ve parantez içinde oran; indirim yoksa "—".</summary>
+    public static string Cell(decimal amount, decimal percent, decimal unitAmount) =>
+        amount > 0m ? $"{amount.ToString("N2")} ({Rate(percent, unitAmount)})" : "—";
 }

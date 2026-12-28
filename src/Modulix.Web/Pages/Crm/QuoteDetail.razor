@@ -314,6 +314,14 @@
                                             <input id="l-price" type="number" step="any" min="0" class="form-control" @bind="lineForm.UnitPrice"
                                                    disabled="@(lineForm.ProductId is not null && !Session.Can(CrmAccess.QuotesManualPrice))" />
                                             @if (linePrice.Hint(lineForm.UnitPrice) is { } priceHint) { <small class="text-muted">@priceHint</small> }
+                                            @if (lineForm.Role != "PackageChild" && linePrice.Volume(lineForm.UnitPrice, lineForm.StoredPrice, lineForm.StoredOverridden) is { } volumeHint)
+                                            {
+                                                <div class="small text-muted">@volumeHint.Text</div>
+                                                @if (volumeHint.CanReset)
+                                                {
+                                                    <button type="button" class="btn btn-tonal btn-sm" @onclick="ResetLinePrice">@Texts.Get("crm.volume.resetPrice")</button>
+                                                }
+                                            }
                                             <FieldError Field="unitPrice" Errors="lineErrors" />
                                         </div>
                                         <div class="span-all">
@@ -523,6 +531,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.line.discount")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.quotes.col.total")</th>
                                         @if (ShowCost) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.cost")</th> }
@@ -552,7 +561,12 @@
                                             </td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.quantity")" class="text-end">@line.Quantity.ToString("0.######")@(string.IsNullOrWhiteSpace(line.UnitName) ? null : " " + line.UnitName)</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.unitPrice")" class="text-end">@line.UnitPrice.ToString("N2")</td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@((line.LineDiscount + line.DocumentDiscountShare).ToString("N2"))</td>
+                                            <td data-label="@Texts.Get("crm.volume.column")" class="text-end" title="@(line.VolumeDiscount > 0 ? Blank(line.VolumeDiscountListName) : null)">
+                                                @if (line.Role == "PackageChild") { <text>—</text> }
+                                                else if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
+                                                else { @VolumeDiscountText.Cell(line.VolumeDiscount, line.VolumeDiscountPercent, line.VolumeDiscountUnitAmount) }
+                                            </td>
+                                            <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@(line.Role == "PackageChild" ? "—" : (line.LineDiscount + line.DocumentDiscountShare - line.VolumeDiscount).ToString("N2"))</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@line.TaxRatePercent.ToString("0.##")</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Net.ToString("N2"))</td>
                                             <td data-label="@Texts.Get("crm.quotes.col.total")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Gross.ToString("N2"))</td>
@@ -997,6 +1011,13 @@
     private readonly LinePricePreview linePrice = new();
     private Task linePriceTask = Task.CompletedTask;
 
+    private void ResetLinePrice()
+    {
+        if (lineForm is null) { return; }
+        lineForm.UnitPrice = linePrice.LastAuto;
+        lineDirty = true;
+    }
+
     // Son hesap görevi saklanır: kayıt, yoldaki fiyat yanıtını bekler.
     private Task RefreshLinePriceAsync() => linePriceTask = CalculateLinePriceAsync();
 
@@ -1288,7 +1309,15 @@
 
     private RenderFragment PeriodRows(QuotePeriodTotal total) => @<text>
         <div><dt>@Texts.Get("crm.quoteDetail.totals.list")</dt><dd>@QuoteLabels.Money(total.List, quote!.Currency)</dd></div>
-        <div><dt>@Texts.Get("crm.quoteDetail.totals.discounts")</dt><dd>@QuoteLabels.Money(total.Discount, quote.Currency)</dd></div>
+        @if (total.Volume > 0)
+        {
+            <div><dt>@Texts.Get("crm.volume.column")</dt><dd>@QuoteLabels.Money(total.Volume, quote.Currency)</dd></div>
+            <div><dt>@Texts.Get("crm.volume.otherDiscounts")</dt><dd>@QuoteLabels.Money(total.Discount - total.Volume, quote.Currency)</dd></div>
+        }
+        else
+        {
+            <div><dt>@Texts.Get("crm.quoteDetail.totals.discounts")</dt><dd>@QuoteLabels.Money(total.Discount, quote.Currency)</dd></div>
+        }
         <div><dt>@Texts.Get("crm.quoteDetail.totals.net")</dt><dd>@QuoteLabels.Money(total.Net, quote.Currency)</dd></div>
         <div><dt>@Texts.Get("crm.quoteDetail.totals.tax")</dt><dd>@QuoteLabels.Money(total.Tax, quote.Currency)</dd></div>
     </text>;
@@ -1344,6 +1373,11 @@
         public decimal Quantity { get; set; } = 1m;
         public decimal? UnitPrice { get; set; }
 
+        /// <summary>Kayıtlı satırın fiyatı ve elle verilip verilmediği; yeni satırda boş.</summary>
+        public decimal? StoredPrice { get; init; }
+
+        public bool? StoredOverridden { get; init; }
+
         /// <summary>Kayıtlı satırın birimi; fiyat önizlemesi ve kayıt aynı birimle yapılır, ürün değişince temizlenir.</summary>
         public Guid? UnitId { get; set; }
 
@@ -1361,7 +1395,7 @@
         public static LineForm From(QuoteLineDto l) => new()
         {
             Id = l.Id, Version = l.Version, Position = l.Position, Kind = l.Kind, ProductId = l.ProductId, Name = l.Name, Quantity = l.Quantity,
-            UnitPrice = l.UnitPrice, UnitId = l.UnitId, TaxRatePercent = l.TaxRatePercent, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, Role = l.Role,
+            UnitPrice = l.UnitPrice, StoredPrice = l.UnitPrice, StoredOverridden = l.PriceOverridden, UnitId = l.UnitId, TaxRatePercent = l.TaxRatePercent, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, Role = l.Role,
             IsSelected = l.IsSelected, ParentStableKey = l.ParentStableKey, RecurringPeriod = l.RecurringPeriod ?? string.Empty, UnitCost = l.UnitCost,
             Description = l.Description, Custom = l.Custom?.DeepClone().AsObject() ?? [],
         };
