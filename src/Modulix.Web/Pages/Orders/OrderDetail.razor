@@ -24,10 +24,18 @@
                     <span class="badge stage-@OrderLabels.StatusBadge(order.Status)">@OrderLabels.Label(OrderLabels.Statuses, order.Status)</span>
                     <span class="badge stage-@OrderLabels.HandoverBadge(order.HandoverStatus)">@OrderLabels.Label(OrderLabels.Handovers, order.HandoverStatus)</span>
                     <span class="badge stage-@OrderLabels.FulfillmentBadge(order.FulfillmentStatus)">@OrderLabels.Label(OrderLabels.Fulfillments, order.FulfillmentStatus)</span>
+                    @if (IsDirect)
+                    {
+                        <span class="badge stage-open">@Texts.Get("orders.direct.badge")</span>
+                    }
                 </p>
             </div>
             <div class="header-actions">
                 <a class="btn btn-outline-secondary" href="siparisler">@Texts.Get("orders.list.title")</a>
+                @if (IsDirect && CanEdit && Session.Can(OrdersAccess.FinancialsRead))
+                {
+                    <a class="btn btn-tonal" href="siparisler/@order.Id/duzenle"><AppIcon Name="pencil" Size="16" /> @Texts.Get("orders.editor.edit")</a>
+                }
                 <OrderActionsPanel Order="order" Changed="OnActionAsync" Failed="ShowActionError" />
             </div>
         </div>
@@ -38,7 +46,7 @@
 
         <TabPanel State="tabs" Key="@TabGeneral">
             <div class="form-grid">
-                <section class="span-6" aria-labelledby="summary-title">
+                <section class="@(IsDirect ? "span-12" : "span-6")" aria-labelledby="summary-title">
                     <h2 id="summary-title">@Texts.Get("orders.detail.summary")</h2>
                     <dl class="detail-list">
                         <div><dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(order.CustomerName ?? "—")</dd></div>
@@ -54,50 +62,56 @@
                         <div><dt>@Texts.Get("orders.header-field.location")</dt><dd>@(order.Location ?? "—")</dd></div>
                         <div><dt>@Texts.Get("orders.header-field.deliveryaddress")</dt><dd>@(order.DeliveryAddress ?? "—")</dd></div>
                         <div><dt>@Texts.Get("orders.detail.billing-address")</dt><dd>@(order.BillingAddress ?? "—")</dd></div>
-                        <div><dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd></div>
+                        @if (!IsDirect)
+                        {
+                            <div><dt>@Texts.Get("orders.detail.conversion")</dt><dd>@Texts.Get(order.ConversionMode == "Full" ? "orders.detail.conversion-full" : "orders.detail.conversion-partial")</dd></div>
+                        }
                     </dl>
                 </section>
-                <section class="span-6" aria-labelledby="source-title">
-                    <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
-                    <dl class="detail-list">
-                        <div>
-                            <dt>@Texts.Get("orders.list.col.quote")</dt>
-                            <dd>
-                                @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
-                                {
-                                    <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
-                                }
-                                else
-                                {
-                                    @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
-                                }
-                            </dd>
-                        </div>
-                        @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
-                        {
-                            <div><dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd></div>
-                        }
-                        <div><dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd></div>
-                        <div>
-                            <dt>@Texts.Get("orders.detail.acceptance")</dt>
-                            <dd>
-                                @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
-                                @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
-                                else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
-                            </dd>
-                        </div>
-                        @if (order.AcceptanceMethod == "Manual")
-                        {
-                            <div><dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd></div>
-                        }
-                        @if (order.SourceQuoteSha256 is { Length: > 12 } sha)
-                        {
-                            <div><dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd></div>
-                        }
-                        <div><dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd></div>
-                        @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <div class="span-all"><dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd></div> }
-                    </dl>
-                </section>
+                @if (!IsDirect)
+                {
+                    <section class="span-6" aria-labelledby="source-title">
+                        <h2 id="source-title">@Texts.Get("orders.detail.source")</h2>
+                        <dl class="detail-list">
+                            <div>
+                                <dt>@Texts.Get("orders.list.col.quote")</dt>
+                                <dd>
+                                    @if (Session.IsEntityOpen(CrmEntityKeys.Quote))
+                                    {
+                                        <a href="crm/teklifler/@order.SourceQuoteId">@order.SourceQuoteNumber · V@(order.SourceQuoteRevisionNo)</a>
+                                    }
+                                    else
+                                    {
+                                        @($"{order.SourceQuoteNumber} · V{order.SourceQuoteRevisionNo}")
+                                    }
+                                </dd>
+                            </div>
+                            @if (order.SourceOpportunityId is { } opportunity && Session.IsEntityOpen(CrmEntityKeys.Opportunity))
+                            {
+                                <div><dt>@Texts.Get("orders.detail.opportunity")</dt><dd><a href="crm/firsatlar/@opportunity">@Texts.Get("orders.detail.opportunity-open")</a></dd></div>
+                            }
+                            <div><dt>@Texts.Get("orders.list.col.contract")</dt><dd>@(order.ContractNumber ?? Texts.Get("orders.detail.no-contract"))</dd></div>
+                            <div>
+                                <dt>@Texts.Get("orders.detail.acceptance")</dt>
+                                <dd>
+                                    @OrderLabels.Label(OrderLabels.AcceptanceMethods, order.AcceptanceMethod) · @CrmLabels.Time(order.AcceptedAt)
+                                    @if (!string.IsNullOrEmpty(order.AcceptedByName)) { <span> · @order.AcceptedByName</span> }
+                                    else if (order.AcceptedByUserId is { } user) { <span> @Texts.Get("orders.detail.recorded-by", Lookups.MemberName(user))</span> }
+                                </dd>
+                            </div>
+                            @if (order.AcceptanceMethod == "Manual")
+                            {
+                                <div><dt>@Texts.Get("orders.detail.evidence")</dt><dd class="text-muted">@Texts.Get("orders.detail.evidence-note")</dd></div>
+                            }
+                            @if (order.SourceQuoteSha256 is { Length: > 12 } sha)
+                            {
+                                <div><dt>@Texts.Get("orders.detail.digest")</dt><dd><code title="@sha">@sha[..12]…</code></dd></div>
+                            }
+                            <div><dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(order.QuoteValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.detail.quote-valid-note")</small></dd></div>
+                            @if (!string.IsNullOrEmpty(order.AcceptanceNote)) { <div class="span-all"><dt>@Texts.Get("orders.detail.acceptance-note")</dt><dd>@order.AcceptanceNote</dd></div> }
+                        </dl>
+                    </section>
+                }
             </div>
         </TabPanel>
 
@@ -416,6 +430,9 @@
         new(TabActivity, Texts.Get("orders.detail.tab.activity")),
         new(TabHistory, Texts.Get("orders.detail.history"), history?.Count),
     ];
+
+    // Doğrudan siparişin kaynak teklifi ve müşteri kabulü yoktur; bu bölümler gösterilmez.
+    private bool IsDirect => order is { SourceQuoteId: null };
 
     private bool CanEdit => order is { Status: "Draft" } && Session.Can(OrdersAccess.OrdersWrite);
 

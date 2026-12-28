@@ -114,7 +114,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     /// <summary>CRM olmadan sipariş elle açılır; tekliften dönüşüm ve takip aktivitesi CRM'den gelir (ADR-0051).</summary>
     public IReadOnlyList<ModuleDependency> Dependencies { get; } =
     [
-        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Kabul edilmiş tekliften sipariş oluşturma ve takip aktivitesi"),
+        new ModuleDependency("crm", ModuleDependencyKind.Optional, "Tekliften sipariş, doğrudan siparişte ürün kataloğu ve takip aktivitesi"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Sipariş kayıt türleri (ADR-0047 Ek A).</summary>
@@ -127,7 +127,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
     IReadOnlyList<PermissionDefinition> IModule.Permissions { get; } =
     [
         new(Permissions.OrdersRead, "Siparişleri, kalemlerini ve tarihçesini görüntüler", "Siparişler"),
-        new(Permissions.OrdersCreate, "Kabul edilmiş tekliften sipariş oluşturur", "Siparişler"),
+        new(Permissions.OrdersCreate, "Tekliften ya da doğrudan sipariş oluşturur", "Siparişler"),
         new(Permissions.OrdersWrite, "Taslak siparişin ticari alanlarını ve planlama bilgilerini düzenler", "Siparişler"),
         new(Permissions.FinancialsRead, "Sipariş tutarlarını, kalem fiyatlarını ve toplamları görür", "Sipariş tutarları"),
         new(Permissions.OrdersApprove, "Onay bekleyen siparişi onaylar ya da gerekçeyle geri gönderir; değişiklik talebine karar verir", "Siparişler"),
@@ -193,7 +193,7 @@ public sealed class OrdersModule : IModule, IModuleEndpoints
         new(
             "orders.sales",
             "Sipariş sorumlusu (satış)",
-            "Kabul edilmiş tekliften sipariş oluşturur, siparişleri tutarlarıyla görüntüler ve taslağı düzenler.",
+            "Tekliften ya da doğrudan sipariş oluşturur, siparişleri tutarlarıyla görüntüler ve taslağı düzenler.",
             [Permissions.OrdersRead, Permissions.OrdersCreate, Permissions.OrdersWrite, Permissions.FinancialsRead, Permissions.HandoversWrite, Permissions.HandoversSend])
         {
             Scope = RecordScope.Own,

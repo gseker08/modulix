@@ -43,7 +43,7 @@ public static class OrderLabels
     public static IReadOnlyList<(string Key, string Label)> AcceptanceMethods => Translate("acceptance", AcceptanceMethodsSource);
 
     private static readonly (string Key, string Label)[] AcceptanceMethodsSource =
-        [("Portal", "Müşteri sayfasından"), ("Manual", "Satış kullanıcısı kaydetti")];
+        [("Portal", "Müşteri sayfasından"), ("Manual", "Satış kullanıcısı kaydetti"), ("Direct", "Doğrudan sipariş")];
 
     public static IReadOnlyList<(string Key, string Label)> Sorts => Translate("sort", SortsSource);
 
@@ -178,6 +178,8 @@ public static class OrderLabels
     public static string History(string kind) => Of("history", kind, kind switch
     {
         "CreatedFromQuote" => "Kabul edilmiş tekliften oluşturuldu",
+        "CreatedDirect" => "Doğrudan sipariş oluşturuldu",
+        "DirectUpdated" => "Sipariş ve kalemleri güncellendi",
         "SubmittedForApproval" => "Onaya gönderildi",
         "ApprovalWithdrawn" => "Onay geri çekildi",
         "Approved" => "Onaylandı",

@@ -42,7 +42,7 @@ internal static class OrdersMessages
     public static class Order
     {
         public static ServerMessage FromQuoteOnly =>
-            ServerMessage.Of("orders.server.order.from-quote-only", "Sipariş yalnızca kabul edilmiş tekliften oluşturulur.");
+            ServerMessage.Of("orders.server.order.from-quote-only", "Sipariş bu uçtan oluşturulamaz; tekliften sipariş ya da yeni sipariş ekranını kullanın.");
 
         public static ServerMessage FinalLocked =>
             ServerMessage.Of("orders.server.order.final-locked", "Sonuçlanmış sipariş değiştirilemez.");
@@ -58,7 +58,7 @@ internal static class OrdersMessages
     public static class Line
     {
         public static ServerMessage FromQuoteOnly =>
-            ServerMessage.Of("orders.server.line.from-quote-only", "Sipariş kalemi yalnızca tekliften sipariş oluşturulurken eklenir.");
+            ServerMessage.Of("orders.server.line.from-quote-only", "Sipariş kalemi bu uçtan eklenemez; kalemler tekliften sipariş ya da doğrudan sipariş ekranıyla yazılır.");
 
         public static ServerMessage FinalLocked =>
             ServerMessage.Of("orders.server.line.final-locked", "Sonuçlanmış siparişin kalemi değiştirilemez.");
@@ -320,7 +320,7 @@ internal static class OrdersMessages
             ServerMessage.Of("orders.server.change-rule.line-negative", "'{0}' miktarı negatif olamaz.", name);
 
         public static ServerMessage LineIncrease(string name, string current) =>
-            ServerMessage.Of("orders.server.change-rule.line-increase", "'{0}' miktarı artırılamaz (şu an {1}); ek kapsam yeni bir tekliften ayrı sipariş olarak açılır.", name, current);
+            ServerMessage.Of("orders.server.change-rule.line-increase", "'{0}' miktarı artırılamaz (şu an {1}); ek kapsam ayrı bir sipariş olarak açılır.", name, current);
 
         public static ServerMessage LineDelivered(string name, string delivered) =>
             ServerMessage.Of("orders.server.change-rule.line-delivered", "'{0}' için {1} zaten teslim edildi; miktar bunun altına indirilemez.", name, delivered);
