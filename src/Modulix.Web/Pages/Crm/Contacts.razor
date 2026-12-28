@@ -134,6 +134,25 @@
     /// <summary>Kayıt ekranındaki "+ Yeni" bağlantısı formu açık getirir (<c>crm/kisiler?yeni=1</c>).</summary>
     [SupplyParameterFromQuery(Name = "yeni")] public string? NewRequested { get; set; }
 
+    private bool initialized;
+
+    protected override void OnParametersSet()
+    {
+        // Sayfa zaten açıkken "+ Yeni" adresine gidilirse yalnızca sorgu değişir; ilk açılışta form yükleme bitince açılır.
+        if (initialized)
+        {
+            OpenNewFromQuery();
+        }
+    }
+
+    private void OpenNewFromQuery()
+    {
+        if (!string.IsNullOrEmpty(NewRequested) && !editing && Session.Can(CrmAccess.ContactsWrite))
+        {
+            Open(null);
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         views = new PersonalGridViews(Api, "crm.contacts");
@@ -146,10 +165,8 @@
             await LoadAsync(1);
         }
 
-        if (!string.IsNullOrEmpty(NewRequested) && Session.Can(CrmAccess.ContactsWrite))
-        {
-            Open(null);
-        }
+        initialized = true;
+        OpenNewFromQuery();
     }
 
     private GridViewDto? Active => views.Find(view);

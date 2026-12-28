@@ -16,6 +16,26 @@ public sealed class NewRecordLinkTests
         Assert.NotEqual(onRecord, key.For("crm/teklifler/yeni"));
     }
 
+    [Fact]
+    public void Going_back_from_the_new_page_to_the_same_record_rebuilds_the_page()
+    {
+        var key = new NewRecordPageKey();
+        key.For(Record);
+        int onNew = key.For("crm/teklifler/yeni");
+
+        Assert.NotEqual(onNew, key.For(Record));
+    }
+
+    [Fact]
+    public void Saving_on_the_new_page_keeps_the_page()
+    {
+        var key = new NewRecordPageKey();
+        key.For(Record);
+        int onNew = key.For("crm/teklifler/yeni");
+
+        Assert.Equal(onNew, key.For("crm/teklifler/11111111-1111-1111-1111-111111111111"));
+    }
+
     [Theory]
     [InlineData("crm/teklifler/yeni", Record)]
     [InlineData(Record, Record + "?sekme=2")]
