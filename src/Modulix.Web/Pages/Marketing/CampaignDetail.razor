@@ -146,10 +146,15 @@
                     <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
                 }
             </form>
-
-            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-            <NotesPanel ParentEntityKey="marketing.campaign" ParentId="Id" CanWrite="CanWrite" />
         </div>
+
+        @if (tabState.Rendered("notlar"))
+        {
+            <div id="tabpanel-notlar" role="tabpanel" aria-labelledby="tab-notlar" hidden="@tabState.Hidden("notlar")">
+                @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+                <NotesPanel ParentEntityKey="marketing.campaign" ParentId="Id" CanWrite="CanWrite" />
+            </div>
+        }
 
         @if (tabState.Rendered("kitle"))
         {
@@ -191,53 +196,81 @@
 
                     @if (CanEntries)
                     {
-                        <form class="record-form" novalidate @onsubmit="AddSegmentAsync" @onsubmit:preventDefault>
-                            <fieldset disabled="@busy">
-                                <legend class="h6">@Texts.Get("marketing.campaignDetail.addSegment")</legend>
-                                <div class="filters">
-                                    <label class="visually-hidden" for="e-segment">@Texts.Get("marketing.segments.col.name")</label>
-                                    <select id="e-segment" class="form-select form-select-sm" @bind="segmentChoice">
-                                        <option value="">@Texts.Get("marketing.campaignDetail.chooseSegment")</option>
-                                        @foreach (var s in segments ?? []) { <option value="@s.Id">@Texts.Get("marketing.campaignDetail.segmentOption", s.Name, s.LastMemberCount?.ToString("N0") ?? "?")</option> }
-                                    </select>
-                                    <label class="visually-hidden" for="e-mode">@Texts.Get("common.field.kind")</label>
-                                    <select id="e-mode" class="form-select form-select-sm filter-select" @bind="entryMode">
-                                        <option value="Include">@Texts.Get("marketing.includeAction")</option>
-                                        <option value="Exclude">@Texts.Get("marketing.excludeAction")</option>
-                                    </select>
-                                    <label class="visually-hidden" for="e-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
-                                    <input id="e-reason" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.reasonOptional")" @bind="entryReason" />
-                                    <button type="submit" class="btn btn-outline-secondary" disabled="@(segmentChoice == string.Empty)">@Texts.Get("common.add")</button>
-                                </div>
-                                @if (segments is { Count: 0 }) { <p class="small text-muted">@Texts.Get("marketing.campaignDetail.noActiveSegments")</p> }
-                            </fieldset>
-                        </form>
-
-                        <form class="record-form" novalidate @onsubmit="SearchTargetsAsync" @onsubmit:preventDefault>
-                            <fieldset disabled="@busy">
-                                <legend class="h6">@Texts.Get("marketing.campaignDetail.addTarget")</legend>
-                                <p class="small text-muted">@Texts.Get("marketing.campaignDetail.addTargetHelp")</p>
-                                @if (TargetSectionClosed) { <div class="alert alert-warning" role="status">@Texts.Get("marketing.targetSectionClosedNote")</div> }
-                                <div class="filters">
-                                    <label class="visually-hidden" for="t-search">@Texts.Get("marketing.searchTarget")</label>
-                                    <input id="t-search" class="form-control" type="search" placeholder="@Texts.Get("marketing.searchName")" @bind="targetSearch" />
-                                    <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
-                                </div>
-                            </fieldset>
-                            @if (targetMessage is not null) { <div class="alert alert-warning" role="status">@targetMessage</div> }
-                            @if (targetResults is { Count: > 0 })
-                            {
-                                <ul class="list-unstyled">
-                                    @foreach (var t in targetResults)
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick='() => OpenDialog("segment")'><AppIcon Name="plus" Size="16" /> @Texts.Get("marketing.campaignDetail.addSegment")</button>
+                            <button type="button" class="btn btn-tonal" disabled="@busy" @onclick='() => OpenDialog("target")'><AppIcon Name="plus" Size="16" /> @Texts.Get("marketing.campaignDetail.addTarget")</button>
+                        </div>
+                        @if (dialog == "segment")
+                        {
+                            <RecordDialog Label="@Texts.Get("marketing.campaignDetail.addSegment")" Message="@(failed ? message : null)">
+                                <form class="record-form" novalidate @onsubmit="AddSegmentAsync" @onsubmit:preventDefault>
+                                    <h2>@Texts.Get("marketing.campaignDetail.addSegment")</h2>
+                                    <fieldset disabled="@busy">
+                                        <legend class="visually-hidden">@Texts.Get("marketing.campaignDetail.addSegment")</legend>
+                                        <div class="filters">
+                                            <label class="visually-hidden" for="e-segment">@Texts.Get("marketing.segments.col.name")</label>
+                                            <select id="e-segment" class="form-select form-select-sm" @bind="segmentChoice">
+                                                <option value="">@Texts.Get("marketing.campaignDetail.chooseSegment")</option>
+                                                @foreach (var s in segments ?? []) { <option value="@s.Id">@Texts.Get("marketing.campaignDetail.segmentOption", s.Name, s.LastMemberCount?.ToString("N0") ?? "?")</option> }
+                                            </select>
+                                            <label class="visually-hidden" for="e-mode">@Texts.Get("common.field.kind")</label>
+                                            <select id="e-mode" class="form-select form-select-sm filter-select" @bind="entryMode">
+                                                <option value="Include">@Texts.Get("marketing.includeAction")</option>
+                                                <option value="Exclude">@Texts.Get("marketing.excludeAction")</option>
+                                            </select>
+                                            <label class="visually-hidden" for="e-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
+                                            <input id="e-reason" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.reasonOptional")" @bind="entryReason" />
+                                            <button type="submit" class="btn btn-outline-secondary" disabled="@(segmentChoice == string.Empty)">@Texts.Get("common.add")</button>
+                                        </div>
+                                        @if (segments is { Count: 0 }) { <p class="small text-muted">@Texts.Get("marketing.campaignDetail.noActiveSegments")</p> }
+                                    </fieldset>
+                                    <div class="form-actions"><button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.dismiss")</button></div>
+                                </form>
+                            </RecordDialog>
+                        }
+                        else if (dialog == "target")
+                        {
+                            <RecordDialog Label="@Texts.Get("marketing.campaignDetail.addTarget")" Message="@(failed ? message : null)">
+                                <form class="record-form" novalidate @onsubmit="SearchTargetsAsync" @onsubmit:preventDefault>
+                                    <h2>@Texts.Get("marketing.campaignDetail.addTarget")</h2>
+                                    <fieldset disabled="@busy">
+                                        <legend class="visually-hidden">@Texts.Get("marketing.campaignDetail.addTarget")</legend>
+                                        <p class="small text-muted">@Texts.Get("marketing.campaignDetail.addTargetHelp")</p>
+                                        @if (TargetSectionClosed) { <div class="alert alert-warning" role="status">@Texts.Get("marketing.targetSectionClosedNote")</div> }
+                                        <div class="filters">
+                                            <label class="visually-hidden" for="t-mode">@Texts.Get("common.field.kind")</label>
+                                            <select id="t-mode" class="form-select form-select-sm filter-select" @bind="entryMode">
+                                                <option value="Include">@Texts.Get("marketing.includeAction")</option>
+                                                <option value="Exclude">@Texts.Get("marketing.excludeAction")</option>
+                                            </select>
+                                            <label class="visually-hidden" for="t-search">@Texts.Get("marketing.searchTarget")</label>
+                                            <input id="t-search" class="form-control" type="search" placeholder="@Texts.Get("marketing.searchName")" @bind="targetSearch" />
+                                            <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
+                                        </div>
+                                    </fieldset>
+                                    @if (targetMessage is not null) { <div class="alert alert-warning" role="status">@targetMessage</div> }
+                                    @if (targetResults is { Count: > 0 })
                                     {
-                                        <li><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => AddTargetAsync(t.Id)">@Texts.Get("marketing.addResult", t.Label)</button></li>
+                                        <ul class="list-unstyled">
+                                            @foreach (var t in targetResults)
+                                            {
+                                                <li><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => AddTargetAsync(t.Id)">@Texts.Get("marketing.addResult", t.Label)</button></li>
+                                            }
+                                        </ul>
                                     }
-                                </ul>
-                            }
-                        </form>
+                                    <div class="form-actions"><button type="button" class="btn btn-outline-secondary" @onclick="() => dialog = null">@Texts.Get("common.dismiss")</button></div>
+                                </form>
+                            </RecordDialog>
+                        }
                     }
                 </section>
 
+            </div>
+        }
+
+        @if (tabState.Rendered("onizleme"))
+        {
+            <div id="tabpanel-onizleme" role="tabpanel" aria-labelledby="tab-onizleme" hidden="@tabState.Hidden("onizleme")">
                 <section aria-labelledby="preview-title">
                     <h2 id="preview-title" class="h5">@Texts.Get("marketing.campaignDetail.previewTitle")</h2>
                     <p class="text-muted">@Texts.Get("marketing.campaignDetail.previewIntro")</p>
@@ -451,12 +484,13 @@
 
     private IReadOnlyList<TabItem> Tabs =>
     [
-        new("genel", Texts.Get("crm.quoteDetail.tab.general")), new("kitle", Texts.Get("marketing.campaignDetail.tab.audience")),
+        new("genel", Texts.Get("crm.quoteDetail.tab.general")), new("kitle", Texts.Get("marketing.campaignDetail.tab.audience")), new("onizleme", Texts.Get("marketing.campaignDetail.previewTitle")),
         new("dondurulmus", Texts.Get("marketing.campaignDetail.tab.snapshots")), new("calistirmalar", Texts.Get("marketing.campaignDetail.tab.runs")),
         .. (Session.Can(MarketingAccess.ResponsesRead) ? new[] { new TabItem("yanitlar", Texts.Get("marketing.campaignDetail.tab.responses")) } : []),
         .. (Session.Can(MarketingAccess.CampaignTasksRead) ? new[] { new TabItem("planlama", Texts.GetOr("marketing.campaignDetail.tab.planning", "Planlama"), taskCount) } : []),
         .. (Session.Can(MarketingAccess.CampaignActivitiesRead) ? new[] { new TabItem("etkinlikler", Texts.GetOr("marketing.campaignDetail.tab.activities", "Etkinlikler"), activityCount) } : []),
         .. (CampaignLinkedRecordsPanel.Visible(Session) ? new[] { new TabItem("bagli", Texts.Get("marketing.campaignDetail.tab.linked")) } : []),
+        new("notlar", Texts.Get("notes.panel.title")),
     ];
 
     protected override async Task OnInitializedAsync()
@@ -509,6 +543,17 @@
         maxPerTarget = value.MaxPerTarget;
         startsOn = value.StartsOn?.ToDateTime(TimeOnly.MinValue);
         endsOn = value.EndsOn?.ToDateTime(TimeOnly.MinValue);
+    }
+
+    /// <summary>Hedef kitleye kaynak ekleme penceresi: "segment", "target" ya da kapalı.</summary>
+    private string? dialog;
+
+    private void OpenDialog(string name)
+    {
+        dialog = name;
+        message = null;
+        entryReason = string.Empty;
+        targetResults = null;
     }
 
     private async Task OnTabChangedAsync(string key)
@@ -574,6 +619,7 @@
             return;
         }
 
+        dialog = null;
         segmentChoice = string.Empty;
         targetResults = null;
         preview = null;

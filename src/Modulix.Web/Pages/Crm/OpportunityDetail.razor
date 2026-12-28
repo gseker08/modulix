@@ -159,22 +159,25 @@
             </div>
         </div>
 
-        <div class="detail-layout">
-            <div class="detail-main">
+        <div class="record-main">
+            <RecordApprovalPanel EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" />
 
             <TabBar Tabs="OpportunityTabs" State="tabs" Label="@Texts.Get("crm.opp.tabs.aria")" Changed="_ => { }" />
 
-            @if (tabs.Rendered(TabGeneral))
+            @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa salt okunur özet çizilir. *@
+            @if (CanEdit && tabs.Rendered(TabGeneral))
             {
             <div role="tabpanel" id="tabpanel-@TabGeneral" aria-labelledby="tab-@TabGeneral" class="record-tabpanel" hidden="@tabs.Hidden(TabGeneral)">
 
-            @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok); izin yoksa salt okunur.
-               Formda düzenlenen alanlar form açıkken aşağıdaki bölümde yinelenmez; orada yalnızca izleme bilgileri kalır. *@
-            @if (CanEdit)
-            {
-                <OpportunityEditor Embedded="true" DirtyChanged="d => editorDirty = d" Opportunity="opportunity" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" />
+            <OpportunityEditor Embedded="true" DirtyChanged="d => editorDirty = d" Opportunity="opportunity" Lookups="Lookups" Saved="SavedAsync" Deleted="DeletedAsync" />
+            </div>
             }
 
+            @* İzleme bilgileri ve ana teklifin satırları: formu gören kullanıcıda ayrı "Özet" sekmesi, yalnızca okuyanda kaydın kendisidir. *@
+            @if (tabs.Rendered(SummaryKey))
+            {
+            <div role="tabpanel" id="tabpanel-@SummaryKey" aria-labelledby="tab-@SummaryKey" class="record-tabpanel" hidden="@tabs.Hidden(SummaryKey)">
+            <div class="scroll-frame" data-label="@Texts.Get("common.tab.summary")">
             <FormSection Title="@Texts.Get("crm.opp.section.basic")" Icon="target">
                 <dl class="detail-grid">
                     @if (!CanEdit)
@@ -264,6 +267,30 @@
                 </dl>
             </FormSection>
 
+            @if (ShowAmounts && Session.Can(CrmAccess.QuotesRead))
+            {
+                <FormSection Title="@Texts.Get("crm.opp.finance")" Icon="wallet">
+                    @if (PrimaryQuote is { } pq)
+                    {
+                        <p class="text-muted small">@Texts.Get("crm.opp.primaryQuoteLabel") <a href="crm/teklifler/@pq.Id">@pq.QuoteNumber · V@(pq.RevisionNo)</a></p>
+                        <dl class="finance-list">
+                            <div><dt>@Texts.Get("crm.opp.finance.list")</dt><dd>@QuoteLabels.Money(pq.ListTotal, pq.Currency)</dd></div>
+                            <div><dt>@Texts.Get("crm.opp.line.discount")</dt><dd>−@(QuoteLabels.Money(pq.DiscountTotal, pq.Currency))</dd></div>
+                            <div><dt>@Texts.Get("crm.opp.finance.net")</dt><dd>@QuoteLabels.Money(pq.NetTotal, pq.Currency)</dd></div>
+                            <div><dt>@Texts.Get("crm.opp.line.tax")</dt><dd>@QuoteLabels.Money(pq.TaxTotal, pq.Currency)</dd></div>
+                            <div class="finance-total"><dt>@Texts.Get("crm.opp.finance.gross")</dt><dd>@QuoteLabels.Money(pq.GrossTotal, pq.Currency)</dd></div>
+                        </dl>
+                    }
+                    else
+                    {
+                        <p class="text-muted small">@Texts.Get("crm.opp.noPrimaryManual")</p>
+                        <dl class="finance-list">
+                            <div class="finance-total"><dt>@Texts.Get("crm.opp.kpi.amount")</dt><dd>@(opportunity.Amount is { } manual ? CrmLabels.Amount(manual, opportunity.Currency) : Texts.Get("crm.lead.unknown"))</dd></div>
+                        </dl>
+                    }
+                </FormSection>
+            }
+
             @if (HasNeedAnalysis && !CanEdit)
             {
                 <FormSection Title="@Texts.Get("crm.opp.details")" Icon="clipboard-list" Description="@Texts.Get("crm.opp.needAnalysis")">
@@ -339,7 +366,7 @@
                     </ChildContent>
                 </FormSection>
             }
-
+            </div>
             </div>
             }
 
@@ -569,6 +596,7 @@
             @if (tabs.Rendered(TabQuotes))
             {
             <div role="tabpanel" id="tabpanel-@TabQuotes" aria-labelledby="tab-@TabQuotes" class="record-tabpanel" hidden="@tabs.Hidden(TabQuotes)">
+            <div class="scroll-frame" data-label="@Texts.Get("crm.quotes.title")">
             <FormSection Title="@Texts.Get("crm.quotes.title")" Icon="file-text">
                 <Actions>
                     @if (Session.Can(CrmAccess.QuotesWrite) && opportunity.Status == OpportunityStatus.Open)
@@ -596,111 +624,72 @@
                         @(opportunity.PrimaryQuoteId is null ? Texts.Get("crm.opp.noPrimary") : null)
                     </p>
                     <Notice Text="@quoteNotice" Failed="@quoteNoticeFailed" />
-                    <div class="table-frame">
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("crm.opp.quotesCaption")</caption>
-                            <thead><tr><th scope="col">@Texts.Get("crm.opp.quote.quote")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.quote.net")</th><th scope="col">@Texts.Get("crm.opp.quote.validity")</th><th scope="col">@Texts.Get("crm.opp.quote.primary")</th><th scope="col"></th></tr></thead>
-                            <tbody>
-                                @foreach (var quote in quotes)
-                                {
-                                    var isPrimary = quote.Id == opportunity.PrimaryQuoteId;
-                                    <tr>
-                                        <td data-label="@Texts.Get("crm.opp.quote.quote")" class="primary"><a href="crm/teklifler/@quote.Id">@quote.Title</a> <small class="text-muted">@quote.QuoteNumber · V@(quote.RevisionNo)</small></td>
-                                        <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@QuoteLabels.StatusBadge(quote.Status)">@QuoteLabels.Label(QuoteLabels.Statuses, quote.Status)</span></td>
-                                        <td data-label="@Texts.Get("crm.opp.quote.net")" class="text-end">@QuoteLabels.Money(quote.NetTotal, quote.Currency)</td>
-                                        <td data-label="@Texts.Get("crm.opp.quote.validity")">@(quote.ValidUntil is { } until ? CrmLabels.Time(until) : "—")</td>
-                                        <td data-label="@Texts.Get("crm.opp.quote.primary")">@(isPrimary ? Texts.Get("crm.opp.primaryQuote") : "—")</td>
-                                        <td class="actions">
-                                            @if (Session.Can(CrmAccess.OpportunitiesWrite) && !isPrimary && quote.Status is "Presented" or "Accepted")
-                                            {
-                                                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@busy" @onclick="() => SetPrimaryAsync(quote.Id)">@Texts.Get("crm.opp.makePrimary")</button>
-                                            }
-                                            else if (Session.Can(CrmAccess.OpportunitiesWrite) && isPrimary)
-                                            {
-                                                <IconAction Icon="x" Label="@Texts.Get("crm.opp.removePrimary")" Disabled="@busy" OnClick="() => SetPrimaryAsync(null)" />
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
+                    <table class="table record-table">
+                        <caption class="visually-hidden">@Texts.Get("crm.opp.quotesCaption")</caption>
+                        <thead><tr><th scope="col">@Texts.Get("crm.opp.quote.quote")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.quote.net")</th><th scope="col">@Texts.Get("crm.opp.quote.validity")</th><th scope="col">@Texts.Get("crm.opp.quote.primary")</th><th scope="col"></th></tr></thead>
+                        <tbody>
+                            @foreach (var quote in quotes)
+                            {
+                                var isPrimary = quote.Id == opportunity.PrimaryQuoteId;
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.opp.quote.quote")" class="primary"><a href="crm/teklifler/@quote.Id">@quote.Title</a> <small class="text-muted">@quote.QuoteNumber · V@(quote.RevisionNo)</small></td>
+                                    <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@QuoteLabels.StatusBadge(quote.Status)">@QuoteLabels.Label(QuoteLabels.Statuses, quote.Status)</span></td>
+                                    <td data-label="@Texts.Get("crm.opp.quote.net")" class="text-end">@QuoteLabels.Money(quote.NetTotal, quote.Currency)</td>
+                                    <td data-label="@Texts.Get("crm.opp.quote.validity")">@(quote.ValidUntil is { } until ? CrmLabels.Time(until) : "—")</td>
+                                    <td data-label="@Texts.Get("crm.opp.quote.primary")">@(isPrimary ? Texts.Get("crm.opp.primaryQuote") : "—")</td>
+                                    <td class="actions">
+                                        @if (Session.Can(CrmAccess.OpportunitiesWrite) && !isPrimary && quote.Status is "Presented" or "Accepted")
+                                        {
+                                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@busy" @onclick="() => SetPrimaryAsync(quote.Id)">@Texts.Get("crm.opp.makePrimary")</button>
+                                        }
+                                        else if (Session.Can(CrmAccess.OpportunitiesWrite) && isPrimary)
+                                        {
+                                            <IconAction Icon="x" Label="@Texts.Get("crm.opp.removePrimary")" Disabled="@busy" OnClick="() => SetPrimaryAsync(null)" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 }
                 </ChildContent>
             </FormSection>
 
             <RelatedContracts Title="@Texts.Get("crm.company.contracts")" SourceOpportunityId="Id" />
             <RelatedOrders Title="@Texts.Get("crm.company.orders")" SourceOpportunityId="Id" />
-
+            </div>
             </div>
             }
 
-            @if (tabs.Rendered(TabHistory))
+            @if (tabs.Rendered(TabActivities))
             {
-            <div role="tabpanel" id="tabpanel-@TabHistory" aria-labelledby="tab-@TabHistory" class="record-tabpanel" hidden="@tabs.Hidden(TabHistory)">
-            <FormSection Title="@Texts.Get("crm.opp.history")" Icon="history">
-                @if (history is null)
+            <div role="tabpanel" id="tabpanel-@TabActivities" aria-labelledby="tab-@TabActivities" class="record-tabpanel" hidden="@tabs.Hidden(TabActivities)">
+            <SequenceNextStep TargetType="opportunity" TargetId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" Closed="@(opportunity.Status is not (OpportunityStatus.Open or OpportunityStatus.OnHold))" OnChanged="LoadAsync" />
+            <FormSection Title="@Texts.Get("crm.opp.timeline")" Icon="calendar">
+                <Actions>
+                    @if (Session.Can(CrmAccess.ActivitiesWrite) && opportunity.Status is OpportunityStatus.Open or OpportunityStatus.OnHold)
+                    {
+                        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => addingActivity = true"><span aria-hidden="true">+</span> @Texts.Get("crm.company.acts.add")</button>
+                    }
+                </Actions>
+                <ChildContent>
+                @if (activities is null)
                 {
-                    <LoadingState Kind="LoadingKind.Table" />
+                    <LoadingState />
+                }
+                else if (activities.Count == 0)
+                {
+                    <p class="text-muted">@Texts.Get("crm.opp.noActivities")</p>
                 }
                 else
                 {
-                    <div class="table-frame">
-                        <table class="table record-table">
-                            <thead><tr><th>@Texts.Get("crm.opp.history.time")</th><th>@Texts.Get("crm.company.editor.kind")</th><th>@Texts.Get("crm.opp.history.change")</th><th>@Texts.Get("crm.opp.history.cycle")</th><th>@Texts.Get("crm.opp.history.user")</th><th>@Texts.Get("crm.opp.history.reason")</th></tr></thead>
-                            <tbody>
-                                @foreach (var h in history.OrderByDescending(x => x.At))
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("crm.opp.history.time")">@CrmLabels.Time(h.At)</td>
-                                        <td data-label="@Texts.Get("crm.company.editor.kind")">@HistoryKind(h.Kind)</td>
-                                        <td data-label="@Texts.Get("crm.opp.history.change")">@HistoryChange(h)</td>
-                                        <td data-label="@Texts.Get("crm.opp.history.cycle")">@h.Cycle</td>
-                                        <td data-label="@Texts.Get("crm.opp.history.user")">@Lookups.MemberName(h.ChangedBy)</td>
-                                        <td data-label="@Texts.Get("crm.opp.history.reason")">@h.Reason</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </FormSection>
-
-            <AttachmentPanel @key="(Id, filesVersion)" EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
-            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-            <NotesPanel ParentEntityKey="@CrmEntityKeys.Opportunity" ParentId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
-            <RecordHistory EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" Version="opportunity.Version" />
-            </div>
-            }
-            </div>
-
-            <aside class="detail-side" aria-label="@Texts.Get("crm.opp.side.aria")">
-                <RecordApprovalPanel EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" />
-                <SequenceNextStep TargetType="opportunity" TargetId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" Closed="@(opportunity.Status is not (OpportunityStatus.Open or OpportunityStatus.OnHold))" OnChanged="LoadAsync" />
-                <FormSection Title="@Texts.Get("crm.opp.timeline")" Icon="calendar" Class="side-card">
-                    <Actions>
-                        @if (Session.Can(CrmAccess.ActivitiesWrite) && opportunity.Status is OpportunityStatus.Open or OpportunityStatus.OnHold)
-                        {
-                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="() => addingActivity = true"><span aria-hidden="true">+</span> @Texts.Get("crm.company.acts.add")</button>
-                        }
-                    </Actions>
-                    <ChildContent>
-                    @if (activities is null)
-                    {
-                        <LoadingState />
-                    }
-                    else if (activities.Count == 0)
-                    {
-                        <p class="text-muted">@Texts.Get("crm.opp.noActivities")</p>
-                    }
-                    else
-                    {
-                        var nextPlanned = activities.Where(a => ActivityStatus.IsOpen(a.Status) && a.DueAt is not null).OrderBy(a => a.DueAt).FirstOrDefault();
-                        var lastDone = activities.Where(a => a.CompletedAt is not null).OrderByDescending(a => a.CompletedAt).FirstOrDefault();
-                        <dl class="timeline-summary">
-                            <div><dt>@Texts.Get("crm.lead.acts.lastDone")</dt><dd>@(lastDone is null ? Texts.Get("common.noneLower") : $"{lastDone.Subject} · {CrmLabels.Time(lastDone.CompletedAt!.Value)}")</dd></div>
-                            <div><dt>@Texts.Get("crm.lead.acts.nextPlanned")</dt><dd>@(nextPlanned is null ? Texts.Get("common.noneLower") : $"{nextPlanned.Subject} · {CrmLabels.Time(nextPlanned.DueAt!.Value)}")</dd></div>
-                        </dl>
+                    var nextPlanned = activities.Where(a => ActivityStatus.IsOpen(a.Status) && a.DueAt is not null).OrderBy(a => a.DueAt).FirstOrDefault();
+                    var lastDone = activities.Where(a => a.CompletedAt is not null).OrderByDescending(a => a.CompletedAt).FirstOrDefault();
+                    <dl class="timeline-summary">
+                        <div><dt>@Texts.Get("crm.lead.acts.lastDone")</dt><dd>@(lastDone is null ? Texts.Get("common.noneLower") : $"{lastDone.Subject} · {CrmLabels.Time(lastDone.CompletedAt!.Value)}")</dd></div>
+                        <div><dt>@Texts.Get("crm.lead.acts.nextPlanned")</dt><dd>@(nextPlanned is null ? Texts.Get("common.noneLower") : $"{nextPlanned.Subject} · {CrmLabels.Time(nextPlanned.DueAt!.Value)}")</dd></div>
+                    </dl>
+                    <div class="scroll-frame" data-label="@Texts.Get("crm.opp.timeline")">
                         <ol class="activity-timeline">
                             @foreach (var a in activities.OrderByDescending(x => x.CompletedAt ?? x.DueAt ?? DateTimeOffset.MaxValue))
                             {
@@ -718,38 +707,63 @@
                                 </li>
                             }
                         </ol>
-                    }
-                    @if (OpportunityStatus.IsClosed(opportunity.Status))
-                    {
-                        <p class="text-muted small">@Texts.Get("crm.opp.closedActivitiesNote")</p>
-                    }
-                    </ChildContent>
-                </FormSection>
-
-                @if (ShowAmounts && Session.Can(CrmAccess.QuotesRead))
-                {
-                    <FormSection Title="@Texts.Get("crm.opp.finance")" Icon="wallet" Class="side-card">
-                        @if (PrimaryQuote is { } pq)
-                        {
-                            <p class="text-muted small">@Texts.Get("crm.opp.primaryQuoteLabel") <a href="crm/teklifler/@pq.Id">@pq.QuoteNumber · V@(pq.RevisionNo)</a></p>
-                            <dl class="finance-list">
-                                <div><dt>@Texts.Get("crm.opp.finance.list")</dt><dd>@QuoteLabels.Money(pq.ListTotal, pq.Currency)</dd></div>
-                                <div><dt>@Texts.Get("crm.opp.line.discount")</dt><dd>−@(QuoteLabels.Money(pq.DiscountTotal, pq.Currency))</dd></div>
-                                <div><dt>@Texts.Get("crm.opp.finance.net")</dt><dd>@QuoteLabels.Money(pq.NetTotal, pq.Currency)</dd></div>
-                                <div><dt>@Texts.Get("crm.opp.line.tax")</dt><dd>@QuoteLabels.Money(pq.TaxTotal, pq.Currency)</dd></div>
-                                <div class="finance-total"><dt>@Texts.Get("crm.opp.finance.gross")</dt><dd>@QuoteLabels.Money(pq.GrossTotal, pq.Currency)</dd></div>
-                            </dl>
-                        }
-                        else
-                        {
-                            <p class="text-muted small">@Texts.Get("crm.opp.noPrimaryManual")</p>
-                            <dl class="finance-list">
-                                <div class="finance-total"><dt>@Texts.Get("crm.opp.kpi.amount")</dt><dd>@(opportunity.Amount is { } manual ? CrmLabels.Amount(manual, opportunity.Currency) : Texts.Get("crm.lead.unknown"))</dd></div>
-                            </dl>
-                        }
-                    </FormSection>
+                    </div>
                 }
-            </aside>
+                @if (OpportunityStatus.IsClosed(opportunity.Status))
+                {
+                    <p class="text-muted small">@Texts.Get("crm.opp.closedActivitiesNote")</p>
+                }
+                </ChildContent>
+            </FormSection>
+            </div>
+            }
+
+            @if (tabs.Rendered(TabNotes))
+            {
+            <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
+            <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.notes")">
+            <AttachmentPanel @key="(Id, filesVersion)" EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
+
+            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+            <NotesPanel ParentEntityKey="@CrmEntityKeys.Opportunity" ParentId="Id" CanWrite="Session.Can(CrmAccess.OpportunitiesWrite)" />
+            </div>
+            </div>
+            }
+
+            @if (tabs.Rendered(TabHistory))
+            {
+            <div role="tabpanel" id="tabpanel-@TabHistory" aria-labelledby="tab-@TabHistory" class="record-tabpanel" hidden="@tabs.Hidden(TabHistory)">
+            <div class="scroll-frame" data-label="@Texts.Get("common.history.tab")">
+            <FormSection Title="@Texts.Get("crm.opp.history")" Icon="history">
+                @if (history is null)
+                {
+                    <LoadingState Kind="LoadingKind.Table" />
+                }
+                else
+                {
+                    <table class="table record-table">
+                        <thead><tr><th>@Texts.Get("crm.opp.history.time")</th><th>@Texts.Get("crm.company.editor.kind")</th><th>@Texts.Get("crm.opp.history.change")</th><th>@Texts.Get("crm.opp.history.cycle")</th><th>@Texts.Get("crm.opp.history.user")</th><th>@Texts.Get("crm.opp.history.reason")</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in history.OrderByDescending(x => x.At))
+                            {
+                                <tr>
+                                    <td data-label="@Texts.Get("crm.opp.history.time")">@CrmLabels.Time(h.At)</td>
+                                    <td data-label="@Texts.Get("crm.company.editor.kind")">@HistoryKind(h.Kind)</td>
+                                    <td data-label="@Texts.Get("crm.opp.history.change")">@HistoryChange(h)</td>
+                                    <td data-label="@Texts.Get("crm.opp.history.cycle")">@h.Cycle</td>
+                                    <td data-label="@Texts.Get("crm.opp.history.user")">@Lookups.MemberName(h.ChangedBy)</td>
+                                    <td data-label="@Texts.Get("crm.opp.history.reason")">@h.Reason</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </FormSection>
+
+            <RecordHistory EntityKey="@CrmEntityKeys.Opportunity" RecordId="Id" Version="opportunity.Version" />
+            </div>
+            </div>
+            }
         </div>
 
         @if (lineForm is not null)
@@ -1097,6 +1111,9 @@
     private const string TabProducts = "urunler";
     private const string TabQuotes = "teklifler";
     private const string TabHistory = "gecmis";
+    private const string TabSummary = "ozet";
+    private const string TabNotes = "notlar";
+    private const string TabActivities = "aktiviteler";
     private readonly TabState tabs = new(TabGeneral);
 
     /// <summary>Kayıt formunda kaydedilmemiş değişiklik var; sekme başlığında işaretlenir.</summary>
@@ -1107,12 +1124,20 @@
     {
         get
         {
-            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty), new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)];
+            List<TabItem> list = [new(TabGeneral, Texts.Get("common.tab.record"), Dirty: editorDirty)];
+            if (CanEdit)
+            {
+                list.Add(new(TabSummary, Texts.Get("common.tab.summary")));
+            }
+
+            list.AddRange([new(TabContacts, Texts.Get("crm.contacts.title"), contacts?.Count), new(TabCompetitors, Texts.Get("crm.opp.competitors"), competitors?.Count), new(TabProducts, Texts.Get("crm.opp.lines.tab"), oppLines?.Count)]);
             if (Session.Can(CrmAccess.QuotesRead))
             {
                 list.Add(new(TabQuotes, Texts.Get("crm.quotes.title"), quotes?.Count));
             }
 
+            list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activities?.Count));
+            list.Add(new(TabNotes, Texts.Get("crm.company.tab.notes")));
             list.Add(new(TabHistory, Texts.Get("common.history.tab")));
             return list;
         }
@@ -1183,6 +1208,9 @@
     private bool CanClose => Session.Can(CrmAccess.OpportunitiesClose) || Session.Can(CrmAccess.OpportunitiesWrite);
 
     private bool CanReopen => Session.Can(CrmAccess.OpportunitiesReopen);
+
+    /// <summary>Özetin çizildiği sekme: formu gören kullanıcıda "Özet", yalnızca okuyanda "Kayıt bilgileri".</summary>
+    private string SummaryKey => CanEdit ? TabSummary : TabGeneral;
 
     private bool CanEdit => Session.Can(CrmAccess.OpportunitiesWrite);
 

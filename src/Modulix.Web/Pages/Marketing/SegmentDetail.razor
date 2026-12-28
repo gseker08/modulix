@@ -46,7 +46,7 @@
                 }
                 @if (CanWrite)
                 {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => copying = !copying">@Texts.Get("marketing.segmentDetail.copy")</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => { message = null; copying = true; }">@Texts.Get("marketing.segmentDetail.copy")</button>
                 }
             </div>
         </div>
@@ -55,23 +55,26 @@
 
         @if (copying)
         {
-            <form class="record-form" novalidate @onsubmit="CopyAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@busy">
-                    <legend class="h6">@Texts.Get("marketing.segmentDetail.copyTitle")</legend>
-                    <p class="small text-muted">@Texts.Get("marketing.segmentDetail.copyHelp")</p>
-                    <div class="form-grid">
-                        <div class="span-6">
-                            <label class="form-label" for="copy-name">@Texts.Get("marketing.segmentDetail.copyName")</label>
-                            <input id="copy-name" class="form-control" maxlength="150" @bind="copyName" />
+            <RecordDialog Label="@Texts.Get("marketing.segmentDetail.copyTitle")" Message="@(failed ? message : null)">
+                <form class="record-form" novalidate @onsubmit="CopyAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("marketing.segmentDetail.copyTitle")</h2>
+                    <fieldset disabled="@busy">
+                        <legend class="visually-hidden">@Texts.Get("marketing.segmentDetail.copyTitle")</legend>
+                        <p class="small text-muted">@Texts.Get("marketing.segmentDetail.copyHelp")</p>
+                        <div class="form-grid">
+                            <div class="span-6">
+                                <label class="form-label" for="copy-name">@Texts.Get("marketing.segmentDetail.copyName")</label>
+                                <input id="copy-name" class="form-control" maxlength="150" @bind="copyName" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="copy-code">@Texts.Get("marketing.segmentDetail.copyCode")</label>
+                                <input id="copy-code" class="form-control" maxlength="40" @bind="copyCode" />
+                            </div>
                         </div>
-                        <div class="span-6">
-                            <label class="form-label" for="copy-code">@Texts.Get("marketing.segmentDetail.copyCode")</label>
-                            <input id="copy-code" class="form-control" maxlength="40" @bind="copyCode" />
-                        </div>
-                    </div>
-                </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("marketing.segmentDetail.copyCreate")</button></div>
-            </form>
+                    </fieldset>
+                    <div class="form-actions"><button type="button" class="btn btn-outline-secondary" @onclick="() => copying = false">@Texts.Get("common.dismiss")</button><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("marketing.segmentDetail.copyCreate")</button></div>
+                </form>
+            </RecordDialog>
         }
 
         <section class="summary-cards" aria-label="@Texts.Get("marketing.segmentDetail.computeSummary")">
@@ -118,10 +121,15 @@
                     <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button></div>
                 }
             </form>
-
-            @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
-            <NotesPanel ParentEntityKey="marketing.segment" ParentId="Id" CanWrite="CanWrite" />
         </div>
+
+        @if (tabState.Rendered("notlar"))
+        {
+            <div id="tabpanel-notlar" role="tabpanel" aria-labelledby="tab-notlar" hidden="@tabState.Hidden("notlar")">
+                @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
+                <NotesPanel ParentEntityKey="marketing.segment" ParentId="Id" CanWrite="CanWrite" />
+            </div>
+        }
 
         @if (IsDynamic && tabState.Rendered("kosullar"))
         {
@@ -239,6 +247,12 @@
                     }
                 </section>
 
+            </div>
+        }
+
+        @if (tabState.Rendered("istisnalar"))
+        {
+            <div id="tabpanel-istisnalar" role="tabpanel" aria-labelledby="tab-istisnalar" hidden="@tabState.Hidden("istisnalar")">
                 <section aria-labelledby="exceptions-title">
                     <h2 id="exceptions-title" class="h5">@(IsDynamic ? Texts.Get("marketing.segmentDetail.exceptions") : Texts.Get("marketing.segmentDetail.manualMembers"))</h2>
                     @if (exceptions is null)
@@ -275,35 +289,43 @@
 
                     @if (CanManageMembers)
                     {
-                        <form class="record-form" novalidate @onsubmit="SearchTargetsAsync" @onsubmit:preventDefault>
-                            <fieldset disabled="@busy">
-                                <legend class="h6">@Texts.Get("marketing.segmentDetail.addTarget")</legend>
-                                <p class="small text-muted">@Texts.Get("marketing.segmentDetail.addTargetHelp")</p>
-                                @if (TargetSectionClosed) { <div class="alert alert-warning" role="status">@Texts.Get("marketing.targetSectionClosedNote")</div> }
-                                <div class="filters">
-                                    <label class="visually-hidden" for="t-search">@Texts.Get("marketing.searchTarget")</label>
-                                    <input id="t-search" class="form-control" type="search" placeholder="@Texts.Get("marketing.searchName")" @bind="targetSearch" />
-                                    <label class="visually-hidden" for="t-kind">@Texts.Get("common.field.kind")</label>
-                                    <select id="t-kind" class="form-select form-select-sm filter-select" @bind="memberKind">
-                                        <option value="Include">@Texts.Get("marketing.includeAction")</option>
-                                        @if (IsDynamic) { <option value="Exclude">@Texts.Get("marketing.excludeAction")</option> }
-                                    </select>
-                                    <label class="visually-hidden" for="t-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
-                                    <input id="t-reason" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.reasonOptional")" @bind="memberReason" />
-                                    <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
-                                </div>
-                            </fieldset>
-                            @if (targetMessage is not null) { <div class="alert alert-warning" role="status">@targetMessage</div> }
-                            @if (targetResults is { Count: > 0 })
-                            {
-                                <ul class="list-unstyled">
-                                    @foreach (var t in targetResults)
+                        <button type="button" class="btn btn-tonal" disabled="@busy" @onclick="OpenTarget"><AppIcon Name="plus" Size="16" /> @Texts.Get("marketing.segmentDetail.addTarget")</button>
+                        @if (addingTarget)
+                        {
+                            <RecordDialog Label="@Texts.Get("marketing.segmentDetail.addTarget")" Message="@(failed ? message : null)">
+                                <form class="record-form" novalidate @onsubmit="SearchTargetsAsync" @onsubmit:preventDefault>
+                                    <h2>@Texts.Get("marketing.segmentDetail.addTarget")</h2>
+                                    <fieldset disabled="@busy">
+                                        <legend class="visually-hidden">@Texts.Get("marketing.segmentDetail.addTarget")</legend>
+                                        <p class="small text-muted">@Texts.Get("marketing.segmentDetail.addTargetHelp")</p>
+                                        @if (TargetSectionClosed) { <div class="alert alert-warning" role="status">@Texts.Get("marketing.targetSectionClosedNote")</div> }
+                                        <div class="filters">
+                                            <label class="visually-hidden" for="t-search">@Texts.Get("marketing.searchTarget")</label>
+                                            <input id="t-search" class="form-control" type="search" placeholder="@Texts.Get("marketing.searchName")" @bind="targetSearch" />
+                                            <label class="visually-hidden" for="t-kind">@Texts.Get("common.field.kind")</label>
+                                            <select id="t-kind" class="form-select form-select-sm filter-select" @bind="memberKind">
+                                                <option value="Include">@Texts.Get("marketing.includeAction")</option>
+                                                @if (IsDynamic) { <option value="Exclude">@Texts.Get("marketing.excludeAction")</option> }
+                                            </select>
+                                            <label class="visually-hidden" for="t-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
+                                            <input id="t-reason" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.reasonOptional")" @bind="memberReason" />
+                                            <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
+                                        </div>
+                                    </fieldset>
+                                    @if (targetMessage is not null) { <div class="alert alert-warning" role="status">@targetMessage</div> }
+                                    @if (targetResults is { Count: > 0 })
                                     {
-                                        <li><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => AddMemberAsync(t.Id)">@Texts.Get("marketing.addResult", t.Label)</button></li>
+                                        <ul class="list-unstyled">
+                                            @foreach (var t in targetResults)
+                                            {
+                                                <li><button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => AddMemberAsync(t.Id)">@Texts.Get("marketing.addResult", t.Label)</button></li>
+                                            }
+                                        </ul>
                                     }
-                                </ul>
-                            }
-                        </form>
+                                    <div class="form-actions"><button type="button" class="btn btn-outline-secondary" @onclick="() => addingTarget = false">@Texts.Get("common.dismiss")</button></div>
+                                </form>
+                            </RecordDialog>
+                        }
                     }
                 </section>
             </div>
@@ -353,6 +375,7 @@
     private bool failed;
     private bool busy;
     private bool copying;
+    private bool addingTarget;
     private string copyName = string.Empty;
     private string copyCode = string.Empty;
 
@@ -400,8 +423,10 @@
         : [
             new("genel", Texts.Get("crm.quoteDetail.tab.general")),
             .. IsDynamic ? new[] { new TabItem("kosullar", Texts.Get("marketing.segmentDetail.tab.conditions")) } : [],
-            new("uyeler", Texts.Get("marketing.segmentDetail.tab.members")),
+            new("uyeler", Texts.Get("marketing.segmentDetail.tab.members"), members?.Count),
+            new("istisnalar", Texts.Get(IsDynamic ? "marketing.segmentDetail.exceptions" : "marketing.segmentDetail.manualMembers"), exceptions?.Count),
             .. IsDynamic ? new[] { new TabItem("surumler", Texts.Get("marketing.segmentDetail.tab.versions"), segment.PublishedVersion) } : [],
+            new("notlar", Texts.Get("notes.panel.title")),
         ];
 
     protected override async Task OnInitializedAsync()
@@ -446,7 +471,7 @@
             case "kosullar" when catalog is null:
                 catalog = (await Api.GetAsync<SegmentFieldsResponse>($"/api/marketing/segment-fields?target={segment!.Target}")).Value;
                 break;
-            case "uyeler" when exceptions is null:
+            case "uyeler" or "istisnalar" when exceptions is null:
                 await LoadMembersAsync(1);
                 await LoadExceptionsAsync();
                 break;
@@ -590,6 +615,13 @@
 
     private async Task ExcludeAsync(SegmentRowDto row) => await AddMemberCoreAsync(row.Id, "Exclude");
 
+    private void OpenTarget()
+    {
+        addingTarget = true;
+        message = null;
+        targetResults = null;
+    }
+
     private Task AddMemberAsync(Guid targetId) => AddMemberCoreAsync(targetId, memberKind);
 
     private async Task AddMemberCoreAsync(Guid targetId, string kind)
@@ -606,6 +638,7 @@
         }
 
         Report(kind == "Exclude" ? Texts.Get("marketing.segmentDetail.targetExcluded") : Texts.Get("marketing.segmentDetail.targetAdded"), false);
+        addingTarget = false;
         targetResults = null;
         await LoadMembersAsync(1);
         await LoadExceptionsAsync();

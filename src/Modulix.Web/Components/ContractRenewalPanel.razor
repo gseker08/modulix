@@ -23,6 +23,8 @@
     }
     else
     {
+        <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("contracts.renewalPanel.tabs")" Changed="_ => StateHasChanged()" />
+        <TabPanel State="tabs" Key="yenileme-durum">
         <dl class="detail-list">
             <div><dt>@Texts.Get("contracts.list.effectiveFilter")</dt><dd>@ContractLabels.Label(ContractLabels.Effectives, overview.EffectiveStatus)</dd></div>
             <div><dt>@Texts.Get("contracts.renewalPanel.periodEnd")</dt><dd>@(overview.IsIndefinite ? Texts.Get("contracts.indefinite") : ContractLabels.Date(overview.EndDate))@if (!overview.IsIndefinite && overview.DaysToEnd is { } toEnd) { <small class="text-muted"> · @RenewalLabels.Days(toEnd)</small> }</dd></div>
@@ -72,98 +74,107 @@
             </div>
         }
 
-        @if (errors is { Count: > 0 })
+        </TabPanel>
+
+        @if (action is null && errors is { Count: > 0 })
         {
             <div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach (var (_, messages) in errors) { foreach (var message in messages) { <li>@message</li> } }</ul></div>
         }
 
         @if (action == "draft")
         {
-            <form class="record-form" novalidate @onsubmit="DraftAsync" @onsubmit:preventDefault>
-                <h3>@Texts.Get("contracts.renewalPanel.draftTitle")</h3>
-                <p class="small text-muted">
-                    @Texts.Get("contracts.renewalPanel.draftIntro")
-                </p>
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="rn-start">@Texts.Get("contracts.renewalPanel.draftStart")</label>
-                        <input id="rn-start" class="form-control" type="date" @bind="draftStart" />
+            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.draftTitle")" Message="@DialogError">
+                <form class="record-form" novalidate @onsubmit="DraftAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("contracts.renewalPanel.draftTitle")</h2>
+                    <p class="small text-muted">
+                        @Texts.Get("contracts.renewalPanel.draftIntro")
+                    </p>
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="rn-start">@Texts.Get("contracts.renewalPanel.draftStart")</label>
+                            <input id="rn-start" class="form-control" type="date" @bind="draftStart" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="rn-months">@Texts.Get("contracts.renewalPanel.draftMonths")</label>
+                            <input id="rn-months" class="form-control" type="number" min="1" max="120" @bind="draftMonths" />
+                        </div>
                     </div>
-                    <div>
-                        <label class="form-label" for="rn-months">@Texts.Get("contracts.renewalPanel.draftMonths")</label>
-                        <input id="rn-months" class="form-control" type="number" min="1" max="120" @bind="draftMonths" />
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.createDraftSubmit")</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
                     </div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.createDraftSubmit")</button>
-                    <IconAction Icon="x" Label="@Texts.Get("common.dismiss")" OnClick="Close" />
-                </div>
-            </form>
+                </form>
+            </RecordDialog>
         }
 
         @if (action == "decline")
         {
-            <form class="record-form" novalidate @onsubmit="DeclineAsync" @onsubmit:preventDefault>
-                <h3>@Texts.Get("contracts.renewalPanel.declineTitle")</h3>
-                <p class="small text-muted">@Texts.Get("contracts.renewalPanel.declineIntro")</p>
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="dc-reason">@Texts.Get("contracts.renewalPanel.reasonRequired")</label>
-                        <select id="dc-reason" class="form-select" @bind="declineReason">
-                            <option value="">@Texts.Get("common.choose")</option>
-                            @foreach (var r in RenewalLabels.Reasons) { <option value="@r.Key">@r.Label</option> }
-                        </select>
+            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.declineTitle")" Message="@DialogError">
+                <form class="record-form" novalidate @onsubmit="DeclineAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("contracts.renewalPanel.declineTitle")</h2>
+                    <p class="small text-muted">@Texts.Get("contracts.renewalPanel.declineIntro")</p>
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="dc-reason">@Texts.Get("contracts.renewalPanel.reasonRequired")</label>
+                            <select id="dc-reason" class="form-select" @bind="declineReason">
+                                <option value="">@Texts.Get("common.choose")</option>
+                                @foreach (var r in RenewalLabels.Reasons) { <option value="@r.Key">@r.Label</option> }
+                            </select>
+                        </div>
+                        <div class="wide">
+                            <label class="form-label" for="dc-note">@Texts.Get("contracts.field.notes")</label>
+                            <input id="dc-note" class="form-control" maxlength="1000" @bind="declineNote" />
+                        </div>
                     </div>
-                    <div class="wide">
-                        <label class="form-label" for="dc-note">@Texts.Get("contracts.field.notes")</label>
-                        <input id="dc-note" class="form-control" maxlength="1000" @bind="declineNote" />
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                        <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.saveDecision")</button>
                     </div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-danger" disabled="@busy">@Texts.Get("contracts.renewalPanel.saveDecision")</button>
-                    <IconAction Icon="x" Label="@Texts.Get("common.dismiss")" OnClick="Close" />
-                </div>
-            </form>
+                </form>
+            </RecordDialog>
         }
 
         @if (action == "terminate")
         {
-            <form class="record-form" novalidate @onsubmit="TerminateAsync" @onsubmit:preventDefault>
-                <h3>@Texts.Get("contracts.renewalPanel.terminateTitle")</h3>
-                <p class="small text-muted">
-                    @Texts.Get("contracts.renewalPanel.terminateIntro")
-                </p>
-                <div class="form-grid">
-                    <div>
-                        <label class="form-label" for="tm-date">@Texts.Get("contracts.renewalPanel.terminationDateRequired")</label>
-                        <input id="tm-date" class="form-control" type="date" @bind="terminateDate" />
-                    </div>
-                    <div class="wide">
-                        <label class="form-label" for="tm-reason">@Texts.Get("crm.act.reasonRequired")</label>
-                        <input id="tm-reason" class="form-control" maxlength="500" @bind="terminateReason" />
-                    </div>
-                    @if (needsShortNoticeConfirmation)
-                    {
-                        <div class="wide form-check">
-                            <input id="tm-short" class="form-check-input" type="checkbox" @bind="confirmShortNotice" />
-                            <label class="form-check-label" for="tm-short">@Texts.Get("contracts.renewalPanel.confirmShortNotice")</label>
+            <RecordDialog Label="@Texts.Get("contracts.renewalPanel.terminateTitle")" Message="@DialogError">
+                <form class="record-form" novalidate @onsubmit="TerminateAsync" @onsubmit:preventDefault>
+                    <h2>@Texts.Get("contracts.renewalPanel.terminateTitle")</h2>
+                    <p class="small text-muted">
+                        @Texts.Get("contracts.renewalPanel.terminateIntro")
+                    </p>
+                    <div class="form-grid">
+                        <div>
+                            <label class="form-label" for="tm-date">@Texts.Get("contracts.renewalPanel.terminationDateRequired")</label>
+                            <input id="tm-date" class="form-control" type="date" @bind="terminateDate" />
                         </div>
-                    }
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-danger" disabled="@busy">@Texts.Get("contracts.renewalPanel.terminate")</button>
-                    <IconAction Icon="x" Label="@Texts.Get("common.dismiss")" OnClick="Close" />
-                </div>
-            </form>
+                        <div class="wide">
+                            <label class="form-label" for="tm-reason">@Texts.Get("crm.act.reasonRequired")</label>
+                            <input id="tm-reason" class="form-control" maxlength="500" @bind="terminateReason" />
+                        </div>
+                        @if (needsShortNoticeConfirmation)
+                        {
+                            <div class="wide form-check">
+                                <input id="tm-short" class="form-check-input" type="checkbox" @bind="confirmShortNotice" />
+                                <label class="form-check-label" for="tm-short">@Texts.Get("contracts.renewalPanel.confirmShortNotice")</label>
+                            </div>
+                        }
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-outline-secondary" @onclick="Close">@Texts.Get("common.dismiss")</button>
+                        <button type="submit" class="btn btn-danger" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("contracts.renewalPanel.terminate")</button>
+                    </div>
+                </form>
+            </RecordDialog>
         }
 
-        <h3>@Texts.Get("contracts.renewalPanel.history")</h3>
+        <TabPanel State="tabs" Key="yenileme-gecmis">
         @if (overview.History.Count == 0)
         {
             <EmptyState Title="@Texts.Get("contracts.renewalPanel.historyEmpty")" />
         }
         else
         {
+            <div class="table-frame">
             <table class="table record-table">
                 <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.historyCaption")</caption>
                 <thead><tr><th scope="col">@Texts.Get("contracts.renewalPanel.periodEnd")</th><th scope="col">@Texts.Get("contracts.renewals.col.decision")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.newEnd")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.source")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
@@ -188,15 +199,18 @@
                     }
                 </tbody>
             </table>
+            </div>
         }
 
-        <h3>@Texts.Get("contracts.renewalPanel.reminders")</h3>
+        </TabPanel>
+        <TabPanel State="tabs" Key="yenileme-hatirlatma">
         @if (overview.Reminders.Count == 0)
         {
             <EmptyState Title="@Texts.Get("contracts.renewalPanel.remindersEmpty")" />
         }
         else
         {
+            <div class="table-frame">
             <table class="table record-table">
                 <caption class="visually-hidden">@Texts.Get("contracts.renewalPanel.remindersCaption")</caption>
                 <thead><tr><th scope="col">@Texts.Get("contracts.commitments.col.period")</th><th scope="col">@Texts.Get("contracts.field.type")</th><th scope="col">@Texts.Get("contracts.renewalPanel.col.threshold")</th><th scope="col">@Texts.Get("common.field.status")</th><th scope="col">@Texts.Get("contracts.dashboard.col.date")</th></tr></thead>
@@ -216,11 +230,12 @@
                     }
                 </tbody>
             </table>
+            </div>
         }
-
+        </TabPanel>
         @if (chain.Count > 1)
         {
-            <h3>@Texts.Get("contracts.renewalPanel.chain")</h3>
+            <TabPanel State="tabs" Key="yenileme-zincir">
             <ol class="chain-list">
                 @foreach (var item in chain)
                 {
@@ -231,6 +246,7 @@
                     </li>
                 }
             </ol>
+            </TabPanel>
         }
     }
 </section>
@@ -245,6 +261,17 @@
     private bool loading = true;
     private string? loadedFor;
     private string? action;
+    private readonly TabState tabs = new("yenileme-durum");
+
+    private IReadOnlyList<TabItem> Tabs =>
+    [
+        new("yenileme-durum", Texts.Get("contracts.renewalPanel.tab.state")),
+        new("yenileme-gecmis", Texts.Get("contracts.renewalPanel.history"), overview?.History.Count),
+        new("yenileme-hatirlatma", Texts.Get("contracts.renewalPanel.reminders"), overview?.Reminders.Count),
+        .. chain.Count > 1 ? new[] { new TabItem("yenileme-zincir", Texts.Get("contracts.renewalPanel.chain"), chain.Count) } : [],
+    ];
+
+    private string? DialogError => errors is { Count: > 0 } ? string.Join(" ", errors.Values.SelectMany(v => v)) : noticeFailed ? notice : null;
     private DateTime? draftStart;
     private int? draftMonths;
     private string declineReason = string.Empty;

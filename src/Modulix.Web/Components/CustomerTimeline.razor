@@ -8,23 +8,6 @@
     <div class="section-header">
         <h2 id="customer-timeline-title">@Texts.Get("crm.company.tab.timeline")</h2>
     </div>
-    @if (summary is not null && (summary.LastEntryAt is not null || summary.Open.Count > 0))
-    {
-        <div class="summary" role="group" aria-label="@Texts.Get("crm.timeline.summary.aria")">
-            <div class="summary-item">
-                <span>@Texts.Get("crm.timeline.summary.last")</span>
-                <strong>@(summary.LastEntryAt is { } last ? CrmLabels.Time(last) : "—")</strong>
-                <small>@(summary.LastEntryEntityKey is { } lastKey ? KindOf(lastKey, null) : string.Empty)</small>
-            </div>
-            @foreach (var open in summary.Open)
-            {
-                <div class="summary-item">
-                    <span>@OpenLabel(open.Source)</span>
-                    <strong>@open.Count</strong>
-                </div>
-            }
-        </div>
-    }
     @if (available.Count > 1)
     {
         <div class="filters" role="group" aria-label="@Texts.Get("crm.timeline.filter.label")">
@@ -49,100 +32,125 @@
     {
         <LoadingState />
     }
-    else if (items.Count == 0)
-    {
-        <EmptyState Compact="true" Title="@Texts.Get(selected.Count == 0 ? "crm.timeline.empty" : "crm.timeline.emptyFiltered")" />
-    }
     else
     {
-        <ol class="activity-timeline">
-            @foreach (var item in items)
+        <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.timeline")">
+            @if (summary is not null && (summary.LastEntryAt is not null || summary.Open.Count > 0))
             {
-                var family = item.EntityKey == CrmEntityKeys.Activity && item.Type is { } type ? ActivityLabels.Family(Lookups, type) : null;
-                <li class="timeline-item @(family is null ? null : $"fam-{family}")">
-                    <span class="timeline-icon" aria-hidden="true"><AppIcon Name="@Icon(item, family)" Size="16" /></span>
-                    <div class="timeline-body">
-                        @* Başlığı boş satır (numarasız taslak fatura, plakası gösterilmeyen bakım) kayıt türünün adıyla çizilir; bağlantı kaybolmaz. *@
-                        @if (Href(item) is { } href)
-                        {
-                            <a href="@href"><strong>@TitleOf(item)</strong></a>
-                        }
-                        else
-                        {
-                            <strong>@TitleOf(item)</strong>
-                        }
-                        <span class="timeline-meta">
-                            @Kind(item)
-                            @if (item.Reference is { Length: > 0 } reference) { <text> · @reference</text> }
-                            @if (item.OwnerId is not null) { <text> · @Lookups.MemberName(item.OwnerId)</text> }
-                        </span>
-                        <span class="timeline-meta">@CrmLabels.Time(item.OccurredAt)</span>
-                        @if (item.Status is { } status)
-                        {
-                            @if (item.EntityKey is CrmEntityKeys.Opportunity or CrmTimelineKeys.OpportunityClosed)
-                            {
-                                <span class="badge stage-@status.ToLowerInvariant()">@CrmText.OpportunityStatusName(status)</span>
-                            }
-                            else if (item.EntityKey is CrmEntityKeys.Quote or CrmTimelineKeys.QuoteAccepted or CrmTimelineKeys.QuoteOutcome)
-                            {
-                                <span class="badge stage-@QuoteLabels.StatusBadge(status)">@QuoteLabels.Label(QuoteLabels.Statuses, status)</span>
-                            }
-                            else if (item.EntityKey == OrdersAccess.OrderEntityKey)
-                            {
-                                <span class="badge stage-@OrderLabels.StatusBadge(status)">@OrderLabels.Label(OrderLabels.Statuses, status)</span>
-                            }
-                            else if (item.EntityKey is AccountingAccess.SalesInvoiceEntityKey or AccountingAccess.PurchaseInvoiceEntityKey)
-                            {
-                                <span class="badge @AccountingLabels.InvoiceBadge(status)">@AccountingLabels.InvoiceStatus(status)</span>
-                            }
-                            else if (item.EntityKey is AccountingAccess.ReceiptEntityKey or AccountingAccess.DisbursementEntityKey)
-                            {
-                                <span class="badge @AccountingLabels.PaymentBadge(status)">@AccountingLabels.PaymentStatus(status)</span>
-                            }
-                            else if (item.EntityKey is LogisticsAccess.TransportRequestEntityKey or LogisticsAccess.ShipmentEntityKey)
-                            {
-                                <span class="badge @LogisticsLabels.CargoStatusBadge(status)">@LogisticsLabels.CargoStatus(item.EntityKey == LogisticsAccess.ShipmentEntityKey ? LogisticsLabels.Shipments : LogisticsLabels.Requests, status)</span>
-                            }
-                            else if (item.EntityKey == WarehouseAccess.CustomsDeclarationEntityKey)
-                            {
-                                <span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, status))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, status)</span>
-                            }
-                            else if (item.EntityKey == ContractsAccess.ContractEntityKey)
-                            {
-                                <span class="badge stage-@ContractLabels.EffectiveBadge(status)">@ContractLabels.Label(ContractLabels.Effectives, status)</span>
-                            }
-                            else if (item.EntityKey == SupportAccess.TicketEntityKey)
-                            {
-                                <span class="badge stage-@SupportLabels.StatusBadge(status)">@SupportLabels.Label(SupportLabels.Statuses, status)</span>
-                            }
-                            else if (item.EntityKey == EmailBccLabels.EntityKey)
-                            {
-                                <span class="badge @EmailBccLabels.AuthBadge(status)">@EmailBccLabels.AuthName(status)</span>
-                            }
-                            else if (item.EntityKey == MarketingTimelineKeys.Delivery)
-                            {
-                                <span class="timeline-meta">@MarketingLabels.DeliveryStatus(status)</span>
-                            }
-                            else if (item.EntityKey == MarketingTimelineKeys.Response)
-                            {
-                                <span class="timeline-meta">@MarketingLabels.ResponseStatus(status)</span>
-                            }
-                            else if (family is not null)
-                            {
-                                <span class="timeline-meta">@ActivityLabels.Status(family, status)</span>
-                            }
-                        }
+                <div class="summary" role="group" aria-label="@Texts.Get("crm.timeline.summary.aria")">
+                    <div class="summary-item">
+                        <span>@Texts.Get("crm.timeline.summary.last")</span>
+                        <strong>@(summary.LastEntryAt is { } last ? CrmLabels.Time(last) : "—")</strong>
+                        <small>@(summary.LastEntryEntityKey is { } lastKey ? KindOf(lastKey, null) : string.Empty)</small>
                     </div>
-                </li>
+                    @foreach (var open in summary.Open)
+                    {
+                        <div class="summary-item">
+                            <span>@OpenLabel(open.Source)</span>
+                            <strong>@open.Count</strong>
+                        </div>
+                    }
+                </div>
             }
-        </ol>
+            @if (items.Count == 0)
+            {
+                <EmptyState Compact="true" Title="@Texts.Get(selected.Count == 0 ? "crm.timeline.empty" : "crm.timeline.emptyFiltered")" />
+            }
+            else
+            {
+                <ol class="activity-timeline">
+                    @foreach (var item in items)
+                    {
+                        var family = item.EntityKey == CrmEntityKeys.Activity && item.Type is { } type ? ActivityLabels.Family(Lookups, type) : null;
+                        <li class="timeline-item @(family is null ? null : $"fam-{family}")">
+                            <span class="timeline-icon" aria-hidden="true"><AppIcon Name="@Icon(item, family)" Size="16" /></span>
+                            <div class="timeline-body">
+                                @* Başlığı boş satır (numarasız taslak fatura, plakası gösterilmeyen bakım) kayıt türünün adıyla çizilir; bağlantı kaybolmaz. *@
+                                @if (Href(item) is { } href)
+                                {
+                                    <a href="@href"><strong>@TitleOf(item)</strong></a>
+                                }
+                                else
+                                {
+                                    <strong>@TitleOf(item)</strong>
+                                }
+                                <span class="timeline-meta">
+                                    @Kind(item)
+                                    @if (item.Reference is { Length: > 0 } reference) { <text> · @reference</text> }
+                                    @if (item.OwnerId is not null) { <text> · @Lookups.MemberName(item.OwnerId)</text> }
+                                </span>
+                                <span class="timeline-meta">@CrmLabels.Time(item.OccurredAt)</span>
+                                @if (item.Status is { } status)
+                                {
+                                    @if (item.EntityKey is CrmEntityKeys.Opportunity or CrmTimelineKeys.OpportunityClosed)
+                                    {
+                                        <span class="badge stage-@status.ToLowerInvariant()">@CrmText.OpportunityStatusName(status)</span>
+                                    }
+                                    else if (item.EntityKey is CrmEntityKeys.Quote or CrmTimelineKeys.QuoteAccepted or CrmTimelineKeys.QuoteOutcome)
+                                    {
+                                        <span class="badge stage-@QuoteLabels.StatusBadge(status)">@QuoteLabels.Label(QuoteLabels.Statuses, status)</span>
+                                    }
+                                    else if (item.EntityKey == OrdersAccess.OrderEntityKey)
+                                    {
+                                        <span class="badge stage-@OrderLabels.StatusBadge(status)">@OrderLabels.Label(OrderLabels.Statuses, status)</span>
+                                    }
+                                    else if (item.EntityKey is AccountingAccess.SalesInvoiceEntityKey or AccountingAccess.PurchaseInvoiceEntityKey)
+                                    {
+                                        <span class="badge @AccountingLabels.InvoiceBadge(status)">@AccountingLabels.InvoiceStatus(status)</span>
+                                    }
+                                    else if (item.EntityKey is AccountingAccess.ReceiptEntityKey or AccountingAccess.DisbursementEntityKey)
+                                    {
+                                        <span class="badge @AccountingLabels.PaymentBadge(status)">@AccountingLabels.PaymentStatus(status)</span>
+                                    }
+                                    else if (item.EntityKey is LogisticsAccess.TransportRequestEntityKey or LogisticsAccess.ShipmentEntityKey)
+                                    {
+                                        <span class="badge @LogisticsLabels.CargoStatusBadge(status)">@LogisticsLabels.CargoStatus(item.EntityKey == LogisticsAccess.ShipmentEntityKey ? LogisticsLabels.Shipments : LogisticsLabels.Requests, status)</span>
+                                    }
+                                    else if (item.EntityKey == WarehouseAccess.CustomsDeclarationEntityKey)
+                                    {
+                                        <span class="badge @WarehouseLabels.DeclarationBadge(Lookups.CategoryOf(WarehouseAccess.DeclarationStatusList, status))">@Lookups.Label(WarehouseAccess.DeclarationStatusList, status)</span>
+                                    }
+                                    else if (item.EntityKey == ContractsAccess.ContractEntityKey)
+                                    {
+                                        <span class="badge stage-@ContractLabels.EffectiveBadge(status)">@ContractLabels.Label(ContractLabels.Effectives, status)</span>
+                                    }
+                                    else if (item.EntityKey == SupportAccess.TicketEntityKey)
+                                    {
+                                        <span class="badge stage-@SupportLabels.StatusBadge(status)">@SupportLabels.Label(SupportLabels.Statuses, status)</span>
+                                    }
+                                    else if (item.EntityKey == EmailBccLabels.EntityKey)
+                                    {
+                                        <span class="badge @EmailBccLabels.AuthBadge(status)">@EmailBccLabels.AuthName(status)</span>
+                                    }
+                                    else if (item.EntityKey == MarketingTimelineKeys.Delivery)
+                                    {
+                                        <span class="timeline-meta">@MarketingLabels.DeliveryStatus(status)</span>
+                                    }
+                                    else if (item.EntityKey == MarketingTimelineKeys.Response)
+                                    {
+                                        <span class="timeline-meta">@MarketingLabels.ResponseStatus(status)</span>
+                                    }
+                                    else if (family is not null)
+                                    {
+                                        <span class="timeline-meta">@ActivityLabels.Status(family, status)</span>
+                                    }
+                                }
+                            </div>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
         @if (nextBefore is not null)
         {
             <button type="button" class="btn btn-tonal btn-sm" disabled="@loading" aria-busy="@(loading ? "true" : null)" @onclick="LoadMoreAsync">
                 @Texts.Get("crm.timeline.more")
             </button>
         }
-        <p class="small text-muted">@Texts.Get("crm.timeline.note")</p>
+        @if (items.Count > 0)
+        {
+            <p class="small text-muted">@Texts.Get("crm.timeline.note")</p>
+        }
     }
 </section>
 

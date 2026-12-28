@@ -165,11 +165,6 @@
                         </FormSection>
                         }
 
-                        @if (company.PartyId is { } partyId)
-                        {
-                            <PartyRelationshipsSection PartyId="partyId" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" />
-                        }
-
                         @* Adresler, telefon/e-posta ve lokasyonlar (ADR-0012): yazma izni olanlar için formun İletişim sekmesindedir; yalnızca okuyanlar için burada salt okunur listelenir. *@
                         @if (!Session.Can(CrmAccess.CompaniesWrite))
                         {
@@ -186,167 +181,187 @@
                 @if (tabs.Rendered(TabRelations))
                 {
                     <div role="tabpanel" id="tabpanel-@TabRelations" aria-labelledby="tab-@TabRelations" class="record-tabpanel" hidden="@tabs.Hidden(TabRelations)">
-                        @if (Session.Can(CrmAccess.ContactsRead))
-                        {
-                            <section class="detail-section">
-                                <div class="section-header">
-                                    <h2>@Texts.Get("crm.company.people.title")</h2>
-                                    @if (Session.Can(CrmAccess.ContactsWrite))
-                                    {
-                                        <button type="button" class="btn btn-primary btn-sm" @onclick="OpenAddPerson"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.company.people.add")</button>
-                                    }
-                                </div>
-                                @if (links is { Count: > 0 })
-                                {
-                                    <ul class="item-list">
-                                        @foreach (var link in links)
+                        <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.relations")">
+                            @if (Session.Can(CrmAccess.ContactsRead))
+                            {
+                                <section class="detail-section">
+                                    <div class="section-header">
+                                        <h2>@Texts.Get("crm.company.people.title")</h2>
+                                        @if (Session.Can(CrmAccess.ContactsWrite))
                                         {
-                                            <li class="@(link.IsActive ? null : "done")">
-                                                <div class="item-main">
-                                                    <strong><a href="crm/kisiler/@link.ContactId">@link.ContactName</a></strong>
-                                                    <span>
-                                                        @if (link.IsPrimary) { <span class="badge status-customer">@Texts.Get("crm.company.people.primary")</span><text> </text> }
-                                                        @if (link.IsDecisionMaker) { <span class="badge tag">@Texts.Get("crm.company.people.decisionMaker")</span><text> </text> }
-                                                        @link.JobTitle
-                                                        @if (link.Department is { } department) { <text> · @department</text> }
-                                                        @foreach (var role in link.Roles) { <span class="badge tag">@RelationshipRoleNames.Of(role)</span><text> </text> }
-                                                        @if (!link.IsActive) { <text> · @Texts.Get("crm.company.people.ended", link.EndDate)</text> }
-                                                    </span>
-                                                </div>
-                                                @if (Session.Can(CrmAccess.ContactsWrite))
-                                                {
-                                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenLink(link)" />
-                                                    @if (link.IsActive)
-                                                    {
-                                                        <IconAction Icon="unlink" Label="@Texts.Get("crm.company.people.end")" Disabled="@busy" OnClick="() => EndLinkAsync(link)" />
-                                                    }
-                                                }
-                                            </li>
+                                            <button type="button" class="btn btn-primary btn-sm" @onclick="OpenAddPerson"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.company.people.add")</button>
                                         }
-                                    </ul>
-                                }
-                                else if (links is not null)
-                                {
-                                    <EmptyState Compact="true" Title="@Texts.Get("crm.company.people.none")" />
-                                }
-                                <Pager Page="contactPage" PageSize="ListSize" TotalCount="contactTotal" PageChanged="ContactPageChanged" />
-                            </section>
-                        }
+                                    </div>
+                                    @if (links is { Count: > 0 })
+                                    {
+                                        <ul class="item-list">
+                                            @foreach (var link in links)
+                                            {
+                                                <li class="@(link.IsActive ? null : "done")">
+                                                    <div class="item-main">
+                                                        <strong><a href="crm/kisiler/@link.ContactId">@link.ContactName</a></strong>
+                                                        <span>
+                                                            @if (link.IsPrimary) { <span class="badge status-customer">@Texts.Get("crm.company.people.primary")</span><text> </text> }
+                                                            @if (link.IsDecisionMaker) { <span class="badge tag">@Texts.Get("crm.company.people.decisionMaker")</span><text> </text> }
+                                                            @link.JobTitle
+                                                            @if (link.Department is { } department) { <text> · @department</text> }
+                                                            @foreach (var role in link.Roles) { <span class="badge tag">@RelationshipRoleNames.Of(role)</span><text> </text> }
+                                                            @if (!link.IsActive) { <text> · @Texts.Get("crm.company.people.ended", link.EndDate)</text> }
+                                                        </span>
+                                                    </div>
+                                                    @if (Session.Can(CrmAccess.ContactsWrite))
+                                                    {
+                                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenLink(link)" />
+                                                        @if (link.IsActive)
+                                                        {
+                                                            <IconAction Icon="unlink" Label="@Texts.Get("crm.company.people.end")" Disabled="@busy" OnClick="() => EndLinkAsync(link)" />
+                                                        }
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else if (links is not null)
+                                    {
+                                        <EmptyState Compact="true" Title="@Texts.Get("crm.company.people.none")" />
+                                    }
+                                    <Pager Page="contactPage" PageSize="ListSize" TotalCount="contactTotal" PageChanged="ContactPageChanged" />
+                                </section>
+                            }
 
                             <CompanyRelationsSection CompanyId="Id" CompanyName="@company.Name" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" Lookups="Lookups" />
+
+                            @if (company.PartyId is { } partyId)
+                            {
+                                <PartyRelationshipsSection PartyId="partyId" CanWrite="Session.Can(CrmAccess.CompaniesWrite)" />
+                            }
+                        </div>
                     </div>
                 }
 
                 @if (tabs.Rendered(TabSales))
                 {
                     <div role="tabpanel" id="tabpanel-@TabSales" aria-labelledby="tab-@TabSales" class="record-tabpanel" hidden="@tabs.Hidden(TabSales)">
-                        @if (Session.Can(CrmAccess.OpportunitiesRead))
-                        {
-                            <section class="detail-section">
-                                <div class="section-header">
-                                    <h2>@Texts.Get("crm.opportunities.title")</h2>
-                                    @if (Session.Can(CrmAccess.OpportunitiesWrite) && !editingOpportunity)
-                                    {
-                                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenOpportunity(null)">@Texts.Get("crm.company.opps.add")</button>
-                                    }
-                                </div>
-                                @if (opportunities is { Count: > 0 })
-                                {
-                                    <ul class="item-list">
-                                        @foreach (var opportunity in opportunities)
+                        <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.sales")">
+                            @if (Session.Can(CrmAccess.OpportunitiesRead))
+                            {
+                                <section class="detail-section">
+                                    <div class="section-header">
+                                        <h2>@Texts.Get("crm.opportunities.title")</h2>
+                                        @if (Session.Can(CrmAccess.OpportunitiesWrite) && !editingOpportunity)
                                         {
-                                            <li>
-                                                <div class="item-main">
-                                                    <a href="crm/firsatlar/@opportunity.Id"><strong>@opportunity.Title</strong></a>
-                                                    <span>
-                                                        <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, opportunity.Stage)">@Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage)</span>
-                                                        @if (Lookups.ShowsStatusBeside(opportunity.Stage, opportunity.Status)) { <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span> }
-                                                        @if (opportunity.Amount is { } amount) { <text> @CrmLabels.Amount(amount, opportunity.Currency)</text> }
-                                                        @if (opportunity.Probability is { } probability) { <text> · %@probability</text> }
-                                                        @if (opportunity.OwnerId is not null) { <text> · @Lookups.MemberName(opportunity.OwnerId)</text> }
-                                                    </span>
-                                                    @if (opportunity.Status == OpportunityStatus.Lost && opportunity.LossReason is { } lossReason)
-                                                    {
-                                                        <span>@Texts.Get("crm.company.opps.reason", Lookups.Label(CrmLists.OpportunityLossReason, lossReason))@(opportunity.LostReason is { } reason ? $" · {reason}" : null)</span>
-                                                    }
-                                                </div>
-                                                @if (Session.Can(CrmAccess.OpportunitiesWrite))
-                                                {
-                                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenOpportunity(opportunity)" />
-                                                }
-                                            </li>
+                                            <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenOpportunity(null)">@Texts.Get("crm.company.opps.add")</button>
                                         }
-                                    </ul>
-                                }
-                                else if (opportunities is not null)
-                                {
-                                    <EmptyState Compact="true" Title="@Texts.Get("crm.company.opps.none")" />
-                                }
-                                <Pager Page="opportunityPage" PageSize="ListSize" TotalCount="opportunityTotal" PageChanged="OpportunityPageChanged" />
-                            </section>
-                        }
+                                    </div>
+                                    @if (opportunities is { Count: > 0 })
+                                    {
+                                        <ul class="item-list">
+                                            @foreach (var opportunity in opportunities)
+                                            {
+                                                <li>
+                                                    <div class="item-main">
+                                                        <a href="crm/firsatlar/@opportunity.Id"><strong>@opportunity.Title</strong></a>
+                                                        <span>
+                                                            <span class="badge stage-@Lookups.Badge(CrmLists.OpportunityStage, opportunity.Stage)">@Lookups.Label(CrmLists.OpportunityStage, opportunity.Stage)</span>
+                                                            @if (Lookups.ShowsStatusBeside(opportunity.Stage, opportunity.Status)) { <span class="badge stage-@opportunity.Status.ToLowerInvariant()">@CrmText.OpportunityStatusName(opportunity.Status)</span> }
+                                                            @if (opportunity.Amount is { } amount) { <text> @CrmLabels.Amount(amount, opportunity.Currency)</text> }
+                                                            @if (opportunity.Probability is { } probability) { <text> · %@probability</text> }
+                                                            @if (opportunity.OwnerId is not null) { <text> · @Lookups.MemberName(opportunity.OwnerId)</text> }
+                                                        </span>
+                                                        @if (opportunity.Status == OpportunityStatus.Lost && opportunity.LossReason is { } lossReason)
+                                                        {
+                                                            <span>@Texts.Get("crm.company.opps.reason", Lookups.Label(CrmLists.OpportunityLossReason, lossReason))@(opportunity.LostReason is { } reason ? $" · {reason}" : null)</span>
+                                                        }
+                                                    </div>
+                                                    @if (Session.Can(CrmAccess.OpportunitiesWrite))
+                                                    {
+                                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenOpportunity(opportunity)" />
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else if (opportunities is not null)
+                                    {
+                                        <EmptyState Compact="true" Title="@Texts.Get("crm.company.opps.none")" />
+                                    }
+                                    <Pager Page="opportunityPage" PageSize="ListSize" TotalCount="opportunityTotal" PageChanged="OpportunityPageChanged" />
+                                </section>
+                            }
 
                             <RelatedLeads CompanyId="Id" />
                             <RelatedContracts Title="@Texts.Get("crm.company.contracts")" PartyId="company.PartyId" />
                             <RelatedOrders Title="@Texts.Get("crm.company.orders")" PartyId="company.PartyId" />
+                            <RelatedCampaigns TargetId="company.PartyId" />
+                        </div>
+                    </div>
+                }
+
+                @if (tabs.Rendered(TabOperations))
+                {
+                    <div role="tabpanel" id="tabpanel-@TabOperations" aria-labelledby="tab-@TabOperations" class="record-tabpanel" hidden="@tabs.Hidden(TabOperations)">
+                        <div class="scroll-frame" data-label="@Texts.Get("crm.company.tab.operations")">
+                            @* Diğer modüllerin firmaya bağlı kayıtları; kapalı modülün ya da izni olmayan kaydın bölümü çizilmez. *@
                             <RelatedInvoices Title="@Texts.Get("crm.company.invoices")" PartyId="company.PartyId" />
                             <RelatedShipments Title="@Texts.Get("crm.company.shipments")" PartyId="company.PartyId" />
                             <RelatedLanes Title="@Texts.Get("crm.company.lanes")" PartyId="company.PartyId" />
                             <RelatedCustomsDeclarations Title="@Texts.Get("crm.company.customs")" PartyId="company.PartyId" />
                             <RelatedVehicles Title="@Texts.Get("crm.company.vehicles")" PartyId="company.PartyId" />
                             <RelatedTickets Title="@Texts.Get("crm.company.tickets")" PartyId="company.PartyId" />
-                            <RelatedCampaigns TargetId="company.PartyId" />
+                        </div>
                     </div>
                 }
 
                 @if (tabs.Rendered(TabActivities))
                 {
                     <div role="tabpanel" id="tabpanel-@TabActivities" aria-labelledby="tab-@TabActivities" class="record-tabpanel" hidden="@tabs.Hidden(TabActivities)">
-                        @if (Session.Can(CrmAccess.ActivitiesRead))
-                        {
-                            <section class="detail-section">
-                                <div class="section-header">
-                                    <h2>@Texts.Get("crm.activities.title")</h2>
-                                    @if (Session.Can(CrmAccess.ActivitiesWrite) && !editingActivity)
-                                    {
-                                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenActivity(null)">@Texts.Get("crm.company.acts.add")</button>
-                                    }
-                                </div>
-                                @if (activities is { Count: > 0 })
-                                {
-                                    <ul class="item-list">
-                                        @foreach (var activity in activities)
+                        <div class="scroll-frame" data-label="@Texts.Get("crm.activities.title")">
+                            @if (Session.Can(CrmAccess.ActivitiesRead))
+                            {
+                                <section class="detail-section">
+                                    <div class="section-header">
+                                        <h2>@Texts.Get("crm.activities.title")</h2>
+                                        @if (Session.Can(CrmAccess.ActivitiesWrite) && !editingActivity)
                                         {
-                                            <li class="@ActivityClass(activity)">
-                                                @if (Session.Can(CrmAccess.ActivitiesWrite) && !activity.Masked && ActivityStatus.IsOpen(activity.Status))
-                                                {
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm check" title="@Texts.Get("crm.company.acts.complete")" aria-label="@Texts.Get("crm.company.acts.complete")"
-                                                            disabled="@busy" @onclick="() => CompleteAsync(activity)">✓</button>
-                                                }
-                                                <div class="item-main">
-                                                    <strong>@activity.Subject</strong>
-                                                    <span>
-                                                        @Lookups.Label(CrmLists.ActivityType, activity.Type)
-                                                        @if (activity.DueAt is { } due) { <text> · @CrmLabels.Time(due)</text> }
-                                                        @if (activity.OwnerId is not null) { <text> · @Lookups.MemberName(activity.OwnerId)</text> }
-                                                        @if (!ActivityStatus.IsOpen(activity.Status)) { <text> · @ActivityLabels.Status(ActivityLabels.Family(Lookups, activity.Type), activity.Status)</text> }
-                                                    </span>
-                                                </div>
-                                                @if (Session.Can(CrmAccess.ActivitiesWrite))
-                                                {
-                                                    <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenActivity(activity)" />
-                                                }
-                                            </li>
+                                            <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenActivity(null)">@Texts.Get("crm.company.acts.add")</button>
                                         }
-                                    </ul>
-                                }
-                                else if (activities is not null)
-                                {
-                                    <EmptyState Compact="true" Title="@Texts.Get("crm.company.acts.none")" />
-                                }
-                                <Pager Page="activityPage" PageSize="ListSize" TotalCount="activityTotal" PageChanged="ActivityPageChanged" />
-                            </section>
-                        }
+                                    </div>
+                                    @if (activities is { Count: > 0 })
+                                    {
+                                        <ul class="item-list">
+                                            @foreach (var activity in activities)
+                                            {
+                                                <li class="@ActivityClass(activity)">
+                                                    @if (Session.Can(CrmAccess.ActivitiesWrite) && !activity.Masked && ActivityStatus.IsOpen(activity.Status))
+                                                    {
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm check" title="@Texts.Get("crm.company.acts.complete")" aria-label="@Texts.Get("crm.company.acts.complete")"
+                                                                disabled="@busy" @onclick="() => CompleteAsync(activity)">✓</button>
+                                                    }
+                                                    <div class="item-main">
+                                                        <strong>@activity.Subject</strong>
+                                                        <span>
+                                                            @Lookups.Label(CrmLists.ActivityType, activity.Type)
+                                                            @if (activity.DueAt is { } due) { <text> · @CrmLabels.Time(due)</text> }
+                                                            @if (activity.OwnerId is not null) { <text> · @Lookups.MemberName(activity.OwnerId)</text> }
+                                                            @if (!ActivityStatus.IsOpen(activity.Status)) { <text> · @ActivityLabels.Status(ActivityLabels.Family(Lookups, activity.Type), activity.Status)</text> }
+                                                        </span>
+                                                    </div>
+                                                    @if (Session.Can(CrmAccess.ActivitiesWrite))
+                                                    {
+                                                        <IconAction Icon="square-pen" Label="@Texts.Get("common.edit")" OnClick="() => OpenActivity(activity)" />
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else if (activities is not null)
+                                    {
+                                        <EmptyState Compact="true" Title="@Texts.Get("crm.company.acts.none")" />
+                                    }
+                                    <Pager Page="activityPage" PageSize="ListSize" TotalCount="activityTotal" PageChanged="ActivityPageChanged" />
+                                </section>
+                            }
+                        </div>
                     </div>
                 }
 
@@ -428,6 +443,7 @@
     private const string TabGeneral = "genel";
     private const string TabRelations = "iliskiler";
     private const string TabSales = "satis";
+    private const string TabOperations = "operasyon";
     private const string TabActivities = "aktiviteler";
     private const string TabNotes = "notlar";
     private const string TabTimeline = "zaman-cizelgesi";
@@ -516,6 +532,11 @@
                 list.Add(new(TabSales, Texts.Get("crm.company.tab.sales"), Session.Can(CrmAccess.OpportunitiesRead) ? (int?)opportunityTotal : null));
             }
 
+            if (HasOperations)
+            {
+                list.Add(new(TabOperations, Texts.Get("crm.company.tab.operations")));
+            }
+
             if (Session.Can(CrmAccess.ActivitiesRead))
             {
                 list.Add(new(TabActivities, Texts.Get("crm.activities.title"), activityTotal));
@@ -529,6 +550,14 @@
             return list;
         }
     }
+
+    /// <summary>Operasyon sekmesinde çizilecek en az bir bölüm var: firma ortak kayda bağlı, modül açık ve okuma izni verilmiş.</summary>
+    private bool HasOperations => company?.PartyId is not null
+        && ((Session.IsModuleEnabled(AccountingAccess.ModuleKey) && Session.IsFeatureOpen(AccountingAccess.SalesInvoicesFeature) && Session.Can(AccountingAccess.SalesInvoicesRead))
+            || (Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && (Session.Can(LogisticsAccess.ShipmentsRead) || Session.Can(LogisticsAccess.LanesRead)))
+            || (Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && (Session.Can(WarehouseAccess.DeclarationsRead) || Session.Can(WarehouseAccess.LotsRead)))
+            || (Session.IsModuleEnabled(FleetAccess.ModuleKey) && Session.Can(FleetAccess.VehiclesRead))
+            || (Session.IsModuleEnabled(SupportAccess.ModuleKey) && Session.Can(SupportAccess.TicketsRead)));
 
     /// <summary>Özet kartındaki avatar için adın ilk iki kelimesinin baş harfleri.</summary>
     private static string Initials(string name) =>

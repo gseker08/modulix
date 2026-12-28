@@ -1,19 +1,19 @@
 @* Firma ilişkileri (ADR-0029 K9): ilişki rolleri, müşteri sektörü ve hizmet ihtiyacı. Üç alan ortak firma kaydındadır (core.party),
    bu yüzden CRM'e özgü değil genel kayıt uç noktasıyla okunur ve yazılır (izin, kapsam ve denetim kaydı kayıt hattından gelir).
-   Seçenekler katalogdan gelir: roller platform kataloğundan, sektör ve ihtiyaç aktif faaliyet ağacından. Sayfa içi küçük eylem formudur.
+   Seçenekler katalogdan gelir: roller platform kataloğundan, sektör ve ihtiyaç aktif faaliyet ağacından. Düzenleme formu pencerede açılır.
    Üç liste de formda etiket olarak durur; seçim atama penceresinde (PickDialog, faaliyetlerde ActivityCodePicker) yapılır. *@
 @using System.Text.Json.Nodes
 @inject ApiClient Api
 
 <FormSection Title="@Texts.Get("crm.contact.companies.title")" Icon="layers" Description="@Texts.Get("crm.party.description")">
     <Actions>
-        @if (CanWrite && !editing && party is not null)
+        @if (CanWrite && party is not null)
         {
             <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartEdit">@Texts.Get("common.edit")</button>
         }
     </Actions>
     <ChildContent>
-        @if (message is not null)
+        @if (message is not null && !editing)
         {
             <div class="alert alert-danger" role="alert">@message</div>
         }
@@ -24,97 +24,6 @@
             {
                 <LoadingState />
             }
-        }
-        else if (editing)
-        {
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <fieldset>
-                    <legend class="form-label">@Texts.Get("crm.link.editor.roles")</legend>
-                    @if (roles.Count > 0)
-                    {
-                        <div class="assigned-tags">
-                            @foreach (var code in roles)
-                            {
-                                var name = RoleLabel(code);
-                                <button type="button" class="badge tag pick-chip" aria-label="@Texts.Get("pick.remove", name)" @onclick="() => roles.Remove(code)">
-                                    @name
-                                    <AppIcon Name="x" Size="12" />
-                                </button>
-                            }
-                        </div>
-                    }
-                    <div>
-                        <button type="button" class="btn btn-tonal" @onclick="() => pickingRoles = true">
-                            <AppIcon Name="plus" Size="16" /> @Texts.Get("crm.party.chooseRoles")
-                        </button>
-                    </div>
-                    <FieldError Field="relationshipRoles" Errors="errors" />
-
-                    @* Seçili her rol için ilişkinin durumu: durum seçilirse kayıt açılır; mevcut kayıtta durum zorunludur. *@
-                    @foreach (var code in roles)
-                    {
-                        var rel = RelationOf(code);
-                        var relErrors = relationErrors.GetValueOrDefault(code);
-                        <div class="mt-2">
-                            <strong>@RoleName(code)</strong>
-                            <div class="form-grid">
-                                <div>
-                                    <label class="form-label" for="@($"rel-status-{code}")">@Texts.Get("common.field.status")</label>
-                                    <select id="@($"rel-status-{code}")" class="form-select" @bind="rel.Status">
-                                        @if (rel.Id is null)
-                                        {
-                                            <option value="">@Texts.Get("crm.party.noRecord")</option>
-                                        }
-                                        @foreach (var (key, label) in StatusLabels)
-                                        {
-                                            <option value="@key">@label</option>
-                                        }
-                                    </select>
-                                    <FieldError Field="status" Errors="relErrors" />
-                                </div>
-                                <div>
-                                    <label class="form-label" for="@($"rel-start-{code}")">@Texts.Get("crm.link.editor.start")</label>
-                                    <input id="@($"rel-start-{code}")" class="form-control" type="date" value="@rel.Start" @onchange="e => rel.Start = e.Value?.ToString() ?? string.Empty" />
-                                    <FieldError Field="startDate" Errors="relErrors" />
-                                </div>
-                                <div>
-                                    <label class="form-label" for="@($"rel-end-{code}")">@Texts.Get("crm.party.end")</label>
-                                    <input id="@($"rel-end-{code}")" class="form-control" type="date" value="@rel.End" @onchange="e => rel.End = e.Value?.ToString() ?? string.Empty" />
-                                    <FieldError Field="endDate" Errors="relErrors" />
-                                </div>
-                                <div class="span-all">
-                                    <label class="form-label" for="@($"rel-notes-{code}")">@Texts.Get("crm.party.note")</label>
-                                    <input id="@($"rel-notes-{code}")" class="form-control" maxlength="1000" @bind="rel.Notes" />
-                                    <FieldError Field="notes" Errors="relErrors" />
-                                    <FieldError Field="roleCode" Errors="relErrors" />
-                                </div>
-                            </div>
-                        </div>
-                    }
-                </fieldset>
-
-                <fieldset class="mt-3">
-                    <legend class="form-label">@Texts.Get("crm.companies.filter.sector")</legend>
-                    <p class="text-muted">@Texts.Get("crm.party.sectorHelp")</p>
-                    <ActivityCodePicker Id="party-sectors" Title="@Texts.Get("crm.companies.filter.sector")" Selected="[.. sectors]" SelectedChanged="codes => Replace(sectors, codes)" />
-                    <FieldError Field="customerSectors" Errors="errors" />
-                </fieldset>
-
-                <fieldset class="mt-3">
-                    <legend class="form-label">@Texts.Get("crm.companies.filter.need")</legend>
-                    <p class="text-muted">@Texts.Get("crm.party.needHelp")</p>
-                    <ActivityCodePicker Id="party-needs" Title="@Texts.Get("crm.companies.filter.need")" ActivitiesOnly="true" Selected="[.. needs]" SelectedChanged="codes => Replace(needs, codes)" />
-                    <FieldError Field="serviceNeeds" Errors="errors" />
-                </fieldset>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary btn-sm" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
-                </div>
-            </form>
-
-            <PickDialog TKey="string" Open="pickingRoles" Title="@Texts.Get("crm.link.editor.roles")" SearchPlaceholder="@Texts.Get("crm.party.searchRoles")"
-                        Icon="users" Items="RoleItems" Selected="roles" SaveLabel="@Texts.Get("pick.apply")" OnSave="ApplyRoles" OnClose="() => pickingRoles = false" />
         }
         else
         {
@@ -138,6 +47,101 @@
         }
     </ChildContent>
 </FormSection>
+
+@if (editing)
+{
+    <RecordDialog Label="@Texts.Get("crm.contact.companies.title")" Message="@message" OnClose="Cancel">
+        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <h2>@Texts.Get("crm.contact.companies.title")</h2>
+            <fieldset>
+                <legend class="form-label">@Texts.Get("crm.link.editor.roles")</legend>
+                @if (roles.Count > 0)
+                {
+                    <div class="assigned-tags">
+                        @foreach (var code in roles)
+                        {
+                            var name = RoleLabel(code);
+                            <button type="button" class="badge tag pick-chip" aria-label="@Texts.Get("pick.remove", name)" @onclick="() => roles.Remove(code)">
+                                @name
+                                <AppIcon Name="x" Size="12" />
+                            </button>
+                        }
+                    </div>
+                }
+                <div>
+                    <button type="button" class="btn btn-tonal" @onclick="() => pickingRoles = true">
+                        <AppIcon Name="plus" Size="16" /> @Texts.Get("crm.party.chooseRoles")
+                    </button>
+                </div>
+                <FieldError Field="relationshipRoles" Errors="errors" />
+
+                @* Seçili her rol için ilişkinin durumu: durum seçilirse kayıt açılır; mevcut kayıtta durum zorunludur. *@
+                @foreach (var code in roles)
+                {
+                    var rel = RelationOf(code);
+                    var relErrors = relationErrors.GetValueOrDefault(code);
+                    <div class="mt-2">
+                        <strong>@RoleName(code)</strong>
+                        <div class="form-grid">
+                            <div>
+                                <label class="form-label" for="@($"rel-status-{code}")">@Texts.Get("common.field.status")</label>
+                                <select id="@($"rel-status-{code}")" class="form-select" @bind="rel.Status">
+                                    @if (rel.Id is null)
+                                    {
+                                        <option value="">@Texts.Get("crm.party.noRecord")</option>
+                                    }
+                                    @foreach (var (key, label) in StatusLabels)
+                                    {
+                                        <option value="@key">@label</option>
+                                    }
+                                </select>
+                                <FieldError Field="status" Errors="relErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="@($"rel-start-{code}")">@Texts.Get("crm.link.editor.start")</label>
+                                <input id="@($"rel-start-{code}")" class="form-control" type="date" value="@rel.Start" @onchange="e => rel.Start = e.Value?.ToString() ?? string.Empty" />
+                                <FieldError Field="startDate" Errors="relErrors" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="@($"rel-end-{code}")">@Texts.Get("crm.party.end")</label>
+                                <input id="@($"rel-end-{code}")" class="form-control" type="date" value="@rel.End" @onchange="e => rel.End = e.Value?.ToString() ?? string.Empty" />
+                                <FieldError Field="endDate" Errors="relErrors" />
+                            </div>
+                            <div class="span-all">
+                                <label class="form-label" for="@($"rel-notes-{code}")">@Texts.Get("crm.party.note")</label>
+                                <input id="@($"rel-notes-{code}")" class="form-control" maxlength="1000" @bind="rel.Notes" />
+                                <FieldError Field="notes" Errors="relErrors" />
+                                <FieldError Field="roleCode" Errors="relErrors" />
+                            </div>
+                        </div>
+                    </div>
+                }
+            </fieldset>
+
+            <fieldset class="mt-3">
+                <legend class="form-label">@Texts.Get("crm.companies.filter.sector")</legend>
+                <p class="text-muted">@Texts.Get("crm.party.sectorHelp")</p>
+                <ActivityCodePicker Id="party-sectors" Title="@Texts.Get("crm.companies.filter.sector")" Selected="[.. sectors]" SelectedChanged="codes => Replace(sectors, codes)" />
+                <FieldError Field="customerSectors" Errors="errors" />
+            </fieldset>
+
+            <fieldset class="mt-3">
+                <legend class="form-label">@Texts.Get("crm.companies.filter.need")</legend>
+                <p class="text-muted">@Texts.Get("crm.party.needHelp")</p>
+                <ActivityCodePicker Id="party-needs" Title="@Texts.Get("crm.companies.filter.need")" ActivitiesOnly="true" Selected="[.. needs]" SelectedChanged="codes => Replace(needs, codes)" />
+                <FieldError Field="serviceNeeds" Errors="errors" />
+            </fieldset>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">@Texts.Get("common.dismiss")</button>
+            </div>
+        </form>
+    </RecordDialog>
+
+    <PickDialog TKey="string" Open="pickingRoles" Title="@Texts.Get("crm.link.editor.roles")" SearchPlaceholder="@Texts.Get("crm.party.searchRoles")"
+                Icon="users" Items="RoleItems" Selected="roles" SaveLabel="@Texts.Get("pick.apply")" OnSave="ApplyRoles" OnClose="() => pickingRoles = false" />
+}
 
 @code {
     /// <summary>Ortak firma kaydının (core.party) kimliği: CRM firmasında <c>PartyId</c>.</summary>
