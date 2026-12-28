@@ -1,0 +1,7 @@
+@* Sayfa gövdesini sarar; MainLayout'un verdiği @key değişince sayfa bileşeni baştan kurulur (NewRecordPageKey). *@
+@ChildContent
+
+@code {
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

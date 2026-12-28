@@ -1,0 +1,14 @@
+@* Kayıt detayı başlığındaki "+ Yeni": listeye dönmeden aynı türden yeni kayıt açar (docs/design-system/component-catalog.md → NewRecordLink).
+   Oluşturma izni koşulu çağıran ekrandadır (listedeki "Yeni …" düğmesiyle aynı). Bağlantı olduğu için kaydedilmemiş değişiklik uyarısı
+   kendiliğinden çalışır. *@
+<a class="btn btn-tonal" href="@Href" title="@Title" aria-label="@Title"><AppIcon Name="plus" Size="16" /> @Texts.Get("common.new")</a>
+
+@code {
+    /// <summary>Yeni kayıt formunun adresi (<c>…/yeni</c> ya da <c>liste?yeni=1</c>).</summary>
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = "";
+
+    /// <summary>İpucu ve erişilebilir ad ("Yeni teklif" gibi).</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+}

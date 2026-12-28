@@ -81,6 +81,10 @@
                 {
                     <a class="btn btn-tonal" href="crm/teklifler/yeni?opportunityId=@Id&companyId=@opportunity.CompanyId"><span aria-hidden="true">+</span> @Texts.Get("crm.opp.newQuote")</a>
                 }
+                @if (Session.Can(CrmAccess.OpportunitiesWrite))
+                {
+                    <NewRecordLink Href="crm/firsatlar?yeni=true" Title="@Texts.Get("crm.opportunities.new")" />
+                }
             </div>
         </div>
 

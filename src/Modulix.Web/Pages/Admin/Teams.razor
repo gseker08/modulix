@@ -94,6 +94,9 @@
     private bool adding;
     private IReadOnlyDictionary<string, string[]>? errors;
 
+    /// <summary>Kayıt ekranındaki "+ Yeni" bağlantısı formu açık getirir (<c>yonetim/ekipler?yeni=1</c>).</summary>
+    [SupplyParameterFromQuery(Name = "yeni")] public string? NewRequested { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
@@ -102,6 +105,10 @@
             var result = await Api.GetAsync<List<TeamDto>>("/api/teams");
             teams = result.Value;
             message = result.Error;
+            if (!string.IsNullOrEmpty(NewRequested))
+            {
+                Start();
+            }
         }
     }
 

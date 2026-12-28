@@ -36,6 +36,10 @@
                     <span class="identity-sub"><AppIcon Name="users" Size="16" /> @Texts.Get("admin.userDetail.memberCount", role.MemberCount)</span>
                 }
             </div>
+            @if (!IsNew && Session.Can(CoreAccess.ManageRoles))
+            {
+                <NewRecordLink Href="yonetim/roller/yeni" Title="@Texts.Get("admin.roles.new")" />
+            }
             @if (role is { IsSystem: false })
             {
                 <a class="btn btn-outline-secondary" href="yonetim/roller/yeni?kopya=@role.Id">@Texts.Get("admin.roleDetail.copy")</a>

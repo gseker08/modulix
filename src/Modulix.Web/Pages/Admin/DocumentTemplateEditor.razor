@@ -40,6 +40,10 @@
                     <span class="badge tag">@TemplateText.DocumentLanguages(rows.Select(r => r.Language))</span>
                 </div>
             }
+            @if (Id is not null && Session.Can(CoreAccess.ReadTemplates))
+            {
+                <NewRecordLink Href="yonetim/sablonlar/belge/yeni" Title="@Texts.Get("templates.doc.new")" />
+            }
         </div>
 
         <Notice Text="@message" Failed="true" />

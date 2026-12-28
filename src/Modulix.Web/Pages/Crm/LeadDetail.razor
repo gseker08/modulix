@@ -69,6 +69,10 @@
                         <button type="button" class="view-menu-item is-danger" role="menuitem" disabled="@busy" @onclick="() => OpenPanel(PanelName.Disqualify)">@Texts.Get("crm.lead.disqualify")</button>
                     }
                 </HeaderActions>
+                @if (Session.Can(CrmAccess.LeadsCreate))
+                {
+                    <NewRecordLink Href="crm/leadler?yeni=1" Title="@Texts.Get("crm.leads.new")" />
+                }
                 @if (CanConvert)
                 {
                     <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => OpenPanel(PanelName.Convert)">@Texts.Get("crm.lead.convert")</button>

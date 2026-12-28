@@ -46,6 +46,7 @@
             @if (document is not null && Session.Can(CrmAccess.SalesDocumentsWrite))
             {
                 <div class="header-actions">
+                    <NewRecordLink Href="crm/satis-belgeleri/yeni" Title="@Texts.Get("crm.salesDocs.new")" />
                     <ConfirmAction Class="btn btn-outline-secondary" Disabled="@busy" Question="@Texts.Get(IsArchived ? "crm.salesDocs.unarchiveQuestion" : "crm.salesDocs.archiveQuestion", document.Name)" OnConfirm="ToggleArchiveAsync">@Texts.Get(IsArchived ? "crm.salesDocs.unarchive" : "crm.salesDocs.archive")</ConfirmAction>
                 </div>
             }

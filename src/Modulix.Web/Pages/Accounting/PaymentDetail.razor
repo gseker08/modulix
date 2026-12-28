@@ -49,6 +49,10 @@
                     </p>
                 </div>
                 <div class="form-toolbar-actions">
+                    @if (payment is not null && Session.Can(Kind.Write))
+                    {
+                        <NewRecordLink Href="@($"{Kind.Route}/yeni")" Title="@Kind.Text("new")" />
+                    }
                     @if (CanSave)
                     {
                         <UnsavedChanges IsDirty="() => dirty" />

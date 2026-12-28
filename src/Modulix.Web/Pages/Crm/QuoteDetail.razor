@@ -74,6 +74,10 @@
                         }
                     </HeaderActions>
                 }
+                @if (quote is not null && Session.Can(CrmAccess.QuotesWrite))
+                {
+                    <NewRecordLink Href="crm/teklifler/yeni" Title="@Texts.Get("crm.quotes.new")" />
+                }
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @foreach (var action in actions.Where(a => a.Allowed && IsPrimaryAction(a.Action)))
                 {

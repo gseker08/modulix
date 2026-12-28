@@ -113,7 +113,8 @@
             @* Metinler oturumla birlikte yüklenir (ADR-0034); yüklenmeden çizilen sayfa anahtar adlarını gösterirdi. *@
             @if (Session.IsLoaded)
             {
-                @Body
+                @* Kayıt ekranından aynı türün "yeni" sayfasına geçişte bileşen baştan kurulur; eski kaydın durumu taşınmaz. *@
+                <PageInstance @key="pageKey.For(Navigation.ToBaseRelativePath(Navigation.Uri))">@Body</PageInstance>
             }
         </main>
     </div>
@@ -128,6 +129,7 @@
         await Session.EnsureLoadedAsync();
     }
 
+    private readonly NewRecordPageKey pageKey = new();
     private bool companyBusy;
     private bool profileOpen;
 

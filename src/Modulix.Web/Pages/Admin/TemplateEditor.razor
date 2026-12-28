@@ -38,6 +38,10 @@
                     <span class="badge tag">@string.Join(" · ", rows.Select(r => r.Language.ToUpperInvariant()))</span>
                 </div>
             }
+            @if (Id is not null && Session.Can(CoreAccess.ReadTemplates))
+            {
+                <NewRecordLink Href="yonetim/sablonlar/yeni" Title="@Texts.Get("templates.new")" />
+            }
         </div>
 
         <Notice Text="@message" Failed="true" />

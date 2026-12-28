@@ -26,6 +26,10 @@
                 </p>
             </div>
             <div class="header-actions">
+                @if (Session.Can(MarketingAccess.JourneysWrite))
+                {
+                    <NewRecordLink Href="pazarlama/yolculuklar/yeni" Title="@Texts.Get("marketing.journeys.new")" />
+                }
                 <a class="btn btn-outline-secondary" href="pazarlama/yolculuklar">@Texts.Get("crm.quoteDetail.backToList")</a>
                 @if (CanPublish && journey.Status == "Draft")
                 {
