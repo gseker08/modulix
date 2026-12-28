@@ -4,7 +4,10 @@ namespace Modulix.Shared.Reporting;
 
 // Ortak rapor merkezi (/api/reports, ADR-0035 dilim 3). Rapor tanımı bir veri kümesinin bildirilmiş sütunlarından kurulur (serbest SQL ya da
 // birleştirme yoktur) ve her çalıştırma çağıranın yetkisiyle yapılır. Sabit değerler küçük harfle başlar (camelCase):
-//   işleç: equals, notEquals, greater, greaterOrEqual, less, lessOrEqual, contains, in, isEmpty, notEmpty
+//   işleç: equals, notEquals, greater, greaterOrEqual, less, lessOrEqual, contains, in, isEmpty, notEmpty, relative
+//   koşul grubu: allOf (VE), anyOf (VEYA); field boş, alt koşullar items'ta. Süzgeç listesi örtük VE'dir; en çok 20 koşul, 3 seviye
+//   göreli tarih (relative değeri): today, thisWeek, thisMonth, thisQuarter, thisYear, lastMonth, nextMonth, lastDays:N, nextDays:N (N 1-365)
+//   liste sıralaması (sort): name, name_desc, updated, updated_desc (varsayılan)
 //   toplama: count, sum, average, min, max          tarih ayrıntısı: day, month, year
 //   grafik: none, bar, line, pie                      sıralama yönü: ascending, descending
 //   sütun türü: text, number, money, date, dateTime, flag, choice, lookup
@@ -28,6 +31,9 @@ public sealed class ReportFilterDto
     public string? Value { get; set; }
 
     public List<string>? Values { get; set; }
+
+    /// <summary>Yalnızca koşul grubunda (allOf, anyOf): alt koşullar.</summary>
+    public List<ReportFilterDto>? Items { get; set; }
 }
 
 public sealed class ReportGroupDto

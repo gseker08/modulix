@@ -49,7 +49,17 @@ public enum ReportListScope
     Favorites = 4,
 }
 
-public sealed record ReportListQuery(ReportListScope Scope = ReportListScope.All, string? Search = null, int Page = 1, int PageSize = 50)
+/// <summary>Kayıtlı rapor listesinin sıralaması; varsayılan en son güncellenen ilk sıradadır.</summary>
+public enum ReportListSort
+{
+    UpdatedDescending = 1,
+    Updated = 2,
+    Name = 3,
+    NameDescending = 4,
+}
+
+public sealed record ReportListQuery(
+    ReportListScope Scope = ReportListScope.All, string? Search = null, int Page = 1, int PageSize = 50, ReportListSort Sort = ReportListSort.UpdatedDescending)
 {
     public const int MaxPageSize = 100;
 }

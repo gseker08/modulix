@@ -1,0 +1,9 @@
+@page "/crm/raporlarim"
+
+<PageTitle>@Texts.Get("nav.app.crm.my-reports") · Modulix</PageTitle>
+
+<AuthGate Module="@CrmAccess.ModuleKey" Permission="@ReportAccess.Read">
+    <PageHeader Title="@Texts.Get("nav.app.crm.my-reports")" Icon="file-text" Subtitle="@Texts.Get("reports.myReports.subtitle")" />
+
+    <SavedReportList BasePath="@ReportRoutes.CrmMine" ShowViews="true" />
+</AuthGate>

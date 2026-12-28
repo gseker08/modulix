@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Modulix.Core.Contracts.Reporting;
 
 // Ortak rapor merkezinin sözleşmeleri (ADR-0035 K1, dilim 3). Modül, raporlanabilir bir kayıt türünü veri kümesi olarak bildirir;
@@ -140,6 +142,18 @@ public enum FilterOperator
     In = 8,
     IsEmpty = 9,
     NotEmpty = 10,
+
+    /// <summary>Koşul grubu: alt koşulların tamamı (VE).</summary>
+    AllOf = 11,
+
+    /// <summary>Koşul grubu: alt koşullardan en az biri (VEYA).</summary>
+    AnyOf = 12,
+
+    /// <summary>
+    /// Göreli tarih (yalnızca tarih sütunları): değer today, thisWeek, thisMonth, thisQuarter, thisYear, lastMonth, nextMonth, lastDays:N ya da
+    /// nextDays:N. İfade olarak saklanır ve her çalıştırmada firmanın saat dilimindeki bugüne göre hesaplanır; çeyrek ve yıl takvim çeyreği/yılıdır.
+    /// </summary>
+    Relative = 13,
 }
 
 public enum Aggregation
@@ -173,8 +187,17 @@ public enum SortDirection
     Descending = 2,
 }
 
-/// <summary>Süzgeç: <see cref="Value"/> tek değer, <see cref="Values"/> yalnızca <see cref="FilterOperator.In"/> için. Tarih "yyyy-MM-dd", sayı değişmez kültür.</summary>
-public sealed record ReportFilter(string Field, FilterOperator Operator, string? Value = null, IReadOnlyList<string>? Values = null);
+/// <summary>
+/// Süzgeç: <see cref="Value"/> tek değer, <see cref="Values"/> yalnızca <see cref="FilterOperator.In"/> için. Tarih "yyyy-MM-dd", sayı değişmez kültür.
+/// İşleç <see cref="FilterOperator.AllOf"/> ya da <see cref="FilterOperator.AnyOf"/> ise düğüm bir koşul grubudur: <see cref="Field"/> ve değerler
+/// boştur, alt koşullar <see cref="Items"/>'tadır.
+/// </summary>
+public sealed record ReportFilter(
+    string Field, FilterOperator Operator, string? Value = null, IReadOnlyList<string>? Values = null, IReadOnlyList<ReportFilter>? Items = null)
+{
+    [JsonIgnore]
+    public bool IsGroup => Operator is FilterOperator.AllOf or FilterOperator.AnyOf;
+}
 
 /// <summary>Gruplama sütunu; tarih sütunlarında <see cref="Grain"/> verilir (verilmezse ay).</summary>
 public sealed record ReportGroup(string Field, DateGrain? Grain = null);
@@ -198,4 +221,13 @@ public sealed record ReportSpec(
     ChartKind Chart = ChartKind.None)
 {
     public bool IsSummary => Groups.Count > 0 || Measures.Count > 0;
+
+    /// <summary>
+    /// Koşul ağacındaki bütün yaprak (grup olmayan) koşullar. <see cref="Filters"/> örtük VE köküdür; koşulun başvurduğu sütunları arayan her yer
+    /// düz listeyi değil bunu okur.
+    /// </summary>
+    public IEnumerable<ReportFilter> Leaves() => Leaves(Filters);
+
+    private static IEnumerable<ReportFilter> Leaves(IEnumerable<ReportFilter> filters) =>
+        filters.SelectMany(f => f.IsGroup ? Leaves(f.Items ?? []) : [f]);
 }

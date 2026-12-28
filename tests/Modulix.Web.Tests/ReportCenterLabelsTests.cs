@@ -36,6 +36,7 @@ public class ReportCenterLabelsTests
         (ReportCenterLabels.AggregationGroup, ReportCenterLabels.Aggregations),
         (ReportCenterLabels.ChartGroup, ReportCenterLabels.Charts),
         (ReportCenterLabels.GrainGroup, ReportCenterLabels.Grains),
+        (ReportCenterLabels.PeriodGroup, ReportCenterLabels.Periods),
         (ReportCenterLabels.VisibilityGroup, ReportCenterLabels.Visibilities),
         (ReportCenterLabels.VisibilityBadgeGroup, ReportCenterLabels.VisibilityBadges),
         (ReportCenterLabels.DirectionGroup, ReportCenterLabels.Directions),
@@ -100,6 +101,17 @@ public class ReportCenterLabelsTests
         Assert.Equal("Queued", ReportCenterLabels.ScheduleStatus("Queued"));
         Assert.Equal("unknown", ReportCenterLabels.Kind("unknown"));
         Assert.Equal("reports.operator.notequals", ReportCenterLabels.KeyOf(ReportCenterLabels.OperatorGroup, "notEquals"));
+    }
+
+    [Fact]
+    public void Relative_date_operator_is_offered_only_for_date_columns()
+    {
+        Assert.Contains("relative", ReportCenterLabels.OperatorsFor("date"));
+        Assert.Contains("relative", ReportCenterLabels.OperatorsFor("dateTime"));
+        foreach (var kind in new[] { "text", "number", "money", "flag", "choice", "lookup", "user" })
+        {
+            Assert.DoesNotContain("relative", ReportCenterLabels.OperatorsFor(kind));
+        }
     }
 
     [Fact]

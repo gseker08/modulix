@@ -341,6 +341,21 @@ public class AppNavigationTests
     }
 
     [Fact]
+    public void My_reports_tab_of_sales_reports_follows_the_report_read_permission()
+    {
+        var nav = Nav(AllModules, [.. SalesUser, SalesAccess.ReportsRead, ReportAccess.Read]);
+
+        foreach (var path in new[] { "crm/raporlarim", "crm/raporlarim/yeni", $"crm/raporlarim/{Guid.Empty}", $"crm/raporlarim/{Guid.Empty}/duzenle" })
+        {
+            var menu = nav.Context(path)!;
+            Assert.Equal((AppCatalog.Crm, "crm.sales-reports", "crm.my-reports"), (menu.Root.Id, menu.Active.Id, menu.Tab!.Id));
+        }
+
+        var without = Nav(AllModules, [.. SalesUser, SalesAccess.ReportsRead]).Context("crm/veri-kalitesi")!;
+        Assert.DoesNotContain("Raporlarım", without.Tabs.Select(e => e.Name));
+    }
+
+    [Fact]
     public void Platform_apps_are_visible_to_platform_administrators_only()
     {
         Assert.DoesNotContain(Nav([], []).Roots(), r => r.Id == AppCatalog.Platform);

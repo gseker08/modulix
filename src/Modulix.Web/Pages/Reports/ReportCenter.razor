@@ -18,20 +18,15 @@
         }
     </PageHeader>
 
-    <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("reports.center.tabs")" Changed="OnTabChangedAsync" />
+    <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("reports.center.tabs")" Changed="_ => StateHasChanged()" />
 
     @if (tabs.Active != SchedulesTab)
     {
-    <form class="search" role="search" @onsubmit="ApplySearchAsync" @onsubmit:preventDefault>
+    <form class="search" role="search" @onsubmit="ApplySearch" @onsubmit:preventDefault>
         <label class="visually-hidden" for="rc-search">@Texts.Get("reports.center.search")</label>
         <input id="rc-search" class="form-control" type="search" maxlength="100" placeholder="@(tabs.Active == ReadyTab ? Texts.Get("reports.center.searchReady") : Texts.Get("reports.center.searchSaved"))" @bind="search" />
         <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
     </form>
-    }
-
-    @if (actionMessage is not null)
-    {
-        <div class="alert @(actionFailed ? "alert-danger" : "alert-success")" role="@(actionFailed ? "alert" : "status")">@actionMessage</div>
     }
 
     @if (tabs.Active == ReadyTab)
@@ -123,69 +118,8 @@
     }
     else
     {
-        <div id="tabpanel-@tabs.Active" role="tabpanel" aria-labelledby="tab-@tabs.Active" aria-busy="@(listLoading ? "true" : "false")">
-            <AnalyticsStatus Loading="listLoading" Error="@listError" Forbidden="listForbidden" OnRetry="() => LoadListAsync(pageNumber)" />
-
-            @if (!listLoading && listError is null && loaded)
-            {
-                @if (items.Count == 0)
-                {
-                    <EmptyState Icon="file-text" Title="@EmptyText()" />
-                }
-                else
-                {
-                    <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("reports.center.listed", totalCount)</p>
-                    <div class="table-frame">
-                        <table class="table record-table">
-                            <caption class="visually-hidden">@Texts.Get("reports.center.listed", totalCount)</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">@Texts.Get("reports.center.col.report")</th>
-                                    <th scope="col">@Texts.Get("reports.center.col.subject")</th>
-                                    <th scope="col">@Texts.Get("common.field.owner")</th>
-                                    <th scope="col">@Texts.Get("reports.center.col.sharing")</th>
-                                    <th scope="col">@Texts.Get("common.field.status")</th>
-                                    <th scope="col">@Texts.Get("reports.center.col.updated")</th>
-                                    <th scope="col"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var item in items)
-                                {
-                                    <tr>
-                                        <td data-label="@Texts.Get("reports.center.col.report")" class="primary"><a href="raporlar/@item.Id" title="@item.Description">@item.Name</a></td>
-                                        <td data-label="@Texts.Get("reports.center.col.subject")">@(item.DatasetName ?? item.DatasetKey)</td>
-                                        <td data-label="@Texts.Get("common.field.owner")">@(item.IsOwner ? Texts.Get("reports.ownerYou") : item.OwnerName ?? "—")</td>
-                                        <td data-label="@Texts.Get("reports.center.col.sharing")">@ReportCenterLabels.Visibility(item.Visibility, item.SharedWithCount)</td>
-                                        <td data-label="@Texts.Get("common.field.status")">
-                                            <span class="badge @ReportCenterLabels.HealthBadge(item.Health)">@ReportCenterLabels.Health(item.Health)</span>
-                                            @if (item.Health != "ok")
-                                            {
-                                                <div class="small text-warning-emphasis">@(item.HealthMessage ?? Texts.Get("reports.healthFallback"))</div>
-                                            }
-                                        </td>
-                                        <td data-label="@Texts.Get("reports.center.col.updated")">@CrmLabels.Time(item.UpdatedAt)</td>
-                                        <td class="actions">
-                                            <button type="button" class="btn btn-outline-secondary btn-sm report-star" aria-pressed="@(item.IsFavorite ? "true" : "false")"
-                                                    aria-label="@(item.IsFavorite ? Texts.Get("reports.center.favoriteRemoveAria", item.Name) : Texts.Get("reports.center.favoriteAddAria", item.Name))" disabled="@busy"
-                                                    @onclick="() => ToggleFavoriteAsync(item)">
-                                                <span aria-hidden="true">@(item.IsFavorite ? "★" : "☆")</span>
-                                            </button>
-                                            @if (item.IsOwner && Session.Can(ReportAccess.Manage))
-                                            {
-                                                <a class="btn btn-outline-secondary btn-sm" data-row-open href="raporlar/@item.Id/duzenle" aria-label="@Texts.Get("reports.center.editAria", item.Name)">@Texts.Get("common.edit")</a>
-                                                <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("reports.center.deleteAria", item.Name)" OnConfirm="() => DeleteAsync(item)">@Texts.Get("common.delete")</ConfirmAction>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <Pager Page="pageNumber" PageSize="PageSize" TotalCount="totalCount" PageChanged="LoadListAsync" />
-                }
-            }
+        <div id="tabpanel-@tabs.Active" role="tabpanel" aria-labelledby="tab-@tabs.Active">
+            <SavedReportList Scope="@tabs.Active" Search="@appliedSearch" />
         </div>
     }
 </AuthGate>
@@ -195,7 +129,6 @@
     private const string MineTab = "mine";
     private const string SharedTab = "shared";
     private const string FavoritesTab = "favorites";
-    private const int PageSize = 20;
 
     private const string SchedulesTab = "schedules";
 
@@ -214,21 +147,8 @@
     private bool catalogForbidden;
     private bool catalogLoading;
 
-    private readonly List<ReportSummaryDto> items = [];
-    private string? listError;
-    private bool listForbidden;
-    private bool listLoading;
-    private bool loaded;
-    private int pageNumber = 1;
-    private int totalCount;
-    private int listRequest;
-
     private string search = string.Empty;
     private string appliedSearch = string.Empty;
-
-    private bool busy;
-    private string? actionMessage;
-    private bool actionFailed;
 
     protected override async Task OnInitializedAsync()
     {
@@ -301,129 +221,11 @@
             || l.Title.Contains(appliedSearch, StringComparison.CurrentCultureIgnoreCase)
             || l.Description.Contains(appliedSearch, StringComparison.CurrentCultureIgnoreCase))];
 
-    // ---- Kayıtlı raporlar
-
-    private static string? ScopeOf(string tab) => tab switch
-    {
-        MineTab => "mine",
-        SharedTab => "shared",
-        FavoritesTab => "favorites",
-        _ => null,
-    };
-
-    private async Task OnTabChangedAsync(string key)
-    {
-        actionMessage = null;
-        if (key != ReadyTab)
-        {
-            await LoadListAsync(1);
-        }
-    }
-
-    private async Task ApplySearchAsync()
+    private void ApplySearch()
     {
         appliedSearch = search.Trim();
         SelectVisibleModule();
-        if (tabs.Active != ReadyTab)
-        {
-            await LoadListAsync(1);
-        }
-    }
-
-    private async Task LoadListAsync(int page)
-    {
-        if (ScopeOf(tabs.Active) is not { } scope)
-        {
-            return;
-        }
-
-        var request = ++listRequest;
-        listLoading = true;
-        listError = null;
-        listForbidden = false;
-        var url = $"/api/reports?scope={scope}&page={page}&pageSize={PageSize}";
-        if (appliedSearch.Length > 0)
-        {
-            url += $"&search={Uri.EscapeDataString(appliedSearch)}";
-        }
-
-        var result = await Api.GetAsync<ReportPageDto>(url);
-        if (request != listRequest)
-        {
-            return;
-        }
-
-        listLoading = false;
-        loaded = true;
-        listError = result.Error;
-        listForbidden = result.Status == HttpStatusCode.Forbidden;
-        items.Clear();
-        if (result.Value is { } value)
-        {
-            items.AddRange(value.Items);
-            totalCount = value.TotalCount;
-            pageNumber = value.Page;
-        }
-        else
-        {
-            totalCount = 0;
-        }
-    }
-
-    private string EmptyText() => appliedSearch.Length > 0
-        ? Texts.Get("reports.center.noMatch")
-        : tabs.Active switch
-        {
-            MineTab => Session.Can(ReportAccess.Manage) ? Texts.Get("reports.center.emptyMineManage") : Texts.Get("reports.center.emptyMine"),
-            SharedTab => Texts.Get("reports.center.emptyShared"),
-            _ => Texts.Get("reports.center.emptyFavorites"),
-        };
-
-    private async Task ToggleFavoriteAsync(ReportSummaryDto item)
-    {
-        busy = true;
-        actionMessage = null;
-        var result = await Api.PutAsync<FavoriteResponse>($"/api/reports/{item.Id}/favorite", new FavoriteReportRequest(!item.IsFavorite));
-        busy = false;
-        if (!result.IsSuccess)
-        {
-            actionMessage = result.Error;
-            actionFailed = true;
-            return;
-        }
-
-        if (tabs.Active == FavoritesTab)
-        {
-            await LoadListAsync(pageNumber);
-            return;
-        }
-
-        var index = items.FindIndex(i => i.Id == item.Id);
-        if (index >= 0)
-        {
-            items[index] = item with { IsFavorite = result.Value!.Favorite };
-        }
-    }
-
-    private async Task DeleteAsync(ReportSummaryDto item)
-    {
-        busy = true;
-        actionMessage = null;
-        var result = await Api.DeleteAsync($"/api/reports/{item.Id}");
-        busy = false;
-        if (!result.IsSuccess)
-        {
-            actionMessage = result.Error;
-            actionFailed = true;
-            return;
-        }
-
-        actionMessage = Texts.Get("reports.center.deleted", item.Name);
-        actionFailed = false;
-        await LoadListAsync(items.Count == 1 && pageNumber > 1 ? pageNumber - 1 : pageNumber);
     }
 
     private sealed record ReadyModule(TabItem Tab, IReadOnlyList<ReportDatasetDto> Datasets, IReadOnlyList<ReportLinkDto> Links);
-
-    private sealed record FavoriteResponse(bool Favorite);
 }

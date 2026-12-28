@@ -23,14 +23,19 @@ public static class ReportEndpoints
         group.MapGet("/catalog", async (IReportCatalog catalog, CancellationToken ct) => Results.Ok(ToDto(await catalog.GetAsync(ct))))
             .RequirePermission(CoreModule.Permissions.ReadReports);
 
-        group.MapGet("/", async (string? scope, string? search, int? page, int? pageSize, IReportCenter center, CancellationToken ct) =>
+        group.MapGet("/", async (string? scope, string? search, string? sort, int? page, int? pageSize, IReportCenter center, CancellationToken ct) =>
         {
             if (!TryScope(scope, out var parsed))
             {
                 return LocalizedProblems.ValidationProblem("scope", HostMessages.Reports.ScopeInvalid, StatusCodes.Status400BadRequest);
             }
 
-            var result = await center.ListAsync(new ReportListQuery(parsed, search, page ?? 1, pageSize ?? 50), ct);
+            if (!TrySort(sort, out var order))
+            {
+                return LocalizedProblems.ValidationProblem("sort", HostMessages.Reports.SortInvalid, StatusCodes.Status400BadRequest);
+            }
+
+            var result = await center.ListAsync(new ReportListQuery(parsed, search, page ?? 1, pageSize ?? 50, order), ct);
             return Results.Ok(new ReportPageDto([.. result.Items.Select(ToDto)], result.Page, result.PageSize, result.TotalCount));
         }).RequirePermission(CoreModule.Permissions.ReadReports);
 
@@ -273,6 +278,21 @@ public static class ReportEndpoints
         }
 
         return Enum.TryParse(scope, ignoreCase: true, out parsed) && Enum.IsDefined(parsed);
+    }
+
+    /// <summary>Liste sıralaması: boş en son güncellenen (updated_desc); name, name_desc, updated, updated_desc.</summary>
+    private static bool TrySort(string? sort, out ReportListSort parsed)
+    {
+        ReportListSort? value = sort?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "updated_desc" => ReportListSort.UpdatedDescending,
+            "updated" => ReportListSort.Updated,
+            "name" => ReportListSort.Name,
+            "name_desc" => ReportListSort.NameDescending,
+            _ => null,
+        };
+        parsed = value ?? ReportListSort.UpdatedDescending;
+        return value is not null;
     }
 
     // ---- Eşleme

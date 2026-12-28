@@ -30,8 +30,14 @@ public static class ReportSpecJson
         {
             Dataset = spec.Dataset ?? string.Empty,
             Columns = spec.Columns ?? [],
-            Filters = spec.Filters ?? [],
+            Filters = DefaultedFilters(spec.Filters ?? []),
             Groups = spec.Groups ?? [],
             Measures = spec.Measures ?? [],
         };
+
+    /// <summary>Koşul ağacı: grup düğümü "field" göndermemiş olabilir; null öğe yok sayılmaz, tanım reddedilir (koşul sessizce düşmesin).</summary>
+    private static IReadOnlyList<ReportFilter> DefaultedFilters(IReadOnlyList<ReportFilter> filters) =>
+        [.. filters.Select(f => f is null
+            ? throw new JsonException("Rapor tanımında boş koşul var.")
+            : f with { Field = f.Field ?? string.Empty, Items = f.Items is null ? null : DefaultedFilters(f.Items) })];
 }

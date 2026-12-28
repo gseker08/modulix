@@ -22,6 +22,7 @@ public static class ReportCenterLabels
     public const string AggregationGroup = "reports.aggregation";
     public const string ChartGroup = "reports.chart";
     public const string GrainGroup = "reports.grain";
+    public const string PeriodGroup = "reports.period";
     public const string VisibilityGroup = "reports.visibility";
     public const string VisibilityBadgeGroup = "reports.visibility-badge";
     public const string DirectionGroup = "reports.direction";
@@ -59,7 +60,7 @@ public static class ReportCenterLabels
     [
         ("equals", "eşittir"), ("notEquals", "eşit değildir"), ("greater", "büyüktür"), ("greaterOrEqual", "büyük veya eşittir"),
         ("less", "küçüktür"), ("lessOrEqual", "küçük veya eşittir"), ("contains", "içerir"), ("in", "şunlardan biri"),
-        ("isEmpty", "boştur"), ("notEmpty", "boş değildir"),
+        ("isEmpty", "boştur"), ("notEmpty", "boş değildir"), ("relative", "şu dönemde"),
     ];
 
     internal static readonly (string Key, string Label)[] AggregationSource =
@@ -69,6 +70,13 @@ public static class ReportCenterLabels
         [("none", "Grafik yok"), ("bar", "Çubuk"), ("line", "Çizgi"), ("pie", "Pasta")];
 
     internal static readonly (string Key, string Label)[] GrainSource = [("day", "Gün"), ("month", "Ay"), ("year", "Yıl")];
+
+    /// <summary>Göreli tarih dönemleri; "lastDays" ve "nextDays" gün sayısıyla yazılır ("lastDays:30").</summary>
+    internal static readonly (string Key, string Label)[] PeriodSource =
+    [
+        ("today", "Bugün"), ("thisWeek", "Bu hafta"), ("thisMonth", "Bu ay"), ("thisQuarter", "Bu çeyrek"), ("thisYear", "Bu yıl"),
+        ("lastMonth", "Geçen ay"), ("nextMonth", "Gelecek ay"), ("lastDays", "Son … gün"), ("nextDays", "Önümüzdeki … gün"),
+    ];
 
     internal static readonly (string Key, string Label)[] VisibilitySource =
     [
@@ -123,6 +131,8 @@ public static class ReportCenterLabels
 
     public static IReadOnlyList<(string Key, string Label)> Grains => Translate(GrainGroup, GrainSource);
 
+    public static IReadOnlyList<(string Key, string Label)> Periods => Translate(PeriodGroup, PeriodSource);
+
     public static IReadOnlyList<(string Key, string Label)> Visibilities => Translate(VisibilityGroup, VisibilitySource);
 
     public static IReadOnlyList<(string Key, string Label)> VisibilityBadges => Translate(VisibilityBadgeGroup, VisibilityBadgeSource);
@@ -172,7 +182,8 @@ public static class ReportCenterLabels
     public static IReadOnlyList<string> OperatorsFor(string kind) => kind switch
     {
         "text" => ["equals", "notEquals", "contains", "in", "isEmpty", "notEmpty"],
-        "number" or "money" or "date" or "dateTime" => ["equals", "notEquals", "greater", "greaterOrEqual", "less", "lessOrEqual", "isEmpty", "notEmpty"],
+        "number" or "money" => ["equals", "notEquals", "greater", "greaterOrEqual", "less", "lessOrEqual", "isEmpty", "notEmpty"],
+        "date" or "dateTime" => ["equals", "notEquals", "greater", "greaterOrEqual", "less", "lessOrEqual", "relative", "isEmpty", "notEmpty"],
         "flag" => ["equals", "notEquals"],
         _ => ["equals", "notEquals", "in", "isEmpty", "notEmpty"],
     };

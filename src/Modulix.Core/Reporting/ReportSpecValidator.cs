@@ -75,14 +75,14 @@ public static class ReportSpecValidator
             }
         }
 
-        if (spec.Filters.Count > ReportLimits.MaxFilters)
+        if (spec.Leaves().Count() > ReportLimits.MaxFilters)
         {
             issues.Add(new ReportIssue(ReportIssueCode.TooMany, null, $"En fazla {ReportLimits.MaxFilters} süzgeç kullanılabilir."));
         }
 
         foreach (var filter in spec.Filters)
         {
-            ValidateFilter(issues, columns, filter);
+            ValidateNode(issues, columns, filter, 1);
         }
 
         ValidateGroups(issues, columns, spec);
@@ -90,6 +90,46 @@ public static class ReportSpecValidator
         ValidateSort(issues, columns, spec, summary);
         ValidateChart(issues, columns, spec);
         return issues;
+    }
+
+    /// <summary>Koşul ağacının düğümü: grup ise yapısı ve alt düğümleri, değilse yaprak koşul denetlenir. Her daldaki sütun aynı kurala tabidir.</summary>
+    /// <param name="parentDepth">Düğümü içeren grubun derinliği (örtük kök 1).</param>
+    private static void ValidateNode(List<ReportIssue> issues, ReportColumnSet columns, ReportFilter filter, int parentDepth)
+    {
+        if (!filter.IsGroup)
+        {
+            if (filter.Items is not null)
+            {
+                issues.Add(new ReportIssue(ReportIssueCode.InvalidOperator, null, "Koşul grubunun bağlacı geçersiz (VE ya da VEYA olmalı)."));
+                return;
+            }
+
+            ValidateFilter(issues, columns, filter);
+            return;
+        }
+
+        var depth = parentDepth + 1;
+        if (depth > ReportLimits.MaxFilterDepth)
+        {
+            issues.Add(new ReportIssue(ReportIssueCode.TooMany, null, $"Koşul grupları en fazla {ReportLimits.MaxFilterDepth} seviye olabilir."));
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(filter.Field) || filter.Value is not null || filter.Values is { Count: > 0 })
+        {
+            issues.Add(new ReportIssue(ReportIssueCode.InvalidValue, null, "Koşul grubu sütun ya da değer taşıyamaz."));
+        }
+
+        if (filter.Items is not { Count: > 0 } items)
+        {
+            issues.Add(new ReportIssue(ReportIssueCode.InvalidValue, null, "Boş koşul grubu kullanılamaz."));
+            return;
+        }
+
+        foreach (var item in items)
+        {
+            ValidateNode(issues, columns, item, depth);
+        }
     }
 
     private static void ValidateFilter(List<ReportIssue> issues, ReportColumnSet columns, ReportFilter filter)
@@ -108,6 +148,14 @@ public static class ReportSpecValidator
         switch (filter.Operator)
         {
             case FilterOperator.IsEmpty or FilterOperator.NotEmpty:
+                return;
+            case FilterOperator.Relative:
+                if (!ReportRelativeDates.TryParse(filter.Value, out _))
+                {
+                    issues.Add(new ReportIssue(ReportIssueCode.InvalidValue, filter.Field,
+                        $"'{column.Label}' için göreli tarih geçersiz (gün sayısı 1-{ReportRelativeDates.MaxDays})."));
+                }
+
                 return;
             case FilterOperator.In:
                 if (filter.Values is not { Count: > 0 } values || values.Count > ReportLimits.MaxInValues || values.Any(v => !ValidValue(column, v)))
@@ -291,7 +339,8 @@ public static class ReportSpecValidator
     private static IReadOnlySet<FilterOperator> Allowed(DatasetColumnKind kind) => kind switch
     {
         DatasetColumnKind.Text => TextOperators,
-        DatasetColumnKind.Number or DatasetColumnKind.Money or DatasetColumnKind.Date or DatasetColumnKind.DateTime => OrderedOperators,
+        DatasetColumnKind.Number or DatasetColumnKind.Money => OrderedOperators,
+        DatasetColumnKind.Date or DatasetColumnKind.DateTime => DateOperators,
         DatasetColumnKind.Flag => FlagOperators,
         _ => ChoiceOperators,
     };
@@ -304,6 +353,8 @@ public static class ReportSpecValidator
         FilterOperator.Equals, FilterOperator.NotEquals, FilterOperator.Greater, FilterOperator.GreaterOrEqual, FilterOperator.Less, FilterOperator.LessOrEqual,
         FilterOperator.IsEmpty, FilterOperator.NotEmpty,
     ];
+
+    private static readonly HashSet<FilterOperator> DateOperators = [.. OrderedOperators, FilterOperator.Relative];
 
     private static readonly HashSet<FilterOperator> FlagOperators = [FilterOperator.Equals, FilterOperator.NotEquals];
 
