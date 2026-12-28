@@ -8,8 +8,9 @@ using Modulix.Modules.Orders.Lifecycle;
 namespace Modulix.Modules.Orders.Records;
 
 /// <summary>
-/// Sipariş kalemleri. Kalemler yalnızca tekliften sipariş oluşturulurken sunucu tarafından yazılır; ürün, miktar ve tutarlar teklif
-/// kaleminin kopyasıdır ve genel uçlardan değiştirilemez ya da silinemez. Yalnızca planlanan tarih ve açıklama düzenlenir. Görünürlük ve
+/// Sipariş kalemleri. Kalemler yalnızca sunucu tarafından yazılır: tekliften siparişte teklif kaleminin kopyasıdır ve kilitlidir; doğrudan
+/// siparişte yalnızca taslakta doğrudan sipariş servisiyle eklenir, değiştirilir ve silinir. Genel uçlardan yalnızca planlanan tarih ve
+/// açıklama düzenlenir. Görünürlük ve
 /// veri kapsamı üst siparişi izler. Fiyat ve tutarlar hassas alandır (<c>orders.financials.read</c>).
 /// </summary>
 internal sealed class OrderLineRecordStore(OrdersStoreContext context) : OrdersRecordStore<SalesOrderLine>(context)
@@ -87,15 +88,25 @@ internal sealed class OrderLineRecordStore(OrdersStoreContext context) : OrdersR
         return await Context.Data.Set<SalesOrder>().AsNoTracking().AnyAsync(o => o.Id == orderId && ids.Contains(o.OwnerId), cancellationToken);
     }
 
-    protected override Task<JsonObject> PrepareNewAsync(SalesOrderLine entity, JsonObject values, CancellationToken cancellationToken)
+    protected override async Task<JsonObject> PrepareNewAsync(SalesOrderLine entity, JsonObject values, CancellationToken cancellationToken)
     {
-        if (!Context.Gate.IsOpen)
+        var allowed = Context.Gate.EventKind == OrderEventKinds.CreatedFromQuote
+            || (IsDirectWrite
+                && values["orderId"] is JsonValue node && node.TryGetValue<string>(out var text) && Guid.TryParse(text, out var orderId)
+                && await IsDirectDraftAsync(orderId, cancellationToken));
+        if (!Context.Gate.IsOpen || !allowed)
         {
             throw new RecordValidationException([new RecordFieldError("orderId", OrdersMessages.Line.FromQuoteOnly)]);
         }
 
-        return Task.FromResult(values);
+        return values;
     }
+
+    private bool IsDirectWrite => Context.Gate.EventKind is OrderEventKinds.CreatedDirect or OrderEventKinds.DirectUpdated;
+
+    private Task<bool> IsDirectDraftAsync(Guid orderId, CancellationToken cancellationToken) =>
+        Context.Data.Set<SalesOrder>().AsNoTracking()
+            .AnyAsync(o => o.Id == orderId && o.Status == OrderStatus.Draft && o.SourceQuoteId == Guid.Empty, cancellationToken);
 
     protected override async Task AppliedAsync(SalesOrderLine entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -111,6 +122,12 @@ internal sealed class OrderLineRecordStore(OrdersStoreContext context) : OrdersR
         }
     }
 
-    protected override Task BeforeDeleteAsync(SalesOrderLine entity, CancellationToken cancellationToken) =>
-        throw new RecordConflictException(OrdersMessages.Line.NoDelete);
+    protected override async Task BeforeDeleteAsync(SalesOrderLine entity, CancellationToken cancellationToken)
+    {
+        // Silme yalnızca doğrudan siparişin taslağında, doğrudan sipariş servisiyle yapılır.
+        if (Context.Gate.EventKind != OrderEventKinds.DirectUpdated || !await IsDirectDraftAsync(entity.OrderId, cancellationToken))
+        {
+            throw new RecordConflictException(OrdersMessages.Line.NoDelete);
+        }
+    }
 }

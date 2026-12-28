@@ -1859,6 +1859,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteDocumentMove>();
         services.AddScoped<QuoteDocumentMoveAnchor>();
         services.AddScoped<IAcceptedQuoteSource, AcceptedQuoteSource>();
+        services.AddScoped<ISaleCatalog, SaleCatalog>();
         services.AddScoped<IQuoteOpportunitySync, QuoteOpportunitySync>();
         services.AddScoped<IQuoteOpportunityLineImporter, QuoteOpportunityLineImporter>();
         services.AddScoped<QuoteLifecycleSubscriber>();

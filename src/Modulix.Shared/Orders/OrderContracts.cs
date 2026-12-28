@@ -11,7 +11,7 @@ public sealed record OrderDto(
     Guid PartyId,
     Guid? PersonId,
     Guid? OwnerId,
-    Guid SourceQuoteId,
+    Guid? SourceQuoteId,
     string SourceQuoteNumber,
     int SourceQuoteRevisionNo,
     string? SourceQuoteSha256,
@@ -93,7 +93,7 @@ public sealed record OrderLineDto(
     decimal? Tax,
     decimal? Gross,
     string? RecurringPeriod,
-    Guid SourceQuoteId,
+    Guid? SourceQuoteId,
     Guid SourceQuoteLineKey,
     decimal DeliveredQuantity,
     decimal CancelledQuantity,
@@ -135,6 +135,76 @@ public sealed record OrderSourceDto(
     string AcceptanceMethod, string? AcceptedBy, string? DocumentSha256, DateTimeOffset? ValidUntil, string? CustomerName, string? BillingAddress,
     string? DeliveryAddress, string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms, bool CustomerLinked, bool FullyConverted,
     IReadOnlyList<OrderSourceLineDto> Lines, IReadOnlyList<string> Warnings, IReadOnlyList<string> Blockers, IReadOnlyList<ExistingOrderDto> ExistingOrders);
+
+/// <param name="Net">Finansal alan izni yoksa null.</param>
+public sealed record OrderFromQuoteOrderDto(Guid Id, string Number, string Status, string FulfillmentStatus, DateTimeOffset CreatedAt, decimal? Net);
+
+public sealed record OrderFromQuoteLineStatusDto(
+    Guid LineKey, int Position, string Name, string? Unit, decimal AcceptedQuantity, decimal OrderedQuantity, decimal RemainingQuantity,
+    bool IsPackageComponent = false, Guid? ParentLineKey = null);
+
+/// <summary>Kabul edilmiş teklifin sipariş durumu. Tutarlar finansal alan izni yoksa null; paket bileşenleri durum bayraklarına girmez.</summary>
+public sealed record OrderFromQuoteStatusDto(
+    Guid QuoteId, string Currency, bool PartiallyConverted, bool FullyConverted, decimal? AcceptedNet, decimal? OrderedNet, decimal? RemainingNet,
+    IReadOnlyList<OrderFromQuoteOrderDto> Orders, IReadOnlyList<OrderFromQuoteLineStatusDto> Lines);
+
+public sealed record OrderFromQuoteLineNetDto(Guid LineKey, decimal Quantity, decimal Net);
+
+/// <summary>Yazmadan dönüşüm hesabı: bu siparişin neti ve sonrasında teklifte kalan net.</summary>
+public sealed record OrderFromQuotePreviewDto(string Currency, decimal NetTotal, decimal RemainingNet, IReadOnlyList<OrderFromQuoteLineNetDto> Lines);
+
+// ---- Doğrudan (tekliften bağımsız) sipariş
+
+/// <summary>
+/// Doğrudan sipariş kalemi. <see cref="Id"/> doluysa mevcut kalem güncellenir, boşsa eklenir. Ürünlü kalemde boş ad, birim fiyat ve KDV
+/// oranı katalogdan (mevcut kalemde kayıtlı değerden) gelir; boş indirim indirimsizdir. Tutarlar sunucuda hesaplanır.
+/// </summary>
+public sealed record SaveDirectOrderLine(
+    Guid? Id = null,
+    Guid? ProductId = null,
+    string? Kind = null,
+    string? Name = null,
+    string? Description = null,
+    decimal Quantity = 1m,
+    string? UnitName = null,
+    decimal? UnitPrice = null,
+    decimal? DiscountPercent = null,
+    decimal? TaxRatePercent = null,
+    DateOnly? PlannedDate = null);
+
+/// <summary>
+/// Doğrudan siparişin tamamı (başlık ve kalem listesi). Güncellemede boş alan temizlenir (sorumlu hariç) ve listede olmayan kalem silinir.
+/// </summary>
+public sealed record SaveDirectOrderRequest(
+    Guid PartyId,
+    long Version = 0,
+    string? Title = null,
+    Guid? PersonId = null,
+    Guid? OwnerId = null,
+    string Currency = "TRY",
+    bool PriceIncludesTax = false,
+    string? DeliveryAddress = null,
+    string? Location = null,
+    DateOnly? PlannedStartDate = null,
+    DateOnly? PlannedDeliveryDate = null,
+    string? PaymentTerms = null,
+    string? DeliveryTerms = null,
+    string? CommercialTerms = null,
+    string? Commitments = null,
+    string? OperationsNotes = null,
+    IReadOnlyList<SaveDirectOrderLine>? Lines = null,
+    System.Text.Json.Nodes.JsonObject? Custom = null);
+
+public sealed record DirectOrderLineAmountsDto(decimal UnitPrice, decimal TaxRatePercent, decimal ListAmount, decimal LineDiscount, decimal Net, decimal Tax, decimal Gross);
+
+/// <summary>Yazmadan hesap; kalemler istekteki sıradadır.</summary>
+public sealed record DirectOrderPreviewDto(IReadOnlyList<DirectOrderLineAmountsDto> Lines, decimal NetTotal, decimal TaxTotal, decimal GrossTotal);
+
+public sealed record DirectOrderCatalogItemDto(
+    Guid ProductId, string Code, string Name, string Kind, string? UnitName, decimal? TaxRatePercent, bool PriceIncludesTax);
+
+/// <param name="UnitPrice">Siparişin vergi dahil/hariç kipine çevrilmiş öneri; yoksa null ve <paramref name="Warning"/> nedeni söyler.</param>
+public sealed record DirectOrderCatalogPriceDto(DirectOrderCatalogItemDto Item, decimal? UnitPrice, string? PriceListName, string? Warning);
 
 /// <summary>Arayüzün izin ve modül anahtarları (sunucudaki <c>OrdersModule</c> ile aynıdır).</summary>
 public static class OrdersAccess

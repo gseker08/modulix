@@ -43,7 +43,7 @@ public static class OrderLabels
     public static IReadOnlyList<(string Key, string Label)> AcceptanceMethods => Translate("acceptance", AcceptanceMethodsSource);
 
     private static readonly (string Key, string Label)[] AcceptanceMethodsSource =
-        [("Portal", "Müşteri sayfasından"), ("Manual", "Satış kullanıcısı kaydetti")];
+        [("Portal", "Müşteri sayfasından"), ("Manual", "Satış kullanıcısı kaydetti"), ("Direct", "Doğrudan sipariş")];
 
     public static IReadOnlyList<(string Key, string Label)> Sorts => Translate("sort", SortsSource);
 
@@ -178,6 +178,8 @@ public static class OrderLabels
     public static string History(string kind) => Of("history", kind, kind switch
     {
         "CreatedFromQuote" => "Kabul edilmiş tekliften oluşturuldu",
+        "CreatedDirect" => "Doğrudan sipariş oluşturuldu",
+        "DirectUpdated" => "Sipariş ve kalemleri güncellendi",
         "SubmittedForApproval" => "Onaya gönderildi",
         "ApprovalWithdrawn" => "Onay geri çekildi",
         "Approved" => "Onaylandı",
@@ -234,7 +236,7 @@ public static class OrderLabels
     public static string Money(decimal? amount, string currency) =>
         amount is { } value ? $"{value.ToString("N2", Regional.Numbers)} {currency}" : Texts.Get("orders.hidden");
 
-    public static string Quantity(decimal value, string? unit) => $"{value.ToString("G29", Regional.Numbers)} {unit}".TrimEnd();
+    public static string Quantity(decimal value, string? unit) => $"{value.ToString("#,##0.############################", Regional.Numbers)} {unit}".TrimEnd();
 
     public static string Date(DateOnly? date) => date is { } d ? d.ToString(Regional.DatePattern, CultureInfo.InvariantCulture) : "—";
 }
