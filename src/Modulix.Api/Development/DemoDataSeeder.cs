@@ -77,7 +77,38 @@ public static class DemoDataSeeder
                 new("ece", "ece@boyss.demo", "Ece Karaca", "Saha Satış Temsilcisi", null, Limited: true),
             ],
             DemoProfiles.Petrochemical),
+
+        // Bütün modülleri açık dördüncü lojistik firması: içerik bölümlerinin verisine ek olarak her firma tablosu en az
+        // DemoVolume.Target satıra tamamlanır (VolumeDemoPart). Üyeler ve bütün kayıtlar uydurmadır.
+        new("Şeker Lojistik", "seker", "sekerlojistik",
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
+            [
+                new("nazan", "nazan@seker.demo", "Nazan Korkmaz", "Genel Müdür", "ayse"),
+                new("ferhat", "ferhat@seker.demo", "Ferhat Tunç", "Mali İşler Müdürü", "deniz"),
+                new("pinar", "pinar@seker.demo", "Pınar Aktaş", "Satış Müdürü", "can"),
+                new("sibel", "sibel@seker.demo", "Sibel Yavuz", "Müşteri Hizmetleri Uzmanı", "elif"),
+                new("ridvan", "ridvan@seker.demo", "Rıdvan Bulut", "Operasyon ve Depo Müdürü", "burak"),
+                new("derya", "derya@seker.demo", "Derya Özkan", "İK ve Bordro Uzmanı", "zeynep"),
+                .. SekerStaff(),
+            ]),
     ];
+
+    /// <summary>
+    /// Şeker Lojistik'in üye tablosunu hacim hedefine tamamlayan kadro: içerik bölümlerinde yer almazlar (<see cref="DemoMember.Limited"/>),
+    /// rollerini ve ekiplerini hacim bölümü dağıtır. Adlar uydurmadır; e-posta sırayla numaralanır.
+    /// </summary>
+    private static IEnumerable<DemoMember> SekerStaff()
+    {
+        string[] firstNames = ["Ahmet", "Bahar", "Cemal", "Dilek", "Erdem", "Figen", "Gökhan", "Hande", "İsmail", "Jale", "Kaan"];
+        string[] lastNames = ["Akın", "Bozkurt", "Ceylan", "Duman"];
+        string[] titles = ["Sürücü", "Depo Görevlisi", "Sevkiyat Planlama Uzmanı", "Satış Temsilcisi", "Müşteri Temsilcisi", "Muhasebe Uzmanı", "Filo Bakım Teknisyeni", "Gümrük Operasyon Uzmanı"];
+        for (int i = 0; i < Demo.Volume.VolumeDemoPart.Target - 6; i++)
+        {
+            yield return new DemoMember(
+                $"kadro{i + 1:00}", $"kadro{i + 1:00}@seker.demo", $"{firstNames[i % firstNames.Length]} {lastNames[i % lastNames.Length]}", titles[i % titles.Length],
+                null, Limited: true);
+        }
+    }
 
     /// <summary>Temel: tenant'lar, kullanıcılar, üyelikler, modül hakları ve yönetici rolü. API gerektirmez.</summary>
     public static async Task SeedAsync(IServiceProvider services, IReadOnlySet<string>? only = null, CancellationToken cancellationToken = default)
