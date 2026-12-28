@@ -557,6 +557,17 @@ section[aria-labelledby] > h2 {
     margin-left: auto;
 }
 
+/* Tek seferlik ve dönemlik tutar blokları: yer varsa yan yana, telefonda alt alta. */
+.public-periods {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: .5rem 1rem;
+    align-items: start;
+    margin-top: 1rem;
+}
+
+.public-periods .total dt,
+.public-periods .total dd,
 .public-totals .total dt,
 .public-totals .total dd {
     font-weight: 700;

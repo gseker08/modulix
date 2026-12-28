@@ -92,6 +92,7 @@ else if (view is not null)
                                 @if (line.Code is not null) { <small class="text-muted"> (@line.Code)</small> }
                                 @if (RoleNote(line) is { } note) { <div class="small text-muted">@note</div> }
                                 @if (!string.IsNullOrWhiteSpace(line.Description)) { <div class="small text-muted">@line.Description</div> }
+                                @if (line.RecurringPeriod is { Length: > 0 } linePeriod) { <div class="small text-muted">@Texts.Get("crm.quote-pdf.recurring", PeriodLabel(linePeriod))</div> }
                                 <LinePropertyList Items="line.Properties" Yes="@Texts.Get("common.yes")" No="@Texts.Get("common.no")" />
                             </td>
                             <td data-label="@Texts.Get("crm.public-quote.col.quantity")" class="text-end">@line.Quantity.ToString("0.####", Regional.Numbers)@(line.Unit is null ? null : $" {line.Unit}")</td>
@@ -111,19 +112,26 @@ else if (view is not null)
                 </tbody>
             </table>
 
-            <dl class="summary-list public-totals">
-                <div><dt>@Texts.Get("crm.public-quote.list-total")</dt><dd>@QuoteLabels.Money(content.ListTotal, content.Currency)</dd></div>
-                @if (content.DiscountTotal > 0)
+            @if (content.PeriodTotals is { Count: > 0 } periods)
+            {
+                @* Tek seferlik ve dönemlik tutarlar toplanmaz: her dönem kendi liste, indirim, KDV ve toplamıyla ayrı bloktadır. *@
+                <div class="public-periods">
+                @foreach (PublicQuotePeriod period in periods)
                 {
-                    <div><dt>@Texts.Get("crm.public-quote.discount-total")</dt><dd>-@QuoteLabels.Money(content.DiscountTotal, content.Currency)</dd></div>
+                    <section @key="@(period.Period ?? "one-time")">
+                        <h2 class="h6">@Texts.Get(PeriodKey("period-title", period.Period))</h2>
+                        @Totals(content.Currency, period.ListTotal, period.DiscountTotal, period.NetTotal, period.TaxGroups, Texts.Get(PeriodKey("period-total", period.Period)), period.GrossTotal)
+                    </section>
                 }
-                <div><dt>@Texts.Get("crm.public-quote.net-total")</dt><dd>@QuoteLabels.Money(content.NetTotal, content.Currency)</dd></div>
-                @foreach (var tax in content.TaxGroups)
-                {
-                    <div><dt>@Texts.Get("crm.public-quote.vat-rate", tax.RatePercent.ToString("0.##", Regional.Numbers))</dt><dd>@QuoteLabels.Money(tax.Tax, content.Currency)</dd></div>
-                }
-                <div class="total"><dt>@Texts.Get("crm.public-quote.gross-total")</dt><dd>@QuoteLabels.Money(content.GrossTotal, content.Currency)</dd></div>
-            </dl>
+                </div>
+                <p class="small text-muted">@Texts.Get("crm.public-quote.period-note")</p>
+            }
+            else
+            {
+                <div class="public-totals">
+                    @Totals(content.Currency, content.ListTotal, content.DiscountTotal, content.NetTotal, content.TaxGroups, Texts.Get("crm.public-quote.gross-total"), content.GrossTotal)
+                </div>
+            }
             @if (content.OptionalNet > 0)
             {
                 <p class="small text-muted">@Texts.Get("crm.public-quote.optional-note", QuoteLabels.Money(content.OptionalNet, content.Currency))</p>
@@ -132,7 +140,7 @@ else if (view is not null)
             {
                 <p class="small text-muted">@Texts.Get("crm.public-quote.unlisted-charges-note")</p>
             }
-            @if (content.ReportingCurrency is { } reporting && content.ReportingGross is { } reportingGross && content.ExchangeRate is { } reportingRate)
+            @if ((content.PeriodTotals is not { Count: > 0 } || content.PeriodTotals.Any(p => p.Period is null)) && content.ReportingCurrency is { } reporting && content.ReportingGross is { } reportingGross && content.ExchangeRate is { } reportingRate)
             {
                 @* Gösterge tutarı yalnızca bilgidir: teklif para birimindeki toplam geçerlidir. *@
                 <p class="small text-muted">
@@ -340,6 +348,25 @@ else if (view is not null)
         "link-revoked" => Texts.Get("crm.public-quote.state.link-revoked"),
         _ => Texts.Get("crm.public-quote.title"),
     };
+
+    /// <summary>Tek blok: liste, indirim, net, KDV oranları ve toplam.</summary>
+    private static RenderFragment Totals(string currency, decimal list, decimal discount, decimal net, IReadOnlyList<PublicQuoteTax> taxes, string totalLabel, decimal gross) => @<dl class="summary-list">
+        <div><dt>@Texts.Get("crm.public-quote.list-total")</dt><dd>@QuoteLabels.Money(list, currency)</dd></div>
+        @if (discount > 0)
+        {
+            <div><dt>@Texts.Get("crm.public-quote.discount-total")</dt><dd>-@QuoteLabels.Money(discount, currency)</dd></div>
+        }
+        <div><dt>@Texts.Get("crm.public-quote.net-total")</dt><dd>@QuoteLabels.Money(net, currency)</dd></div>
+        @foreach (PublicQuoteTax tax in taxes)
+        {
+            <div><dt>@Texts.Get("crm.public-quote.vat-rate", tax.RatePercent.ToString("0.##", Regional.Numbers))</dt><dd>@QuoteLabels.Money(tax.Tax, currency)</dd></div>
+        }
+        <div class="total"><dt>@totalLabel</dt><dd>@QuoteLabels.Money(gross, currency)</dd></div>
+    </dl>;
+
+    private static string PeriodKey(string part, string? period) => $"crm.public-quote.{part}.{period?.ToLowerInvariant() ?? "one-time"}";
+
+    private static string PeriodLabel(string period) => period is "Monthly" or "Quarterly" or "Yearly" ? Texts.Get($"crm.quote-pdf.period.{period.ToLowerInvariant()}") : period;
 
     private static string? RoleNote(PublicQuoteLine line) => line.Role switch
     {

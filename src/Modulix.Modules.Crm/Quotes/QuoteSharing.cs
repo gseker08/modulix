@@ -16,6 +16,13 @@ public sealed record QuoteSnapshotLine(
 public sealed record QuoteSnapshotTax(decimal RatePercent, decimal Net, decimal Tax);
 
 /// <summary>
+/// Teklifin bir döneminin tutarları: <see cref="Period"/> null ise tek seferlik, doluysa dönem anahtarı (Monthly, Quarterly, Yearly). Bütün tutarlar yalnız
+/// o dönemin dahil satırlarındandır; dönemler toplanıp tek genel toplam yapılmaz.
+/// </summary>
+public sealed record QuoteSnapshotPeriod(
+    string? Period, decimal ListTotal, decimal DiscountTotal, decimal NetTotal, IReadOnlyList<QuoteSnapshotTax> TaxGroups, decimal TaxTotal, decimal GrossTotal);
+
+/// <summary>
 /// Grubun, gruba dahil edilen ek ücretlerle birlikte net toplamı (Dilim 2c belge gösterimi): dahil edilen ek ücret satır olarak görünmez, yalnızca bu
 /// alt toplamda yer alır. Alt toplam satırı grubun son satırından sonra çizilir.
 /// </summary>
@@ -32,7 +39,8 @@ public sealed record QuoteDocumentSnapshot(
     decimal ListTotal, decimal DiscountTotal, decimal NetTotal, decimal TaxTotal, decimal GrossTotal, decimal OptionalNet,
     string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms,
     IReadOnlyList<QuoteSnapshotGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false,
-    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null);
+    string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null,
+    IReadOnlyList<QuoteSnapshotPeriod>? PeriodTotals = null);
 
 public sealed record QuoteDocumentInfo(Guid Id, int RevisionNo, string FileName, int SizeBytes, string Sha256, int TemplateVersion, DateTimeOffset CreatedAt);
 
