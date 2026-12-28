@@ -81,8 +81,8 @@ internal sealed class TaxRateRecordStore(CrmStoreContext context) : CrmRecordSto
 }
 
 /// <summary>
-/// Fiyat listesi başlığı (ADR-0018). Taslak → Yayımlandı → Arşiv. Yayımlanmış listede hiçbir alan değişmez (yalnızca arşive alınır);
-/// yayımlarken en az bir satır ve geçerli (çakışmayan) kademeler gerekir. Silme yalnızca satırsız taslakta.
+/// Fiyat listesi başlığı (ADR-0018). Taslak → Yayımlandı → Arşiv. Yayımlanmış listede başlığın hiçbir alanı değişmez (yalnızca arşive
+/// alınır; satırlar ayrıca düzenlenir); yayımlarken en az bir satır ve geçerli (çakışmayan) kademeler gerekir. Silme yalnızca satırsız taslakta.
 /// </summary>
 internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordStore<PriceList>(context)
 {
@@ -201,8 +201,8 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         || stored.TierMethod != entity.TierMethod;
 
     // Yayım: kademeler (kalem birimleri temel birime çevrilerek) doğrulanır, sonra Amount dışı her kalemin fiyatı hesaplanıp
-    // UnitPrice olarak dondurulur; yayımdan sonra maliyet/liste fiyatı değişse de fiyat değişmez. Kalem satırlarına ayrı denetim
-    // satırı yazılmaz: dondurma, liste yayım kaydının denetim satırı içinde aynı işlemde yapılır.
+    // UnitPrice olarak dondurulur; yayımdan sonra maliyet/liste fiyatı değişse de fiyat, satır yeniden kaydedilmedikçe değişmez.
+    // Yayım sırasında kalem satırlarına ayrı denetim satırı yazılmaz: dondurma, liste yayım kaydının denetim satırı içinde aynı işlemde yapılır.
     private async Task ValidateForPublishAsync(PriceList entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
     {
         List<PriceListItem> items = await Context.Data.Set<PriceListItem>().Where(i => i.PriceListId == entity.Id).ToListAsync(cancellationToken);
@@ -256,13 +256,13 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
     }
 
     // Kademeli (Graduated) listede bantlar boşluksuz olmalı; aksi halde miktar karşılanamaz (temel birimde).
-    private static void EnsureContiguous(IReadOnlyList<PriceTier> tiers)
+    internal static void EnsureContiguous(IReadOnlyList<PriceTier> tiers)
     {
         for (int i = 1; i < tiers.Count; i++)
         {
             if (tiers[i - 1].MaxQuantity != tiers[i].MinQuantity)
             {
-                throw new PricingException(PricingErrors.TierOverlap, "Kademeli fiyatlamada miktar bantları boşluksuz olmalıdır.");
+                throw new PricingException(PricingErrors.TierOverlap, CrmMessages.Pricing.TierGap.Text);
             }
         }
     }
@@ -281,7 +281,10 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
     }
 }
 
-/// <summary>Fiyat listesi satırı (kademe). Yalnızca taslak listede eklenir/değişir/silinir; ürün başına kademeler çakışamaz.</summary>
+/// <summary>
+/// Fiyat listesi satırı (kademe). Taslak ve yayımlanmış listede eklenir/değişir/silinir, arşivde değişmez; yayımlanmış listede Amount dışı
+/// fiyat kayıtta yeniden hesaplanır. Satır başka listeye taşınamaz; ürün başına kademeler çakışamaz.
+/// </summary>
 internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRecordStore<PriceListItem>(context)
 {
     public override string EntityKey => CrmModule.Entities.PriceListItem;
@@ -383,15 +386,22 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
     protected override async Task AppliedAsync(PriceListItem entity, JsonObject values, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
+        var stored = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.Id == entity.Id)
+            .Select(i => new { i.PriceListId, i.ProductId, i.PricingMethod, i.DiscountListId }).SingleOrDefaultAsync(cancellationToken);
+        if (stored is not null && stored.PriceListId != entity.PriceListId)
+        {
+            throw new RecordValidationException([new RecordFieldError("priceListId", CrmMessages.Pricing.LineListFixed)]);
+        }
+
         var list = await Context.Data.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(l => l.Id == entity.PriceListId, cancellationToken);
         if (list is null)
         {
             throw new RecordValidationException([new RecordFieldError("priceListId", CrmMessages.Pricing.PriceListNotFound)]);
         }
 
-        if (list.Status != PricingRules.ListDraft)
+        if (list.Status == PricingRules.ListArchived)
         {
-            errors.Add(new RecordFieldError("priceListId", CrmMessages.Pricing.DraftLinesOnly));
+            errors.Add(new RecordFieldError("priceListId", CrmMessages.Pricing.ArchivedLinesLocked));
         }
 
         var product = await Context.Data.Set<Product>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == entity.ProductId, cancellationToken);
@@ -421,8 +431,6 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
         // İndirim listesi: yeni ya da değişen bağda liste etkin olmalı; Amount türü fiyat listesiyle aynı para biriminde olmalı.
         if (entity.DiscountListId is { } discountListId)
         {
-            Guid? storedDiscountList = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.Id == entity.Id)
-                .Select(i => i.DiscountListId).SingleOrDefaultAsync(cancellationToken);
             var discount = await Context.Data.Set<DiscountList>().AsNoTracking().Where(d => d.Id == discountListId)
                 .Select(d => new { d.IsActive, d.Kind, d.Currency }).SingleOrDefaultAsync(cancellationToken);
             if (discount is null)
@@ -431,7 +439,7 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             }
             else
             {
-                if (storedDiscountList != discountListId && !discount.IsActive)
+                if (stored?.DiscountListId != discountListId && !discount.IsActive)
                 {
                     errors.Add(new RecordFieldError("discountListId", CrmMessages.Pricing.DiscountListInactive));
                 }
@@ -493,15 +501,13 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
                 }
             }
 
-            // Fiyat taslakta hesaplanmaz; yayımda dondurulur. Taslakta 0 saklanır.
+            // Fiyat taslakta hesaplanmaz (0 saklanır), yayımda dondurulur; yayımlanmış listede aşağıda kayıt anında hesaplanır.
             entity.UnitPrice = 0m;
         }
 
         // Kayıtlı yöntem maliyet tabanlıysa saklı yüzde hassastır: maliyet izni olmayan kullanıcı kalemi değiştiremez
         // (yöntemi liste yüzdesine çevirip saklı yüzdeyi "percent" alanında okuyamaz, hesabı da bozamaz).
-        string? storedMethod = await Context.Data.Set<PriceListItem>().AsNoTracking().Where(i => i.Id == entity.Id)
-            .Select(i => i.PricingMethod).SingleOrDefaultAsync(cancellationToken);
-        bool touchesCost = costBased || (storedMethod is not null && PricingRules.IsCostBased(storedMethod));
+        bool touchesCost = costBased || (stored is not null && PricingRules.IsCostBased(stored.PricingMethod));
         if (touchesCost && !await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.ProductCostsRead, cancellationToken))
         {
             errors.Add(new RecordFieldError("pricingMethod", CrmMessages.Pricing.ItemCostPermission));
@@ -516,6 +522,10 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             if (!result.IsSuccess)
             {
                 errors.Add(new RecordFieldError(result.ErrorCode == PricingErrors.InvalidRate ? percentField : "pricingMethod", result.ErrorMessage!));
+            }
+            else if (list.Status == PricingRules.ListPublished)
+            {
+                entity.UnitPrice = result.ItemUnitPrice!.Value;
             }
         }
 
@@ -537,11 +547,23 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
             Dictionary<Guid, decimal> factors = await Context.Data.Set<MeasureUnit>().AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FactorToBase, cancellationToken);
             try
             {
-                PriceSelector.ValidateTiers(EntryOf(list, [.. siblings, entity], Scale(factors, product.BaseUnitId)));
+                PriceListEntry entry = EntryOf(list, [.. siblings, entity], Scale(factors, product.BaseUnitId));
+                PriceSelector.ValidateTiers(entry);
+                if (IsPublishedGraduated(list))
+                {
+                    PriceListRecordStore.EnsureContiguous([.. entry.Tiers.OrderBy(t => t.MinQuantity)]);
+                }
             }
             catch (PricingException ex)
             {
                 errors.Add(new RecordFieldError("minQuantity", ex.Message));
+            }
+
+            // Ürün değiştiyse eski ürünün kalan bantları da boşluksuz kalmalı.
+            if (IsPublishedGraduated(list) && stored is not null && stored.ProductId != entity.ProductId
+                && !await RemainingTiersContiguousAsync(list, stored.ProductId, entity.Id, cancellationToken))
+            {
+                errors.Add(new RecordFieldError("productId", CrmMessages.Pricing.TierGap));
             }
         }
 
@@ -553,10 +575,48 @@ internal sealed class PriceListItemRecordStore(CrmStoreContext context) : CrmRec
 
     protected override async Task BeforeDeleteAsync(PriceListItem entity, CancellationToken cancellationToken)
     {
-        var status = await Context.Data.Set<PriceList>().AsNoTracking().Where(l => l.Id == entity.PriceListId).Select(l => l.Status).SingleOrDefaultAsync(cancellationToken);
-        if (status != PricingRules.ListDraft)
+        PriceList? list = await Context.Data.Set<PriceList>().AsNoTracking().SingleOrDefaultAsync(l => l.Id == entity.PriceListId, cancellationToken);
+        if (list is null || list.Status == PricingRules.ListArchived)
         {
-            throw new RecordConflictException(CrmMessages.Pricing.DraftLinesDeleteOnly);
+            throw new RecordConflictException(CrmMessages.Pricing.ArchivedLinesLocked);
+        }
+
+        if (list.Status != PricingRules.ListPublished)
+        {
+            return;
+        }
+
+        // Yayımlanmış liste satırsız kalamaz.
+        if (!await Context.Data.Set<PriceListItem>().AnyAsync(i => i.PriceListId == entity.PriceListId && i.Id != entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.PublishedLastLine);
+        }
+
+        if (IsPublishedGraduated(list) && !await RemainingTiersContiguousAsync(list, entity.ProductId, entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(CrmMessages.Pricing.TierGap);
+        }
+    }
+
+    private static bool IsPublishedGraduated(PriceList list) =>
+        list.Status == PricingRules.ListPublished && list.TierMethod == PricingRules.MethodGraduated;
+
+    // Verilen satır çıkarılınca ürünün listede kalan bantları (temel birimde) boşluksuz mu?
+    private async Task<bool> RemainingTiersContiguousAsync(PriceList list, Guid productId, Guid excludedId, CancellationToken cancellationToken)
+    {
+        List<PriceListItem> remaining = await Context.Data.Set<PriceListItem>().AsNoTracking()
+            .Where(i => i.PriceListId == list.Id && i.ProductId == productId && i.Id != excludedId).ToListAsync(cancellationToken);
+        Guid baseUnitId = await Context.Data.Set<Product>().AsNoTracking().Where(p => p.Id == productId).Select(p => p.BaseUnitId)
+            .SingleOrDefaultAsync(cancellationToken);
+        Dictionary<Guid, decimal> factors = await Context.Data.Set<MeasureUnit>().AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FactorToBase, cancellationToken);
+        try
+        {
+            PriceListRecordStore.EnsureContiguous([.. EntryOf(list, remaining, Scale(factors, baseUnitId)).Tiers.OrderBy(t => t.MinQuantity)]);
+            return true;
+        }
+        catch (PricingException)
+        {
+            return false;
         }
     }
 }
