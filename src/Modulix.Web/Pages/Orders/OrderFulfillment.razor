@@ -117,12 +117,12 @@
                             </Actions>
                             <ChildContent>
                                 <dl class="detail-list">
-                                    <dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(d.PlannedDate)</dd>
-                                    @if (d.ActualDate is not null) { <dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@OrderLabels.Date(d.ActualDate)</dd> }
-                                    @if (!string.IsNullOrEmpty(d.ReceiverName)) { <dt>@Texts.Get("orders.fulfillment-page.receiver")</dt><dd>@d.ReceiverName@(string.IsNullOrEmpty(d.ReceiverNote) ? null : " · " + d.ReceiverNote)</dd> }
-                                    @if (!string.IsNullOrEmpty(d.FailureReason)) { <dt>@Texts.Get(d.Status == "Cancelled" ? "orders.fulfillment-page.cancel-reason" : "orders.fulfillment-page.failure-reason")</dt><dd>@d.FailureReason</dd> }
-                                    @if (d.RescheduledFromId is not null) { <dt>@Texts.Get("orders.fulfillment-page.rescheduled")</dt><dd>@d.RescheduleReason</dd> }
-                                    @if (!string.IsNullOrEmpty(d.Notes)) { <dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@d.Notes</dd> }
+                                    <div><dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(d.PlannedDate)</dd></div>
+                                    @if (d.ActualDate is not null) { <div><dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@OrderLabels.Date(d.ActualDate)</dd></div> }
+                                    @if (!string.IsNullOrEmpty(d.ReceiverName)) { <div><dt>@Texts.Get("orders.fulfillment-page.receiver")</dt><dd>@d.ReceiverName@(string.IsNullOrEmpty(d.ReceiverNote) ? null : " · " + d.ReceiverNote)</dd></div> }
+                                    @if (!string.IsNullOrEmpty(d.FailureReason)) { <div class="span-all"><dt>@Texts.Get(d.Status == "Cancelled" ? "orders.fulfillment-page.cancel-reason" : "orders.fulfillment-page.failure-reason")</dt><dd>@d.FailureReason</dd></div> }
+                                    @if (d.RescheduledFromId is not null) { <div class="span-all"><dt>@Texts.Get("orders.fulfillment-page.rescheduled")</dt><dd>@d.RescheduleReason</dd></div> }
+                                    @if (!string.IsNullOrEmpty(d.Notes)) { <div class="span-all"><dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@d.Notes</dd></div> }
                                 </dl>
                                 @if (d.ShipmentNotice is { } notice)
                                 {
@@ -262,14 +262,14 @@
                             </Actions>
                             <ChildContent>
                                 <dl class="detail-list">
-                                    <dt>@Texts.Get("orders.detail.col.quantity")</dt><dd>@OrderLabels.Quantity(s.Quantity, null)@(string.IsNullOrEmpty(s.RecurringPeriod) ? null : " · " + s.RecurringPeriod)</dd>
+                                    <div><dt>@Texts.Get("orders.detail.col.quantity")</dt><dd>@OrderLabels.Quantity(s.Quantity, null)@(string.IsNullOrEmpty(s.RecurringPeriod) ? null : " · " + s.RecurringPeriod)</dd></div>
                                     @if (s.Start is { } st)
                                     {
-                                        <dt>@Texts.Get("orders.jobs.field.start")</dt><dd>@OrderLabels.Date(st.PlannedStartDate)</dd>
-                                        @if (st.ActualStartAt is { } started) { <dt>@Texts.Get("orders.fulfillment-page.actual-start")</dt><dd>@CrmLabels.Time(started)</dd> }
-                                        @if (st.CustomerConfirmedAt is { } confirmedAt) { <dt>@Texts.Get("orders.fulfillment-page.customer-confirmation")</dt><dd>@st.CustomerConfirmedBy · @CrmLabels.Time(confirmedAt)@(string.IsNullOrEmpty(st.ConfirmationNote) ? null : " · " + st.ConfirmationNote)</dd> }
-                                        @if (st.CompletedAt is { } completedAt) { <dt>@Texts.Get("orders.fulfillment-page.completed")</dt><dd>@CrmLabels.Time(completedAt)</dd> }
-                                        @if (!string.IsNullOrEmpty(st.DelayReason)) { <dt>@Texts.Get("orders.fulfillment-page.delay-reason")</dt><dd>@st.DelayReason</dd> }
+                                        <div><dt>@Texts.Get("orders.jobs.field.start")</dt><dd>@OrderLabels.Date(st.PlannedStartDate)</dd></div>
+                                        @if (st.ActualStartAt is { } started) { <div><dt>@Texts.Get("orders.fulfillment-page.actual-start")</dt><dd>@CrmLabels.Time(started)</dd></div> }
+                                        @if (st.CustomerConfirmedAt is { } confirmedAt) { <div><dt>@Texts.Get("orders.fulfillment-page.customer-confirmation")</dt><dd>@st.CustomerConfirmedBy · @CrmLabels.Time(confirmedAt)@(string.IsNullOrEmpty(st.ConfirmationNote) ? null : " · " + st.ConfirmationNote)</dd></div> }
+                                        @if (st.CompletedAt is { } completedAt) { <div><dt>@Texts.Get("orders.fulfillment-page.completed")</dt><dd>@CrmLabels.Time(completedAt)</dd></div> }
+                                        @if (!string.IsNullOrEmpty(st.DelayReason)) { <div class="span-all"><dt>@Texts.Get("orders.fulfillment-page.delay-reason")</dt><dd>@st.DelayReason</dd></div> }
                                     }
                                 </dl>
                                 @if (s.OngoingObligation)

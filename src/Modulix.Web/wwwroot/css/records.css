@@ -830,3 +830,52 @@ section[aria-labelledby] > h2 {
     .note-compose-actions > .btn-outline-secondary {
         margin-left: auto;
     }
+
+/* Bilgi listesi (detail-list): salt okunur etiket/değer çiftleri tablo görünümünde. Sütun sayısını ekran değil kabın genişliği
+   belirler: geniş kapta en çok iki çift yan yana, dar kapta (kart, pencere, telefon) tek sütun. Çizgiler satırın dış hattıdır
+   (1 px aralığa düşer); tek sayıda hücrede ve tek sütunda da doğru kalır. */
+.detail-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(26rem, calc(50% - 1px))), 1fr));
+    gap: 1px;
+    margin: 0 0 var(--mx-space-4);
+    overflow: hidden;
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+    .detail-list > div {
+        display: grid;
+        grid-template-columns: min(13rem, 40%) minmax(0, 1fr);
+        min-height: 44px;
+        outline: 1px solid var(--mx-border);
+    }
+
+    .detail-list > div.span-all {
+        grid-column: 1 / -1;
+    }
+
+    .detail-list dt {
+        display: flex;
+        align-items: center;
+        padding: var(--mx-space-2) var(--mx-space-4);
+        background: var(--mx-panel-bg);
+        color: var(--mx-text-secondary);
+        font-size: var(--mx-fs-label);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .detail-list dd {
+        align-self: center;
+        min-width: 0;
+        margin: 0;
+        padding: var(--mx-space-2) var(--mx-space-4);
+        color: var(--mx-text-primary);
+        overflow-wrap: anywhere;
+    }
+
+        .detail-list dd.pre {
+            white-space: pre-wrap;
+        }

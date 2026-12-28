@@ -307,10 +307,10 @@
                                     }
                                     else if (preview is not null)
                                     {
-                                        <dl>
-                                            <dt>@Texts.Get("crm.priceLists.item.summaryMethod")</dt><dd>@CatalogLabels.Label(PricingLabels.Methods, itemForm.Method) · %@(itemForm.Percent?.ToString("0.####"))</dd>
-                                            <dt>@Texts.Get("crm.priceLists.item.summaryRounding")</dt><dd>@preview.RoundingDifference.ToString("+0.00##;-0.00##;0.00") @opened.Currency</dd>
-                                            <dt>@Texts.Get("crm.priceLists.item.summaryUnitPrice")</dt><dd><strong>@preview.ItemUnitPrice.ToString("0.00####") @opened.Currency</strong></dd>
+                                        <dl class="detail-list">
+                                            <div><dt>@Texts.Get("crm.priceLists.item.summaryMethod")</dt><dd>@CatalogLabels.Label(PricingLabels.Methods, itemForm.Method) · %@(itemForm.Percent?.ToString("0.####"))</dd></div>
+                                            <div><dt>@Texts.Get("crm.priceLists.item.summaryRounding")</dt><dd>@preview.RoundingDifference.ToString("+0.00##;-0.00##;0.00") @opened.Currency</dd></div>
+                                            <div><dt>@Texts.Get("crm.priceLists.item.summaryUnitPrice")</dt><dd><strong>@preview.ItemUnitPrice.ToString("0.00####") @opened.Currency</strong></dd></div>
                                         </dl>
                                     }
                                     <small class="text-muted">@Texts.Get("crm.priceLists.item.summaryHint")</small>

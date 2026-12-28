@@ -35,18 +35,26 @@
                     </div>
                 </div>
                 <div class="section-card-body">
-                    <dl class="mb-0">
-                        <dt>@Texts.Get("usage.plan.name")</dt>
-                        <dd>@(summary.Plan?.Name ?? Texts.Get("usage.plan.none"))</dd>
+                    <dl class="detail-list">
+                        <div>
+                            <dt>@Texts.Get("usage.plan.name")</dt>
+                            <dd>@(summary.Plan?.Name ?? Texts.Get("usage.plan.none"))</dd>
+                        </div>
                         @if (summary.Plan is { } plan)
                         {
-                            <dt>@Texts.Get("usage.plan.startsAt")</dt>
-                            <dd>@Day(plan.StartsAt)</dd>
-                            <dt>@Texts.Get("usage.plan.validUntil")</dt>
-                            <dd>@(plan.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</dd>
+                            <div>
+                                <dt>@Texts.Get("usage.plan.startsAt")</dt>
+                                <dd>@Day(plan.StartsAt)</dd>
+                            </div>
+                            <div>
+                                <dt>@Texts.Get("usage.plan.validUntil")</dt>
+                                <dd>@(plan.ValidUntil is { } until ? Day(until) : Texts.Get("usage.plan.noEnd"))</dd>
+                            </div>
                         }
-                        <dt>@Texts.Get("usage.plan.modules")</dt>
-                        <dd>@summary.ModuleCount</dd>
+                        <div>
+                            <dt>@Texts.Get("usage.plan.modules")</dt>
+                            <dd>@summary.ModuleCount</dd>
+                        </div>
                     </dl>
                 </div>
             </section>

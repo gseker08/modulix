@@ -87,13 +87,19 @@
                         }
                         else
                         {
-                            <dl class="mb-0">
-                                <dt>@Texts.Get("emailadmin.summary.sent")</dt>
-                                <dd>@summary.SentLast24Hours</dd>
-                                <dt>@Texts.Get("emailadmin.summary.pending")</dt>
-                                <dd>@summary.Pending</dd>
-                                <dt>@Texts.Get("emailadmin.summary.failed")</dt>
-                                <dd>@summary.Failed</dd>
+                            <dl class="detail-list">
+                                <div>
+                                    <dt>@Texts.Get("emailadmin.summary.sent")</dt>
+                                    <dd>@summary.SentLast24Hours</dd>
+                                </div>
+                                <div>
+                                    <dt>@Texts.Get("emailadmin.summary.pending")</dt>
+                                    <dd>@summary.Pending</dd>
+                                </div>
+                                <div>
+                                    <dt>@Texts.Get("emailadmin.summary.failed")</dt>
+                                    <dd>@summary.Failed</dd>
+                                </div>
                             </dl>
                             @if (EmailAdminText.ShowFailedLink(summary.Failed))
                             {

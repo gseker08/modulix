@@ -13,43 +13,61 @@
     <Notice Text="@message" Failed="true" />
 
     <dl class="detail-list">
-        <dt>@Texts.Get("crm.act.col.status")</dt>
-        <dd>@ActivityLabels.Status(Family, Activity.Status)@(ActivityLabels.IsOverdue(Activity) ? ActivityLabels.OverdueSuffix : null)@(Activity.RescheduleCount > 0 ? " · " + Texts.Get("crm.act.rescheduled", Activity.RescheduleCount) : null)</dd>
-        <dt>@Texts.Get("crm.act.col.when")</dt>
-        <dd>@When()</dd>
+        <div>
+            <dt>@Texts.Get("crm.act.col.status")</dt>
+            <dd>@ActivityLabels.Status(Family, Activity.Status)@(ActivityLabels.IsOverdue(Activity) ? ActivityLabels.OverdueSuffix : null)@(Activity.RescheduleCount > 0 ? " · " + Texts.Get("crm.act.rescheduled", Activity.RescheduleCount) : null)</dd>
+        </div>
+        <div>
+            <dt>@Texts.Get("crm.act.col.when")</dt>
+            <dd>@When()</dd>
+        </div>
         @if (!Activity.Masked)
         {
-            <dt>@Texts.Get("crm.act.typePriority")</dt>
-            <dd>@Lookups.Label(CrmLists.ActivityType, Activity.Type) · @ActivityLabels.Priority(Activity.Priority)</dd>
-            <dt>@Texts.Get("common.field.owner")</dt>
-            <dd>@Lookups.MemberName(Activity.OwnerId)</dd>
+            <div>
+                <dt>@Texts.Get("crm.act.typePriority")</dt>
+                <dd>@Lookups.Label(CrmLists.ActivityType, Activity.Type) · @ActivityLabels.Priority(Activity.Priority)</dd>
+            </div>
+            <div>
+                <dt>@Texts.Get("common.field.owner")</dt>
+                <dd>@Lookups.MemberName(Activity.OwnerId)</dd>
+            </div>
             @if (Activity.StatusReason is not null)
             {
-                <dt>@Texts.Get("crm.act.statusReason")</dt>
-                <dd>@Activity.StatusReason</dd>
+                <div class="span-all">
+                    <dt>@Texts.Get("crm.act.statusReason")</dt>
+                    <dd>@Activity.StatusReason</dd>
+                </div>
             }
             @if (Activity.Location is not null)
             {
-                <dt>@Texts.Get("crm.act.location")</dt>
-                <dd>@Activity.Location</dd>
+                <div>
+                    <dt>@Texts.Get("crm.act.location")</dt>
+                    <dd>@Activity.Location</dd>
+                </div>
             }
             @if (Activity.OnlineMeetingUrl is not null)
             {
-                <dt>@Texts.Get("crm.act.online")</dt>
-                <dd><a href="@(Activity.OnlineMeetingUrl.StartsWith("http") ? Activity.OnlineMeetingUrl : "https://" + Activity.OnlineMeetingUrl)" target="_blank" rel="noopener noreferrer">@Texts.Get("crm.act.joinMeeting")</a></dd>
+                <div>
+                    <dt>@Texts.Get("crm.act.online")</dt>
+                    <dd><a href="@(Activity.OnlineMeetingUrl.StartsWith("http") ? Activity.OnlineMeetingUrl : "https://" + Activity.OnlineMeetingUrl)" target="_blank" rel="noopener noreferrer">@Texts.Get("crm.act.joinMeeting")</a></dd>
+                </div>
             }
             @if (Activity.Notes is not null)
             {
-                <dt>@Texts.Get("common.field.notes")</dt>
-                <dd class="pre">@Activity.Notes</dd>
+                <div class="span-all">
+                    <dt>@Texts.Get("common.field.notes")</dt>
+                    <dd class="pre">@Activity.Notes</dd>
+                </div>
             }
             @if (related is { } r && (r.Links.Count > 0 || r.HiddenCount > 0))
             {
-                <dt>@Texts.Get("crm.act.related")</dt>
-                <dd>
-                    @string.Join(", ", r.Links.Select(l => l.Title))
-                    @if (r.HiddenCount > 0) { <small class="text-muted"> · @Texts.Get("crm.act.relatedHidden", r.HiddenCount)</small> }
-                </dd>
+                <div class="span-all">
+                    <dt>@Texts.Get("crm.act.related")</dt>
+                    <dd>
+                        @string.Join(", ", r.Links.Select(l => l.Title))
+                        @if (r.HiddenCount > 0) { <small class="text-muted"> · @Texts.Get("crm.act.relatedHidden", r.HiddenCount)</small> }
+                    </dd>
+                </div>
             }
         }
     </dl>

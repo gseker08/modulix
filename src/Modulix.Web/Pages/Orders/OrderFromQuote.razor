@@ -61,17 +61,19 @@
         <section aria-labelledby="quote-summary-title">
             <h2 id="quote-summary-title">@Texts.Get("orders.fromquote.accepted")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("orders.list.col.quote")</dt><dd><strong>@preview.Title</strong> · @preview.QuoteNumber · @Texts.Get("orders.fromquote.revision", preview.RevisionNo)</dd>
-                <dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
-                <dt>@Texts.Get("orders.fromquote.acceptance")</dt>
-                <dd>
-                    @OrderLabels.Label(OrderLabels.AcceptanceMethods, preview.AcceptanceMethod)@(preview.AcceptedBy is { Length: > 0 } by ? " · " + by : string.Empty) · @CrmLabels.Time(preview.AcceptedAt)
-                    @if (preview.DocumentSha256 is { Length: > 12 } sha) { <small class="text-muted">@Texts.Get("orders.fromquote.digest") <code title="@sha">@sha[..12]…</code></small> }
-                </dd>
-                <dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(preview.ValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.fromquote.valid-note")</small></dd>
-                <dt>@Texts.Get("orders.col.amount")</dt><dd>@Texts.Get("orders.fromquote.totals", OrderLabels.Money(preview.NetTotal, preview.Currency), OrderLabels.Money(preview.GrossTotal, preview.Currency))</dd>
-                <dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(preview.PaymentTerms ?? "—")</dd>
-                <dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(preview.DeliveryTerms ?? "—")</dd>
+                <div><dt>@Texts.Get("orders.list.col.quote")</dt><dd><strong>@preview.Title</strong> · @preview.QuoteNumber · @Texts.Get("orders.fromquote.revision", preview.RevisionNo)</dd></div>
+                <div><dt>@Texts.Get("orders.list.col.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd></div>
+                <div>
+                    <dt>@Texts.Get("orders.fromquote.acceptance")</dt>
+                    <dd>
+                        @OrderLabels.Label(OrderLabels.AcceptanceMethods, preview.AcceptanceMethod)@(preview.AcceptedBy is { Length: > 0 } by ? " · " + by : string.Empty) · @CrmLabels.Time(preview.AcceptedAt)
+                        @if (preview.DocumentSha256 is { Length: > 12 } sha) { <small class="text-muted">@Texts.Get("orders.fromquote.digest") <code title="@sha">@sha[..12]…</code></small> }
+                    </dd>
+                </div>
+                <div><dt>@Texts.Get("orders.detail.quote-valid")</dt><dd>@(preview.ValidUntil is { } until ? CrmLabels.Time(until) : "—") <small class="text-muted">@Texts.Get("orders.fromquote.valid-note")</small></dd></div>
+                <div><dt>@Texts.Get("orders.col.amount")</dt><dd>@Texts.Get("orders.fromquote.totals", OrderLabels.Money(preview.NetTotal, preview.Currency), OrderLabels.Money(preview.GrossTotal, preview.Currency))</dd></div>
+                <div><dt>@Texts.Get("orders.header-field.paymentterms")</dt><dd>@(preview.PaymentTerms ?? "—")</dd></div>
+                <div><dt>@Texts.Get("orders.header-field.deliveryterms")</dt><dd>@(preview.DeliveryTerms ?? "—")</dd></div>
             </dl>
         </section>
 

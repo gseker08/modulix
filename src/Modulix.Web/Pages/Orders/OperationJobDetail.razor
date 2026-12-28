@@ -87,14 +87,14 @@
         <section aria-labelledby="job-summary-title">
             <h2 id="job-summary-title">@Texts.Get("orders.detail.summary")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("orders.jobdetail.f.responsible")</dt><dd>@(Lookups.MemberName(job.ResponsibleUserId) is { Length: > 0 } who ? who : Texts.Get("orders.jobs.unassigned"))@(string.IsNullOrEmpty(job.TeamName) ? null : " · " + job.TeamName)</dd>
-                <dt>@Texts.Get("orders.opjobs.col.priority")</dt><dd>@OrderLabels.Label(OrderLabels.Priorities, job.Priority)</dd>
-                <dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(job.PlannedStartDate) – @OrderLabels.Date(job.PlannedEndDate)</dd>
-                <dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@(job.ActualStartAt is { } start ? CrmLabels.Time(start) : "—") – @(job.ActualEndAt is { } end ? CrmLabels.Time(end) : "—")</dd>
-                <dt>@Texts.Get("orders.header-field.location")</dt><dd>@(job.Location ?? "—")</dd>
-                <dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@(job.Notes ?? "—")</dd>
-                @if (!string.IsNullOrEmpty(job.CancelReason)) { <dt>@Texts.Get("orders.fulfillment-page.cancel-reason")</dt><dd>@job.CancelReason</dd> }
-                <dt>@Texts.Get("orders.jobdetail.source")</dt><dd>@Texts.Get(job.Source == "Handover" ? "orders.job-history.generated" : "orders.job-history.createdmanually")</dd>
+                <div><dt>@Texts.Get("orders.jobdetail.f.responsible")</dt><dd>@(Lookups.MemberName(job.ResponsibleUserId) is { Length: > 0 } who ? who : Texts.Get("orders.jobs.unassigned"))@(string.IsNullOrEmpty(job.TeamName) ? null : " · " + job.TeamName)</dd></div>
+                <div><dt>@Texts.Get("orders.opjobs.col.priority")</dt><dd>@OrderLabels.Label(OrderLabels.Priorities, job.Priority)</dd></div>
+                <div><dt>@Texts.Get("orders.fulfillment-page.planned")</dt><dd>@OrderLabels.Date(job.PlannedStartDate) – @OrderLabels.Date(job.PlannedEndDate)</dd></div>
+                <div><dt>@Texts.Get("orders.fulfillment-page.actual")</dt><dd>@(job.ActualStartAt is { } start ? CrmLabels.Time(start) : "—") – @(job.ActualEndAt is { } end ? CrmLabels.Time(end) : "—")</dd></div>
+                <div><dt>@Texts.Get("orders.header-field.location")</dt><dd>@(job.Location ?? "—")</dd></div>
+                <div class="span-all"><dt>@Texts.Get("orders.fulfillment-page.note")</dt><dd>@(job.Notes ?? "—")</dd></div>
+                @if (!string.IsNullOrEmpty(job.CancelReason)) { <div class="span-all"><dt>@Texts.Get("orders.fulfillment-page.cancel-reason")</dt><dd>@job.CancelReason</dd></div> }
+                <div><dt>@Texts.Get("orders.jobdetail.source")</dt><dd>@Texts.Get(job.Source == "Handover" ? "orders.job-history.generated" : "orders.job-history.createdmanually")</dd></div>
             </dl>
             @* Düzenleme izni olan kullanıcıya alanlar doğrudan açık gelir (ayrı "Düzenle" adımı yok). *@
             @if (CanEdit)

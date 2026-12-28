@@ -53,9 +53,9 @@
         <section aria-labelledby="quote-summary-title">
             <h2 id="quote-summary-title">@Texts.Get("logistics.fromquote.accepted")</h2>
             <dl class="detail-list">
-                <dt>@Texts.Get("logistics.fromquote.quote")</dt><dd><strong>@preview.Title</strong> · @preview.QuoteNumber · @Texts.Get("logistics.fromquote.revision", preview.RevisionNo)</dd>
-                <dt>@Texts.Get("logistics.fromquote.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd>
-                <dt>@Texts.Get("logistics.fromquote.lines")</dt><dd>@(preview.LineNames.Count == 0 ? "—" : string.Join(", ", preview.LineNames))</dd>
+                <div><dt>@Texts.Get("logistics.fromquote.quote")</dt><dd><strong>@preview.Title</strong> · @preview.QuoteNumber · @Texts.Get("logistics.fromquote.revision", preview.RevisionNo)</dd></div>
+                <div><dt>@Texts.Get("logistics.fromquote.customer")</dt><dd>@(preview.CustomerName ?? "—")</dd></div>
+                <div class="span-all"><dt>@Texts.Get("logistics.fromquote.lines")</dt><dd>@(preview.LineNames.Count == 0 ? "—" : string.Join(", ", preview.LineNames))</dd></div>
             </dl>
         </section>
 
