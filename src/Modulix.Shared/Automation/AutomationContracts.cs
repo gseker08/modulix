@@ -169,6 +169,13 @@ public sealed record AutomationRunDetailDto(AutomationRunDto Run, DateTimeOffset
 public sealed record RunAutomationRuleRequest(Guid RecordId);
 
 // Başlangıç şablonları (ADR-0027, Dilim 3b). Şablon kullanmak taslak kural açar; taslak çalışmaz.
+
+/// <summary>Koşula eklenecek eşitlik: <see cref="Field"/> şablonun kayıt türündeki metin alanının anahtarı.</summary>
+public sealed record AutomationTemplateBindingDto(string? Field, string? Value);
+
+/// <summary>Şablon kullanım isteği; gövde ve alanları isteğe bağlıdır.</summary>
+public sealed record UseAutomationTemplateRequest(string? Name = null, AutomationTemplateBindingDto? Binding = null);
+
 public sealed record AutomationTemplateDto(
     string Key,
     string ModuleKey,

@@ -214,6 +214,9 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
+    /// <summary>Açılacak sekme (ör. kural kurup dönünce <c>kurallar</c>); bilinmeyen değer yok sayılır.</summary>
+    [SupplyParameterFromQuery(Name = "sekme")] public string? Section { get; set; }
+
     private JourneyDto? journey;
     private string? segmentName;
     private string? loadError;
@@ -272,6 +275,12 @@
         }
 
         await ApplyAsync(result.Value!);
+
+        if (Section is { } section && Tabs.Any(t => t.Key == section))
+        {
+            tabs.Select(section);
+            await OnTabChangedAsync(section);
+        }
     }
 
     private async Task ApplyAsync(JourneyDto value)

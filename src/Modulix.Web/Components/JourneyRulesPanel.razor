@@ -55,10 +55,10 @@
     @if (Session.Can(CoreAccess.ManageAutomation))
     {
         <div class="form-actions">
-            <a class="btn btn-outline-secondary" href="yonetim/otomasyon/sablonlar">@Texts.Get("admin.automationRules.fromTemplate")</a>
-            <a class="btn btn-primary" href="yonetim/otomasyon/yeni"><AppIcon Name="plus" Size="16" /> @Texts.Get("marketing.journeyRules.create")</a>
+            <a class="btn btn-outline-secondary" href="yonetim/otomasyon/sablonlar?yolculuk=@JourneyId">@Texts.Get("admin.automationRules.fromTemplate")</a>
+            <a class="btn btn-primary" href="yonetim/otomasyon/yeni?yolculuk=@JourneyId"><AppIcon Name="plus" Size="16" /> @Texts.Get("marketing.journeyRules.create")</a>
         </div>
-        <p class="small text-muted">@Texts.Get("marketing.journeyRules.createHelp") <code>@JourneyId</code></p>
+        <p class="small text-muted">@Texts.Get("marketing.journeyRules.createHelp")</p>
     }
 </section>
 
