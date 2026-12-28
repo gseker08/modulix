@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Infrastructure.Identity;
+using Modulix.Shared.Accounting;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Orders;
@@ -251,6 +253,72 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
         // Oran elle girilince kayıt açılır.
         var order = await CreateAsync(admin, new SaveDirectOrderRequest(s.PartyId, Lines: [new(ProductId: product.Id, Quantity: 1m, UnitPrice: 10m, TaxRatePercent: 10m)]));
         Assert.Equal(11m, order.GrossTotal);
+    }
+
+    [Fact]
+    public async Task Approved_direct_order_without_a_quote_flows_to_handover_delivery_and_invoice()
+    {
+        var s = await SetUpAsync();
+        await factory.SetModuleAsync(s.TenantId, AccountingAccess.ModuleKey, enabled: true);
+        var legal = await factory.CreateCompanyAsync(s.TenantId, "Ana Şirket", isDefault: true);
+        using var admin = await LoginAsync(s.Admin);
+        using var approver = await LoginAsync(s.Approver);
+
+        var order = await CreateAsync(admin, new SaveDirectOrderRequest(s.PartyId, Lines: [new(Name: "Sunucu", Kind: "Product", Quantity: 2m, UnitPrice: 1000m, TaxRatePercent: 20m)]));
+        var submitted = await TransitionAsync(admin, order.Id, "submit-for-approval", order.Version);
+        _ = await TransitionAsync(approver, order.Id, "approve", submitted.Version);
+
+        // Devir: hazırla, gönder, kabul et.
+        var detail = await PostAsync<HandoverDetailDto>(admin, $"/api/orders/orders/{order.Id}/handover", new { }, HttpStatusCode.Created);
+        var saved = await admin.PutAsJsonAsync($"/api/orders/handovers/{detail.Handover.Id}", new SaveHandoverRequest(
+            detail.Handover.Version, Scope: "Kurulum", Deliverables: "Cihazlar", Location: "Gebze", ContactName: "Ali Veli", ContactPhone: "0532 000 00 00",
+            TargetStartDate: new DateOnly(2099, 12, 1), TargetEndDate: new DateOnly(2099, 12, 15), Priority: "High", ResponsibleUserId: s.Approver.Id,
+            CompletionCriteria: "Çalışır", AcceptanceCriteria: "Tutanak"));
+        Assert.True(saved.StatusCode == HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        detail = (await admin.GetFromJsonAsync<HandoverDetailDto>($"/api/orders/orders/{order.Id}/handover"))!;
+        foreach (var item in detail.Items)
+        {
+            var done = await admin.PutAsJsonAsync($"/api/orders/handover-items/{item.Id}", new SaveHandoverItemRequest(detail.Handover.Id, item.Text, true, null, item.Version));
+            Assert.True(done.StatusCode == HttpStatusCode.OK, await done.Content.ReadAsStringAsync());
+        }
+
+        detail = (await admin.GetFromJsonAsync<HandoverDetailDto>($"/api/orders/orders/{order.Id}/handover"))!;
+        var sent = await PostAsync<HandoverDetailDto>(admin, $"/api/orders/handovers/{detail.Handover.Id}/send", new HandoverActionRequest(detail.Handover.Version), HttpStatusCode.OK);
+        _ = await PostAsync<HandoverDetailDto>(approver, $"/api/orders/handovers/{sent.Handover.Id}/accept", new HandoverActionRequest(sent.Handover.Version, "Kabul"), HttpStatusCode.OK);
+
+        // Teslimat planı: doğrudan siparişin kalemi planlanabilir.
+        var product = (await admin.GetFromJsonAsync<FulfillmentDto>($"/api/orders/orders/{order.Id}/fulfillment"))!.Products.Single();
+        Assert.Equal((2m, 2m), (product.Ordered, product.Remaining));
+        var delivery = await PostAsync<DeliveryViewDto>(admin, $"/api/orders/orders/{order.Id}/deliveries",
+            new PlanDeliveryRequest(new DateOnly(2099, 12, 5), [new QuantityDto(product.LineId, 2m)]), HttpStatusCode.Created);
+        Assert.Equal("Planned", delivery.Status);
+
+        // Faturalama kaynağı.
+        var account = await admin.PostAsJsonAsync("/api/records/" + AccountingAccess.AccountEntityKey,
+            new RecordWriteRequest(new JsonObject { ["partyId"] = s.PartyId.ToString(), ["isCustomer"] = true, ["currency"] = "TRY" }));
+        Assert.True(account.StatusCode == HttpStatusCode.Created, await account.Content.ReadAsStringAsync());
+        var invoicing = await PostAsync<FromOrderPreviewDto>(admin, "/api/accounting/sales-invoices/from-order/preview", new FromOrderRequest(order.Id, legal.Id), HttpStatusCode.OK);
+        Assert.Equal((2400m, 2m), (invoicing.GrossTotal, Assert.Single(invoicing.Lines).RemainingQuantity));
+    }
+
+    [Fact]
+    public async Task Read_only_license_blocks_direct_writes_but_allows_preview_and_reading()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var request = new SaveDirectOrderRequest(s.PartyId, Lines: [new(Name: "Kalem", Quantity: 1m, UnitPrice: 10m, TaxRatePercent: 20m)]);
+        var order = await CreateAsync(admin, request);
+        await factory.SetEntitlementEndAsync(s.TenantId, "orders", DateTimeOffset.UtcNow.AddDays(-20));
+
+        var post = await admin.PostAsJsonAsync(Url, request);
+        Assert.Equal(HttpStatusCode.Forbidden, post.StatusCode);
+        Assert.Contains("salt okunur", await post.Content.ReadAsStringAsync());
+        var put = await admin.PutAsJsonAsync($"{Url}/{order.Id}", request with { Version = order.Version, Lines = [] });
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"{Url}/preview", request)).StatusCode);
+        Assert.Single((await admin.GetFromJsonAsync<PagedResult<OrderDto>>("/api/orders/orders"))!.Items);
+        Assert.Single(await LinesAsync(admin, order.Id));
     }
 
     private static async Task<T> PostAsync<T>(HttpClient client, string url, object body, HttpStatusCode? expected = null)

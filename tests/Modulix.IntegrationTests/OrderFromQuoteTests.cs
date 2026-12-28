@@ -419,6 +419,29 @@ public class OrderFromQuoteTests(ModulixApiFactory factory) : IClassFixture<Modu
         Assert.Equal(HttpStatusCode.NotFound, (await adminA.GetAsync($"/api/orders/from-quote/{presented.Id}/status")).StatusCode);
     }
 
+    [Fact]
+    public async Task Cancelling_an_order_returns_its_quantity_to_remaining_and_unaccepted_quotes_have_no_preview()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var accepted = await AcceptedQuoteAsync(admin, s.CompanyId, ("Cihaz", 4m, 1000m, 20m, null));
+        var statusUrl = $"/api/orders/from-quote/{accepted.Id}/status";
+        var key = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!.Lines.Single().LineKey;
+        var order = await CreateAsync(admin, accepted.Id, new CreateOrderFromQuoteRequest("Partial", [new(key, 3m)]));
+
+        var cancel = await admin.PostAsJsonAsync($"/api/orders/orders/{order.Id}/cancel", new OrderTransitionRequest(order.Version, "Vazgeçildi"));
+        Assert.True(cancel.StatusCode == HttpStatusCode.OK, await cancel.Content.ReadAsStringAsync());
+
+        var after = (await admin.GetFromJsonAsync<OrderFromQuoteStatusDto>(statusUrl))!;
+        Assert.Equal((false, false, 0m, 4000m), (after.PartiallyConverted, after.FullyConverted, after.OrderedNet, after.RemainingNet));
+        var line = after.Lines.Single();
+        Assert.Equal((0m, 4m), (line.OrderedQuantity, line.RemainingQuantity));
+
+        var presented = await PresentedQuoteAsync(admin, s.CompanyId, ("Kurulum", 1m, 100m, 0m, null));
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await admin.PostAsJsonAsync($"/api/orders/from-quote/{presented.Id}/preview", new CreateOrderFromQuoteRequest())).StatusCode);
+    }
+
     private async Task<OrderDto> CreateAsync(HttpClient client, Guid quoteId, CreateOrderFromQuoteRequest request)
     {
         var response = await client.PostAsJsonAsync($"/api/orders/from-quote/{quoteId}", request);
