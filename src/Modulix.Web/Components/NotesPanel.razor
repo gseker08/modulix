@@ -8,7 +8,7 @@
 @inject SessionState Session
 @inject ToastService Toasts
 
-<section class="@(Embedded ? "files-notes-part" : "settings-group")" aria-label="@PanelTitle">
+<section class="@(Embedded ? "files-notes-part" : "settings-group")" role="@(Embedded ? "region" : null)" aria-label="@PanelTitle">
     @if (!ShowAllFiles && !Embedded)
     {
         <h2>@PanelTitle</h2>
