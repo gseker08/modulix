@@ -577,23 +577,9 @@ internal sealed partial class CrmDemoRun
         }
 
         // İç onay: gönderen teklifin sahibidir; onaylayanlar kurallardaki adlı kişilerdir.
-        if (row.Flow == "Pending" || row.Approvers.Length > 0)
+        if (await RunQuoteApprovalAsync(api, id, row.Owner, row.Flow, row.Approvers, row.FlowNote) && row.Flow is "Pending" or "Approved")
         {
-            await Act(api, "submit-for-approval");
-            if (row.Flow == "Pending")
-            {
-                return;
-            }
-
-            foreach (string approver in row.Approvers)
-            {
-                await Act(await As(approver), "approve", approver == row.Approvers[^1] ? row.FlowNote : null);
-            }
-
-            if (row.Flow == "Approved")
-            {
-                return;
-            }
+            return;
         }
 
         await Act(api, "present");
