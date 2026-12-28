@@ -94,7 +94,7 @@ Durum: **Var** = kullanıma hazır, **Stil** = ayrı Razor bileşeni yok, ortak 
 | CurrencyField, PercentageField | Stil | `form-control` + `inputmode="decimal"`; biçim `Services/Regional.cs` |
 | DateField, DateTimeField, TimeField | Stil | `type="date" / "datetime-local" / "time"` |
 | Select | Stil | `form-select`; seçim listeleri `CrmLookups.Choices` |
-| SearchableLookup / RecordPicker | Var | `Components/LookupPicker.razor` + `js/lookup.js`: sunucu taraflı arama, debounce, klavye, temizleme, kayda gitme; aranabilir alanlar `LookupSettings` (metadata) `OnCreate` + `NewText` verilirse aranan ad listede yoksa sonuçların altında "“…” adını yeni kayıt olarak ekle" satırı çıkar; yanına ayrı "Yeni …" düğmesi konmaz, kaydı form kendi Kaydet'inde oluşturur (örnek: fırsat → Rakip ekle). |
+| SearchableLookup / RecordPicker | Var | `Components/LookupPicker.razor` + `js/lookup.js`: sunucu taraflı arama, debounce, klavye, temizleme, kayda gitme; aranabilir alanlar `LookupSettings` (metadata) `OnCreate` + `NewText` verilirse aranan ad listede yoksa sonuçların altında "“…” adını yeni kayıt olarak ekle" satırı çıkar; yanına ayrı "Yeni …" düğmesi konmaz, kaydı form kendi Kaydet'inde oluşturur (örnek: fırsat → Rakip ekle). Pencerede (`Modal`) gövdeye sığmayan liste kesilmez: `js/lookup.js` listeyi akışa alır (`lookup-list is-inline`), pencere listeyle uzar; `RecordPicker` da aynı sınıfı kullanır. |
 | Checkbox / Switch / RadioGroup | Stil | `form-check`, `form-check-input` |
 | UserPicker / TeamPicker | Kısmen | Kayıt sahibi/ekip seçimleri ilgili formlarda select olarak |
 | AddressField | Var | `AddressesSection.razor` |
