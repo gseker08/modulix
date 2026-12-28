@@ -111,7 +111,8 @@ internal sealed class QuoteSharing(
             composed.IncludesUnlistedCharges,
             // Gösterge (bilgi) tutarı: teklif toplamı değişmez; kur ve tutar belgeyle birlikte sabitlenir, PDF ve müşteri sayfası aynı tutarı gösterir.
             quote.ReportingCurrency, quote.ExchangeRate, quote.ExchangeRateDate,
-            quote.ReportingCurrency is not null && quote.ExchangeRate is { } reportingRate ? decimal.Round(quote.GrossTotal * reportingRate, 2, MidpointRounding.AwayFromZero) : null));
+            quote.ReportingCurrency is not null && quote.ExchangeRate is { } reportingRate ? decimal.Round(quote.GrossTotal * reportingRate, 2, MidpointRounding.AwayFromZero) : null,
+            QuoteDocumentComposer.Periods(allLines)));
     }
 
     public async Task<RecordResult<QuoteDocumentInfo>> StoreDocumentAsync(

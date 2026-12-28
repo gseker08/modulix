@@ -376,7 +376,7 @@ public class QuoteLinePropertyTests(ModulixApiFactory factory) : IClassFixture<M
         await PresentAsync(admin, quote.Id);
 
         QuoteDocumentDto document = Assert.Single((await admin.GetFromJsonAsync<List<QuoteDocumentDto>>($"/api/crm/quotes/{quote.Id}/documents"))!);
-        Assert.Equal(4, document.TemplateVersion);
+        Assert.Equal(5, document.TemplateVersion);
         byte[] pdf = await admin.GetByteArrayAsync($"/api/crm/quotes/{quote.Id}/documents/{document.Id}/file");
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5));
 

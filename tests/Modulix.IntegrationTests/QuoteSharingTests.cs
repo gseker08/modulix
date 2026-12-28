@@ -94,6 +94,27 @@ public class QuoteSharingTests(ModulixApiFactory factory) : IClassFixture<Moduli
     }
 
     [Fact]
+    public async Task The_customer_sees_one_time_and_monthly_amounts_separately()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var quote = await NewQuoteAsync(admin, s.CompanyId);
+        await AddLineAsync(admin, quote.Id, price: 1000m, tax: 20m, discountKind: "Percent", discount: 10m);
+        await PostAsync<QuoteLineDto>(admin, "/api/crm/quote-lines",
+            new SaveQuoteLineRequest(quote.Id, "Lisans", "Free", null, 1m, 200m, null, "None", 0m, 20m, null, "Standard", RecurringPeriod: "Monthly"));
+        await PresentAsync(admin, quote.Id);
+
+        using var anonymous = factory.CreateClient();
+        var content = (await ViewAsync(anonymous, s.Slug, (await CreateLinkAsync(admin, quote.Id)).Token)).Content!;
+
+        Assert.Equal([null, "Monthly"], content.PeriodTotals!.Select(p => p.Period));
+        Assert.Equal((1000m, 100m, 900m, 1080m), (content.PeriodTotals![0].ListTotal, content.PeriodTotals[0].DiscountTotal, content.PeriodTotals[0].NetTotal, content.PeriodTotals[0].GrossTotal));
+        Assert.Equal((200m, 0m, 200m, 240m), (content.PeriodTotals[1].ListTotal, content.PeriodTotals[1].DiscountTotal, content.PeriodTotals[1].NetTotal, content.PeriodTotals[1].GrossTotal));
+        Assert.Equal(40m, Assert.Single(content.PeriodTotals[1].TaxGroups).Tax);
+        Assert.Equal(1080m, content.GrossTotal);
+    }
+
+    [Fact]
     public async Task Unknown_malformed_or_foreign_tenant_tokens_get_the_same_not_found()
     {
         var s = await SetUpAsync();
