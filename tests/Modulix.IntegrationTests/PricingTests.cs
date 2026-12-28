@@ -80,7 +80,7 @@ public class PricingTests(ModulixApiFactory factory) : IClassFixture<ModulixApiF
     }
 
     [Fact]
-    public async Task Published_price_lists_are_immutable_and_invalid_tiers_or_empty_publish_are_rejected()
+    public async Task Published_price_list_headers_are_locked_and_invalid_tiers_or_empty_publish_are_rejected()
     {
         var s = await SetUpAsync();
         using var admin = await LoginAsync(s.Admin);
@@ -103,9 +103,7 @@ public class PricingTests(ModulixApiFactory factory) : IClassFixture<ModulixApiF
         var published = await PublishAsync(admin, list);
         Assert.NotNull(published.PublishedAt);
 
-        // Yayımlanan listeye satır eklenemez, silinemez; liste yeniden adlandırılamaz, silinemez, taslağa dönemez.
-        Assert.Equal(HttpStatusCode.UnprocessableEntity,
-            (await admin.PostAsJsonAsync("/api/crm/price-list-items", new SavePriceListItemRequest(list.Id, product.Id, 10m, 90m))).StatusCode);
+        // Yayımlanan listenin son satırı silinemez; liste yeniden adlandırılamaz, silinemez, taslağa dönemez (satır düzenleme: PublishedPriceListItemTests).
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/crm/price-list-items/{tier.Id}?version={tier.Version}")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await admin.PutAsJsonAsync($"/api/crm/price-lists/{list.Id}", Save(published) with { Name = "Yeni ad" })).StatusCode);

@@ -32,11 +32,29 @@ public static class AutomationEndpoints
             .RequirePermission(CoreModule.Permissions.ReadAutomation);
 
         // Şablondan her zaman taslak kural açılır; yayın ve açma ayrı izinle (core.automation.publish) yapılır.
-        group.MapPost("/templates/{templateKey}/use", (string templateKey, IAutomationTemplates templates, CancellationToken ct) => RunAsync(async () =>
-            await templates.UseAsync(templateKey, ct) is { } detail
+        // Gövde isteğe bağlıdır (ad ve koşul bağı); gövdesiz çağrı da geçerli olduğundan gövde parametreyle bağlanmaz, elle okunur.
+        group.MapPost("/templates/{templateKey}/use", (string templateKey, HttpRequest http, IAutomationTemplates templates, CancellationToken ct) => RunAsync(async () =>
+        {
+            UseAutomationTemplateRequest? request;
+            try
+            {
+                using StreamReader reader = new(http.Body);
+                string body = await reader.ReadToEndAsync(ct);
+                request = string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize<UseAutomationTemplateRequest>(body, JsonSerializerOptions.Web);
+            }
+            catch (JsonException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var use = request is null
+                ? null
+                : new AutomationTemplateUse(
+                    request.Name, request.Binding is { } binding ? new AutomationTemplateBinding(binding.Field, binding.Value) : null);
+            return await templates.UseAsync(templateKey, use, ct) is { } detail
                 ? Results.Created($"/api/automation/rules/{detail.Rule.Id}", ToDto(detail))
-                : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.TemplateNotFound)))
-            .RequirePermission(CoreModule.Permissions.ManageAutomation);
+                : LocalizedProblems.Problem(StatusCodes.Status404NotFound, HostMessages.Automation.TemplateNotFound);
+        })).RequirePermission(CoreModule.Permissions.ManageAutomation);
 
         group.MapGet("/rules", async (
             string? moduleKey, string? status, string? search, int? page, int? pageSize, string? sort, IAutomationRuleService service, CancellationToken ct) =>
