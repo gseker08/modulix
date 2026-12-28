@@ -2276,6 +2276,7 @@
   "crm.priceCalculator.field.manual": "Elle indirim (%)",
   "crm.priceCalculator.field.display": "Gösterim para birimi",
   "crm.priceCalculator.calculate": "Hesapla",
+  "crm.priceCalculator.clear": "Temizle",
   "crm.priceCalculator.priceListVersion": "{0} (sürüm {1})",
   "crm.priceCalculator.quantityValue": "{0} (temel birimde {1})",
   "crm.priceCalculator.row.listTotal": "Liste bedeli",

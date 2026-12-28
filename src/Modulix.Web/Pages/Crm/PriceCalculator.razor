@@ -15,7 +15,7 @@
         <div class="form-grid">
             <div>
                 <label class="form-label" for="product">@Texts.Get("crm.priceLists.item.product")</label>
-                <select id="product" class="form-select" @bind="form.ProductId">
+                <select id="product" class="form-select" @bind="form.ProductId" @bind:after="OnProductChanged">
                     <option value="@Guid.Empty">—</option>
                     @foreach (var product in products)
                     {
@@ -80,18 +80,21 @@
             @if (policies.Count > 0)
             {
                 <div class="span-all">
-                    <span class="form-label">@Texts.Get("crm.discountPolicies.title")</span>
-                    @foreach (var policy in policies)
-                    {
-                        <label class="form-check-label me-3">
-                            <input type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(policy.Id)" @onchange="e => TogglePolicy(policy.Id, e)" />
-                            @policy.Name (@(policy.Percent is { } p ? $"%{p}" : $"{policy.Amount} {policy.Currency}"))
-                        </label>
-                    }
+                    <span class="form-label d-block">@Texts.Get("crm.discountPolicies.title")</span>
+                    <div class="check-list">
+                        @foreach (var policy in policies)
+                        {
+                            <div class="form-check">
+                                <input id="policy-@policy.Id" type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(policy.Id)" @onchange="e => TogglePolicy(policy.Id, e)" />
+                                <label class="form-check-label" for="policy-@policy.Id">@policy.Name (@(policy.Percent is { } p ? $"%{p}" : $"{policy.Amount} {policy.Currency}"))</label>
+                            </div>
+                        }
+                    </div>
                 </div>
             }
         </div>
         <div class="form-actions">
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="Reset">@Texts.Get("crm.priceCalculator.clear")</button>
             <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.priceCalculator.calculate")</button>
         </div>
     </form>
@@ -168,6 +171,7 @@
     private List<DiscountPolicyDto> policies = [];
     private readonly HashSet<Guid> selectedPolicies = [];
     private readonly CalcForm form = new();
+    private Guid lastProductId;
     private PriceCalculationDto? result;
     private string? error;
     private string? errorCode;
@@ -207,6 +211,34 @@
         }
     }
 
+    // Aynı ürün yeniden seçilirse birim ve sonuç korunur.
+    private void OnProductChanged()
+    {
+        if (form.ProductId == lastProductId)
+        {
+            return;
+        }
+
+        lastProductId = form.ProductId;
+        form.UnitId = null;
+        ClearResult();
+    }
+
+    private void Reset()
+    {
+        form.Reset();
+        lastProductId = form.ProductId;
+        selectedPolicies.Clear();
+        ClearResult();
+    }
+
+    private void ClearResult()
+    {
+        result = null;
+        error = null;
+        errorCode = null;
+    }
+
     private static string Fmt(decimal value) => value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 
     private async Task CalculateAsync()
@@ -234,13 +266,15 @@
 
     private sealed class CalcForm
     {
+        public CalcForm() => Reset();
+
         public Guid ProductId { get; set; }
 
-        public decimal Quantity { get; set; } = 1m;
+        public decimal Quantity { get; set; }
 
         public Guid? UnitId { get; set; }
 
-        public string Currency { get; set; } = "TRY";
+        public string Currency { get; set; } = "";
 
         public DateTime? At { get; set; }
 
@@ -253,5 +287,20 @@
         public decimal? Manual { get; set; }
 
         public string? Display { get; set; }
+
+        // Varsayılanlar yalnızca burada durur.
+        public void Reset()
+        {
+            ProductId = Guid.Empty;
+            Quantity = 1m;
+            UnitId = null;
+            Currency = "TRY";
+            At = null;
+            PriceListId = null;
+            CompanyId = null;
+            Segment = null;
+            Manual = null;
+            Display = null;
+        }
     }
 }
