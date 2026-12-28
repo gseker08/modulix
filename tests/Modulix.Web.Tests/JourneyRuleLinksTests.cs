@@ -68,4 +68,27 @@ public class JourneyRuleLinksTests
         Assert.True(JourneyRuleLinks.IsJourneyRule(onEnrollment));
         Assert.False(JourneyRuleLinks.IsJourneyRule(onCompany));
     }
+
+    [Fact]
+    public void A_new_rule_for_a_journey_starts_with_the_entry_event_and_is_bound_to_it()
+    {
+        var definition = JourneyRuleLinks.NewDefinition(Journey);
+
+        Assert.Equal(EditorTrigger.DomainEvent, definition.Trigger.Type);
+        Assert.Equal(JourneyRuleLinks.EnteredEvent, definition.Trigger.EventKey);
+        var json = definition.Build().ToJsonString();
+        Assert.Equal(JourneyRuleBinding.DraftOnly, JourneyRuleLinks.BindingOf(Detail(null, json), Journey));
+    }
+
+    [Fact]
+    public void Using_a_template_for_a_journey_sends_the_binding_and_a_name_within_the_limit()
+    {
+        var request = JourneyRuleLinks.UseRequest(Journey, "Bahar", "Karşılama");
+
+        Assert.Equal("Bahar: Karşılama", request.Name);
+        Assert.Equal(new AutomationTemplateBindingDto(JourneyRuleLinks.JourneyField, Journey.ToString()), request.Binding);
+        Assert.Equal("Karşılama", JourneyRuleLinks.UseRequest(Journey, null, "Karşılama").Name);
+        Assert.Equal(200, JourneyRuleLinks.UseRequest(Journey, new string('a', 300), "Karşılama").Name!.Length);
+        Assert.Equal($"pazarlama/yolculuklar/{Journey}?sekme=kurallar", JourneyRuleLinks.RulesPath(Journey));
+    }
 }

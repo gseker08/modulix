@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modulix.Modules.Marketing\Modulix.Modules.Marketing.csproj" />
     <ProjectReference Include="..\..\src\Modulix.Core\Modulix.Core.csproj" />
+    <!-- Gönderme aksiyonu CRM kişi okuma iznini ister; katalog CRM modülü olmadan kurulamaz. -->
+    <ProjectReference Include="..\..\src\Modulix.Modules.Crm\Modulix.Modules.Crm.csproj" />
   </ItemGroup>
 
 </Project>
