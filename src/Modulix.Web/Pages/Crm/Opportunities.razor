@@ -263,6 +263,8 @@
             if (NewRequested && Session.Can(CrmAccess.OpportunitiesWrite))
             {
                 Open(null);
+                // Sorgu adresten silinir; sayfa yenilenince pencere yeniden açılmaz.
+                Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("yeni", (string?)null), replace: true);
             }
         }
     }

@@ -113,6 +113,8 @@
         if (!string.IsNullOrEmpty(NewRequested) && !adding && Session.Can(CoreAccess.ManageUsers))
         {
             Start();
+            // Sorgu adresten silinir; sayfa yenilenince pencere yeniden açılmaz.
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("yeni", (string?)null), replace: true);
         }
     }
 

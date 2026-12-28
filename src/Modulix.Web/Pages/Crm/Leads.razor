@@ -282,6 +282,8 @@
         if (!string.IsNullOrEmpty(NewRequested) && !editing && Session.Can(CrmAccess.LeadsCreate))
         {
             editing = true;
+            // Sorgu adresten silinir; sayfa yenilenince pencere yeniden açılmaz.
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("yeni", (string?)null), replace: true);
         }
     }
 
