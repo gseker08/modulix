@@ -9,8 +9,8 @@ using Modulix.Modules.Orders.Lifecycle;
 namespace Modulix.Modules.Orders.Records;
 
 /// <summary>
-/// Sipariş başlığı kayıt deposu (ADR-0023). Sipariş genel uçtan oluşturulamaz ve silinemez: yalnızca kabul edilmiş tekliften, iş akışı
-/// kapısı açıkken oluşur ve iptal edilir. Durum, kaynak teklif, kabul kanıtı, ticari snapshot ve toplamlar sistem alanıdır; genel uçlardan
+/// Sipariş başlığı kayıt deposu (ADR-0023). Sipariş genel uçtan oluşturulamaz ve silinemez: kabul edilmiş tekliften ya da doğrudan sipariş
+/// servisinden, iş akışı kapısı açıkken oluşur ve iptal edilir. Durum, kaynak teklif, kabul kanıtı, ticari snapshot ve toplamlar sistem alanıdır; genel uçlardan
 /// yazılamaz. Ticari alanlar yalnızca taslakta düzenlenir (<see cref="OrderRules.CanEditContent"/>).
 /// </summary>
 internal sealed partial class OrderRecordStore(OrdersStoreContext context) : OrdersRecordStore<SalesOrder>(context)
@@ -134,7 +134,16 @@ internal sealed partial class OrderRecordStore(OrdersStoreContext context) : Ord
 
     private static string StatusSummary(SalesOrder o) => $"{o.Status}/{o.HandoverStatus}/{o.FulfillmentStatus}";
 
-    protected override void OnUpdating(SalesOrder entity) => before = StatusSummary(entity);
+    protected override void OnUpdating(SalesOrder entity)
+    {
+        before = StatusSummary(entity);
+
+        // Yalnızca kalemler değişse de sürüm artar: eski sürümle onaya gönderme ya da ikinci kayıt reddedilir.
+        if (Context.Gate.EventKind == OrderEventKinds.DirectUpdated)
+        {
+            entity.Touch();
+        }
+    }
 
     protected override Task<JsonObject> PrepareNewAsync(SalesOrder entity, JsonObject values, CancellationToken cancellationToken)
     {

@@ -39,6 +39,10 @@
         @if (current is not null)
         {
             <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="undo" Label="@Texts.Get("common.dismiss")" Disabled="busy" OnClick="() => Select(current)" />
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" />
+                </div>
                 <h2>@current.Name</h2>
                 @if (current.Categories.Count > 0)
                 {
@@ -89,10 +93,6 @@
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="Add">@Texts.Get("admin.choiceLists.addValue")</button>
                 <FieldError Field="values" Errors="errors" />
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => Select(current)">@Texts.Get("common.dismiss")</button>
-                </div>
             </form>
         }
     }

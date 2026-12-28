@@ -42,7 +42,7 @@ internal static class OrdersMessages
     public static class Order
     {
         public static ServerMessage FromQuoteOnly =>
-            ServerMessage.Of("orders.server.order.from-quote-only", "Sipariş yalnızca kabul edilmiş tekliften oluşturulur.");
+            ServerMessage.Of("orders.server.order.from-quote-only", "Sipariş bu uçtan oluşturulamaz; tekliften sipariş ya da yeni sipariş ekranını kullanın.");
 
         public static ServerMessage FinalLocked =>
             ServerMessage.Of("orders.server.order.final-locked", "Sonuçlanmış sipariş değiştirilemez.");
@@ -58,13 +58,71 @@ internal static class OrdersMessages
     public static class Line
     {
         public static ServerMessage FromQuoteOnly =>
-            ServerMessage.Of("orders.server.line.from-quote-only", "Sipariş kalemi yalnızca tekliften sipariş oluşturulurken eklenir.");
+            ServerMessage.Of("orders.server.line.from-quote-only", "Sipariş kalemi bu uçtan eklenemez; kalemler tekliften sipariş ya da doğrudan sipariş ekranıyla yazılır.");
 
         public static ServerMessage FinalLocked =>
             ServerMessage.Of("orders.server.line.final-locked", "Sonuçlanmış siparişin kalemi değiştirilemez.");
 
         public static ServerMessage NoDelete =>
             ServerMessage.Of("orders.server.line.no-delete", "Sipariş kalemi silinemez; siparişi iptal edin.");
+    }
+
+    /// <summary>Tekliften bağımsız (doğrudan) sipariş.</summary>
+    public static class Direct
+    {
+        public static ServerMessage NotDirect =>
+            ServerMessage.Of("orders.server.direct.not-direct", "Tekliften oluşan siparişin kalemleri değiştirilemez.");
+
+        public static ServerMessage HeaderLocked =>
+            ServerMessage.Of("orders.server.direct.header-locked", "Kalem varken müşteri, para birimi ve fiyatın vergi dahil olması değiştirilemez.");
+
+        public static ServerMessage TooManyLines =>
+            ServerMessage.Of("orders.server.direct.too-many-lines", "Bir siparişte en fazla 200 kalem olabilir.");
+
+        public static ServerMessage DuplicateLine =>
+            ServerMessage.Of("orders.server.direct.duplicate-line", "Aynı kalem birden çok kez verilmiş.");
+
+        public static ServerMessage Quantity =>
+            ServerMessage.Of("orders.server.direct.quantity", "Miktar sıfırdan büyük ve en fazla dört ondalıklı olmalıdır.");
+
+        public static ServerMessage UnitPrice =>
+            ServerMessage.Of("orders.server.direct.unit-price", "Birim fiyat negatif olamaz; en fazla altı ondalık girin.");
+
+        public static ServerMessage UnitPriceRequired =>
+            ServerMessage.Of("orders.server.direct.unit-price-required", "Birim fiyat girin.");
+
+        public static ServerMessage TaxRate =>
+            ServerMessage.Of("orders.server.direct.tax-rate", "KDV oranı 0 ile 100 arasında olmalıdır.");
+
+        public static ServerMessage Discount =>
+            ServerMessage.Of("orders.server.direct.discount", "İndirim yüzdesi 0 ile 100 arasında olmalı; indirim satır tutarını aşamaz.");
+
+        public static ServerMessage AmountTooLarge =>
+            ServerMessage.Of("orders.server.direct.amount-too-large", "Satır tutarı çok büyük.");
+
+        public static ServerMessage Kind =>
+            ServerMessage.Of("orders.server.direct.kind", "Serbest kalemin türü ürün ya da hizmet olmalıdır.");
+
+        public static ServerMessage CatalogUnavailable =>
+            ServerMessage.Of("orders.server.direct.catalog-unavailable", "Ürün kataloğu kullanılamıyor; serbest kalem girin.");
+
+        public static ServerMessage ProductNotFound =>
+            ServerMessage.Of("orders.server.direct.product-not-found", "Ürün bulunamadı.");
+
+        public static ServerMessage ProductNotSellable =>
+            ServerMessage.Of("orders.server.direct.product-not-sellable", "Bu ürün satışa uygun değil ya da katalogdan eklenemiyor.");
+
+        public static ServerMessage NoPrice =>
+            ServerMessage.Of("orders.server.direct.no-price", "Fiyat listesinde fiyat bulunamadı; birim fiyatı elle girin.");
+
+        public static ServerMessage NoPricePermission =>
+            ServerMessage.Of("orders.server.direct.no-price-permission", "Fiyat listesini görme izniniz yok; birim fiyatı elle girin.");
+
+        public static ServerMessage NoTaxRate =>
+            ServerMessage.Of("orders.server.direct.no-tax-rate", "Ürünün geçerli KDV oranı yok; oranı elle girin.");
+
+        public static ServerMessage PermissionsNeeded(string permission, string financials) =>
+            ServerMessage.Of("orders.server.direct.permissions-needed", "Doğrudan sipariş için '{0}' ve '{1}' izinleri gerekir.", permission, financials);
     }
 
     /// <summary>Sipariş değişiklik talebi.</summary>
@@ -262,7 +320,7 @@ internal static class OrdersMessages
             ServerMessage.Of("orders.server.change-rule.line-negative", "'{0}' miktarı negatif olamaz.", name);
 
         public static ServerMessage LineIncrease(string name, string current) =>
-            ServerMessage.Of("orders.server.change-rule.line-increase", "'{0}' miktarı artırılamaz (şu an {1}); ek kapsam yeni bir tekliften ayrı sipariş olarak açılır.", name, current);
+            ServerMessage.Of("orders.server.change-rule.line-increase", "'{0}' miktarı artırılamaz (şu an {1}); ek kapsam ayrı bir sipariş olarak açılır.", name, current);
 
         public static ServerMessage LineDelivered(string name, string delivered) =>
             ServerMessage.Of("orders.server.change-rule.line-delivered", "'{0}' için {1} zaten teslim edildi; miktar bunun altına indirilemez.", name, delivered);
@@ -441,6 +499,9 @@ internal static class OrdersMessages
     /// <summary>Tekliften sipariş oluşturma.</summary>
     public static class FromQuote
     {
+        public static ServerMessage ReadPermissionNeeded(string read) =>
+            ServerMessage.Of("orders.server.from-quote.read-permission-needed", "Teklifin sipariş durumunu görmek için '{0}' izni gerekir.", read);
+
         public static ServerMessage PartyMismatch =>
             ServerMessage.Of("orders.server.from-quote.party-mismatch", "Teklifin müşterisi ortak müşteri kaydıyla eşleşmedi; sipariş oluşturulamaz.");
 

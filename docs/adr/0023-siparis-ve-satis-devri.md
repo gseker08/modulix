@@ -180,3 +180,13 @@ Dilim 6 doğrulaması: 3 yeni birim testi (ortalama hesabı), 3 yeni entegrasyon
 5. `/siparisler/ozet` panosundan sayıları ve sipariş detayından tüm süreci izleyin; tüm kalemler gerçekleşince siparişi kapatın.
 
 **Bilinen sınırlamalar (dilim 1):** manuel teklif kabulünde belge kanıtı yoktur (yalnızca not ve kullanıcı); sözleşme bağlantısı doğrulanmayan kimlik+numara referansıdır; PUT tam durum gönderir (platform kuralı), gönderilmeyen düzenlenebilir alan temizlenir.
+
+## Ek (28 Aralık 2026): tekliften bağımsız sipariş
+
+Sipariş artık yalnızca kabul edilmiş tekliften değil, doğrudan da açılabilir. "Yalnızca tekliften" diyen önceki maddeler tekliften dönüşüm için geçerlidir.
+
+- Doğrudan sipariş `AcceptanceMethod = Direct` ile işaretlenir; `AcceptedAt` oluşturma anıdır ve arayüzde müşteri kabulü olarak gösterilmez. Kaynak teklif boştur. Migration yoktur.
+- Sipariş belge bütünü olarak yazılır (başlık, kalemler, toplamlar tek işlemde). Kalemler yalnızca taslakta ve yalnızca doğrudan siparişte eklenir, değişir ve silinir; tekliften gelen siparişin kalemleri kilitli kalır. Onaydan sonra değişiklik mevcut değişiklik talebiyledir.
+- Tutarlar sunucuda hesaplanır. Birim fiyat fiyat listesinden önerilir, elle değiştirilebilir. Tek sipariş tek para birimidir; kayıtlı kalem varken müşteri, para birimi ve KDV dahil/hariç seçimi değişmez.
+- Doğrudan kalem teklif tüketim defterine yazılmaz.
+- Katalog CRM'in salt okunur `ISaleCatalog` sözleşmesinden okunur; CRM ya da ürün bölümü kapalıysa yalnızca serbest kalem (ürün ya da hizmet) eklenir.

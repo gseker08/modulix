@@ -55,6 +55,9 @@ public static class AcceptanceMethods
 {
     public const string Portal = "Portal";
     public const string Manual = "Manual";
+
+    /// <summary>Tekliften bağımsız (doğrudan) sipariş: müşteri kabulü değildir; kabul zamanı oluşturma anıdır.</summary>
+    public const string Direct = "Direct";
 }
 
 public static class LineKinds
@@ -79,6 +82,10 @@ public static class LineKinds
 public static class OrderEventKinds
 {
     public const string CreatedFromQuote = "CreatedFromQuote";
+    public const string CreatedDirect = "CreatedDirect";
+
+    /// <summary>Doğrudan siparişin taslakta başlık ve kalem listesiyle birlikte güncellenmesi.</summary>
+    public const string DirectUpdated = "DirectUpdated";
     public const string SubmittedForApproval = "SubmittedForApproval";
     public const string ApprovalWithdrawn = "ApprovalWithdrawn";
     public const string Approved = "Approved";

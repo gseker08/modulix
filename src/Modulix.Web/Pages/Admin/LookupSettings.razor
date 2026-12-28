@@ -9,6 +9,14 @@
 <AuthGate Permission="@CoreAccess.ManageCustomization">
     <a class="back-link" href="yonetim">← @Texts.Get("nav.app.admin")</a>
 
+    @* Kaydet / Geri al ikonları başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (uzun liste; RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!loading && items is { Count: > 0 })
+        {
+            <RecordActions IsDirty="() => pending.Count > 0" Busy="busy" Disabled="@(pending.Count == 0)" OnSave="SaveAsync" OnRevert="Discard"
+                           SaveLabel="@(pending.Count == 0 ? Texts.Get("common.save") : Texts.Get("admin.lookups.saveCount", pending.Count))" />
+        }
+    </div>
     <div class="page-header">
         <h1>@Texts.Get("admin.lookups.title")</h1>
     </div>
@@ -96,17 +104,6 @@
                 </div>
             </section>
         }
-
-        <div class="form-actions">
-            <button type="button" class="btn btn-primary" disabled="@(busy || pending.Count == 0)" @onclick="SaveAsync">
-                @(busy ? Texts.Get("admin.lookups.saving") : pending.Count == 0 ? Texts.Get("common.save") : Texts.Get("admin.lookups.saveCount", pending.Count))
-            </button>
-            <button type="button" class="btn btn-outline-secondary" disabled="@(busy || pending.Count == 0)" @onclick="Discard">@Texts.Get("admin.lookups.discard")</button>
-            @if (pending.Count == 0)
-            {
-                <span class="text-muted">@Texts.Get("admin.lookups.noChanges")</span>
-            }
-        </div>
     }
     else if (!loading && message is null)
     {

@@ -1457,3 +1457,10 @@
     :is(.mx-modal, .drawer) .toolbar-button > .app-icon {
         display: none;
     }
+
+/* Bölüm formunun Kaydet düğmesi üstte (28.12.2026): ayar ekranlarında her bölümün kendi Kaydet'i vardır; satır formun altında değil
+   başında, sağda durur ve düğmeler ikon olarak çizilir (ToolbarButton). Bölüm başlığı solda kalır, yer daralınca başlık sarar. */
+.form-actions.at-top {
+    float: right;
+    margin: 0 0 var(--mx-space-2) var(--mx-space-3);
+}

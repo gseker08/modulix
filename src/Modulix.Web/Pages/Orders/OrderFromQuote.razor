@@ -52,6 +52,7 @@
                 {
                     <a class="ms-2" href="siparisler/@existing.Id">@existing.Number</a>
                 }
+                <span class="ms-2">@Texts.Get("orders.fromquote.existing-note")</span>
             </div>
         }
 
@@ -89,10 +90,11 @@
             <fieldset disabled="@(busy || preview.Blockers.Count > 0)">
                 <legend class="visually-hidden">@Texts.Get("orders.fromquote.legend")</legend>
                 <TabPanel State="tabs" Key="form-kapsam">
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="partial" checked="@partial" @onchange="e => SetPartial((bool)e.Value!)" />
-                    <label class="form-check-label" for="partial">@Texts.Get("orders.fromquote.partial")</label>
+                <div class="mb-2">
+                    <SegmentedChoice TValue="bool" Id="scope" Label="@Texts.Get("orders.fromquote.scope")" Value="partial" ValueChanged="SetPartialAsync"
+                                     Options="ScopeOptions" />
                 </div>
+                <div class="table-frame">
                 <table class="table record-table">
                     <caption class="visually-hidden">@Texts.Get("orders.fromquote.lines-caption")</caption>
                     <thead><tr>
@@ -110,7 +112,14 @@
                                     }
                                     else
                                     {
-                                        <label for="qty-@line.StableKey">@line.Name</label>
+                                        @if (partial && line.RemainingQuantity > 0)
+                                        {
+                                            <label for="qty-@line.StableKey">@line.Name</label>
+                                        }
+                                        else
+                                        {
+                                            <span>@line.Name</span>
+                                        }
                                     }
                                 </td>
                                 <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
@@ -130,22 +139,32 @@
                                             <span>@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</span>
                                         }
                                     }
+                                    else if (line.RemainingQuantity <= 0)
+                                    {
+                                        <span class="text-muted">@Texts.Get("orders.fromquote.all-taken")</span>
+                                    }
                                     else if (partial)
                                     {
                                         <input id="qty-@line.StableKey" type="number" min="0" max="@line.RemainingQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="any" class="form-control form-control-sm text-end"
-                                               disabled="@(line.RemainingQuantity <= 0)" value="@QuantityOf(line.StableKey)" @onchange="e => SetQuantity(line.StableKey, e.Value?.ToString())" />
+                                               value="@QuantityOf(line.StableKey)" @onchange="e => SetQuantityAsync(line.StableKey, e.Value?.ToString())" />
                                     }
                                     else
                                     {
-                                        <span id="qty-@line.StableKey">@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</span>
+                                        <span>@OrderLabels.Quantity(line.RemainingQuantity, line.Unit)</span>
                                     }
                                 </td>
-                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@(line.IsPackageComponent ? "—" : OrderLabels.Money(line.Net, preview.Currency))</td>
+                                <td data-label="@Texts.Get("orders.detail.col.net")" class="text-end">@Amount(line.IsPackageComponent ? null : PlannedNet(line.StableKey))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
+                </div>
                 <FieldError Field="lines" Errors="errors" />
+                <FieldError Field="lines" Errors="amountErrors" />
+                <p class="d-flex flex-wrap justify-content-end gap-4 mt-3" role="status" aria-live="polite">
+                    <span>@Texts.Get("orders.fromquote.this-net") <strong>@Amount(amounts?.NetTotal)</strong></span>
+                    <span>@Texts.Get("orders.fromquote.remaining-after") <strong>@Amount(amounts?.RemainingNet)</strong></span>
+                </p>
                 </TabPanel>
                 <TabPanel State="tabs" Key="form-planlama">
                 <div class="form-grid">
@@ -215,6 +234,9 @@
     private bool busy;
     private bool partial;
     private readonly Dictionary<Guid, decimal> quantities = [];
+    private OrderFromQuotePreviewDto? amounts;
+    private IReadOnlyDictionary<string, string[]>? amountErrors;
+    private int amountRequest;
     private string title = string.Empty;
     private DateOnly? startDate;
     private DateOnly? deliveryDate;
@@ -241,9 +263,17 @@
 
         preview = result.Value;
         quantities.Clear();
+        partial = false;
+        await RefreshAmountsAsync();
     }
 
-    private void SetPartial(bool on)
+    private IReadOnlyList<SegmentOption<bool>> ScopeOptions =>
+    [
+        new(false, Texts.Get("orders.fromquote.scope.all")),
+        new(true, Texts.Get("orders.fromquote.scope.partial")),
+    ];
+
+    private async Task SetPartialAsync(bool on)
     {
         partial = on;
         quantities.Clear();
@@ -252,7 +282,45 @@
             // Başlangıçta her kalemin kalan miktarı önerilir; kullanıcı azaltır ya da sıfırlar.
             foreach (var line in preview.Lines.Where(l => l.RemainingQuantity > 0 && !l.IsPackageComponent)) { quantities[line.StableKey] = line.RemainingQuantity; }
         }
+
+        await RefreshAmountsAsync();
     }
+
+    // "Kalanın tamamı": daha önce sipariş açılmışsa sunucunun tam kipi reddeder; kalan miktarlar kısmi istek olarak gönderilir.
+    private (string Mode, List<OrderLineQuantityRequest>? Lines) Scope()
+    {
+        if (partial)
+        {
+            return ("Partial", quantities.Where(q => q.Value > 0).Select(q => new OrderLineQuantityRequest(q.Key, q.Value)).ToList());
+        }
+
+        var open = preview!.Lines.Where(l => !l.IsPackageComponent).ToList();
+        return open.Any(l => l.ConvertedQuantity > 0)
+            ? ("Partial", open.Where(l => l.RemainingQuantity > 0).Select(l => new OrderLineQuantityRequest(l.StableKey, l.RemainingQuantity)).ToList())
+            : ("Full", null);
+    }
+
+    private async Task RefreshAmountsAsync()
+    {
+        // Geç gelen eski yanıt yenisinin üzerine yazmasın.
+        var current = ++amountRequest;
+        amounts = null;
+        amountErrors = null;
+        if (preview is null || preview.Blockers.Count > 0) { return; }
+
+        var (mode, lines) = Scope();
+        if (lines is { Count: 0 }) { return; }
+
+        var result = await Api.PostAsync<OrderFromQuotePreviewDto>($"/api/orders/from-quote/{QuoteId}/preview", new CreateOrderFromQuoteRequest(mode, lines));
+        if (current != amountRequest) { return; }
+
+        amounts = result.Value;
+        amountErrors = result.IsSuccess ? null : result.FieldErrors;
+    }
+
+    private decimal? PlannedNet(Guid key) => amounts?.Lines.FirstOrDefault(l => l.LineKey == key)?.Net;
+
+    private string Amount(decimal? value) => value is null ? "—" : OrderLabels.Money(value, preview!.Currency);
 
     // Bileşen satırları paketinin hemen altında listelenir.
     private static IEnumerable<OrderSourceLineDto> OrderedLines(IReadOnlyList<OrderSourceLineDto> lines) =>
@@ -261,9 +329,10 @@
     private string QuantityOf(Guid key) =>
         quantities.TryGetValue(key, out var value) ? value.ToString("G29", System.Globalization.CultureInfo.InvariantCulture) : "0";
 
-    private void SetQuantity(Guid key, string? text)
+    private async Task SetQuantityAsync(Guid key, string? text)
     {
         quantities[key] = decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) && value > 0 ? value : 0m;
+        await RefreshAmountsAsync();
     }
 
     private async Task CreateAsync()
@@ -272,9 +341,9 @@
         busy = true;
         message = null;
         errors = null;
-        var lines = partial ? quantities.Where(q => q.Value > 0).Select(q => new OrderLineQuantityRequest(q.Key, q.Value)).ToList() : null;
+        var (mode, lines) = Scope();
         var request = new CreateOrderFromQuoteRequest(
-            partial ? "Partial" : "Full", lines, string.IsNullOrWhiteSpace(title) ? null : title.Trim(), ownerId,
+            mode, lines, string.IsNullOrWhiteSpace(title) ? null : title.Trim(), ownerId,
             string.IsNullOrWhiteSpace(deliveryAddress) ? null : deliveryAddress.Trim(), string.IsNullOrWhiteSpace(location) ? null : location.Trim(),
             startDate, deliveryDate, string.IsNullOrWhiteSpace(commitments) ? null : commitments.Trim(), string.IsNullOrWhiteSpace(operationsNotes) ? null : operationsNotes.Trim());
         var result = await Api.PostAsync<OrderDto>($"/api/orders/from-quote/{QuoteId}", request);
@@ -296,6 +365,7 @@
             if (again.IsSuccess)
             {
                 preview = again.Value;
+                await RefreshAmountsAsync();
                 if (preview!.ExistingOrders.Count > 0 && preview.FullyConverted && !partial)
                 {
                     Navigation.NavigateTo($"siparisler/{preview.ExistingOrders[0].Id}");

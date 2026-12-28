@@ -46,6 +46,7 @@
                         <span class="badge stage-@QuoteLabels.StatusBadge(quote.Status)">@QuoteLabels.Label(QuoteLabels.Statuses, quote.Status)</span>
                         <span class="badge stage-@QuoteLabels.ApprovalBadge(quote.ApprovalStatus)">@QuoteLabels.Label(QuoteLabels.Approvals, quote.ApprovalStatus)</span>
                         <span class="badge stage-open">@QuoteLabels.Label(QuoteLabels.Deliveries, quote.DeliveryStatus)</span>
+                        @if (orderStatus?.PartiallyConverted == true) { <span class="badge stage-onhold">@Texts.Get("crm.quoteDetail.orders.partial")</span> }
                     </p>
                 }
             </div>
@@ -675,6 +676,13 @@
                 }
             </TabPanel>
 
+            @if (orderStatus is not null)
+            {
+                <TabPanel State="tabs" Key="@TabOrders">
+                    <QuoteOrdersPanel Status="orderStatus" CanCreate="CanCreateOrder" />
+                </TabPanel>
+            }
+
             <TabPanel State="tabs" Key="@TabSharing">
                 @* Genel onay (ADR-0061): firma teklif için onay süreci tanımladıysa kartta son talep ve "Onaya gönder" görünür; süreç yoksa hiçbir şey çizilmez. *@
                 <RecordApprovalPanel EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" />
@@ -772,6 +780,7 @@
     private List<QuoteHistoryDto> history = [];
     private QuoteApprovalRequirementDto? requirement;
     private bool isPrimaryQuote;
+    private OrderFromQuoteStatusDto? orderStatus;
     private List<QuoteDto> family = [];
     private QuoteForm form = new();
     private LineForm? lineForm;
@@ -816,6 +825,7 @@
 
     private const string TabGeneral = "bilgiler";
     private const string TabLines = "kalemler";
+    private const string TabOrders = "siparisler";
     private const string TabSharing = "paylasim";
     private const string TabHistory = "gecmis";
 
@@ -823,6 +833,7 @@
     [
         new(TabGeneral, Texts.Get("crm.quoteDetail.tab.record"), Errors: errors?.Count ?? 0, Dirty: dirty),
         new(TabLines, Texts.Get("crm.quoteDetail.tab.lines"), lines.Count),
+        .. (orderStatus is null ? Array.Empty<TabItem>() : [new TabItem(TabOrders, Texts.Get("crm.quoteDetail.tab.orders"), orderStatus.Orders.Count)]),
         new(TabSharing, Texts.Get("crm.quoteDetail.tab.sharing")),
         new(TabHistory, Texts.Get("common.history.tab"), history.Count),
     ];
@@ -893,6 +904,11 @@
         family = (await Api.GetAllAsync<QuoteDto>($"/api/crm/quotes?familyId={loaded.FamilyId}")).Items;
         ApiResult<List<QuoteLinePropertyValueDto>> propertyValues = await Api.GetAsync<List<QuoteLinePropertyValueDto>>($"/api/crm/quotes/{id}/line-properties");
         savedPropertyValues = propertyValues.IsSuccess ? propertyValues.Value ?? [] : [];
+
+        // Siparişler sekmesi: yalnız kabul edilmiş teklifte, sipariş modülü açık ve okuma izni varsa. Uç reddederse (bölüm kapalı) sekme çizilmez.
+        orderStatus = loaded.Status == "Accepted" && Session.IsModuleEnabled(OrdersAccess.ModuleKey) && Session.Can(OrdersAccess.OrdersRead)
+            ? (await Api.GetAsync<OrderFromQuoteStatusDto>($"/api/orders/from-quote/{id}/status")).Value
+            : null;
     }
 
     private void MarkDirty() => dirty = true;
