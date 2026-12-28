@@ -28,6 +28,13 @@
     }
     else
     {
+        @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+        <div class="record-actions-dock">
+            @if (entity is not null)
+            {
+                <RecordActions Busy="busy" OnSave="SaveAsync" Disabled="@string.IsNullOrWhiteSpace(name)" CancelHref="@(IsNew ? "yonetim/otomasyon" : $"yonetim/otomasyon/{RuleId}")" SaveLabel="@Texts.Get("admin.automationEditor.saveDraft")" />
+            }
+        </div>
         <PageHeader Title="@(IsNew ? Texts.Get("admin.automationEditor.newTitle") : Texts.Get("admin.automationEditor.editTitle"))" Icon="zap"
                     Subtitle="@(IsNew ? Texts.Get("admin.automationEditor.newSubtitle") : Texts.Get("admin.automationEditor.editSubtitle"))" />
 
@@ -201,10 +208,6 @@
 
         @if (entity is not null)
         {
-            <div class="form-actions">
-                <a class="btn btn-outline-secondary" href="@(IsNew ? "yonetim/otomasyon" : $"yonetim/otomasyon/{RuleId}")">@Texts.Get("common.dismiss")</a>
-                <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">@Texts.Get("admin.automationEditor.saveDraft")</button>
-            </div>
 
             <Modal KeepOpen="true" Open="@(dialog == EditorDialog.Trigger)" Title="@Texts.Get("admin.automationEditor.when")" Subtitle="@name" Class="form-dialog" OnClose="CancelDialog">
                 <ChildContent>

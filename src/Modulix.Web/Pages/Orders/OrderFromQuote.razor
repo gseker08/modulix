@@ -6,6 +6,13 @@
 <PageTitle>@Texts.Get("orders.fromquote.page-title") · Modulix</PageTitle>
 
 <AuthGate Module="@OrdersAccess.ModuleKey" Permission="@OrdersAccess.OrdersCreate">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (Session.Can(OrdersAccess.FinancialsRead) && !notFound && preview is not null)
+        {
+            <RecordActions Busy="busy" FormId="order-from-quote-form" Disabled="@(preview.Blockers.Count > 0 || (partial && quantities.Count(q => q.Value > 0) == 0))" SaveLabel="@Texts.Get("orders.fromquote.submit")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("orders.fromquote.title")</h1>
@@ -77,7 +84,7 @@
             </dl>
         </section>
 
-        <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <form id="order-from-quote-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
             <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("orders.fromquote.tabs-label")" />
             <fieldset disabled="@(busy || preview.Blockers.Count > 0)">
                 <legend class="visually-hidden">@Texts.Get("orders.fromquote.legend")</legend>
@@ -183,9 +190,6 @@
                 </div>
                 </TabPanel>
             </fieldset>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || preview.Blockers.Count > 0 || (partial && quantities.Count(q => q.Value > 0) == 0))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("orders.fromquote.submit")</button>
-            </div>
         </form>
     }
 </AuthGate>

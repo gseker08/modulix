@@ -10,6 +10,13 @@
 <AuthGate Permission="@ReportAccess.Manage">
     <a class="back-link" href="@(editing && currentId is { } backId ? $"raporlar/{backId}" : "raporlar")"><AppIcon Name="arrow-left" Size="16" /> @(editing ? Texts.Get("reports.builder.backToReport") : Texts.Get("nav.app.reports"))</a>
 
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!loading && loadError is null && !notOwner)
+        {
+            <RecordActions Busy="saving" FormId="report-builder-form" Disabled="@(previewing || Dataset is not { Available: true })" CancelHref="@(editing && currentId is { } cancelId ? $"raporlar/{cancelId}" : "raporlar")" />
+        }
+    </div>
     <PageHeader Title="@(editing ? Texts.Get("reports.builder.editTitle") : Texts.Get("reports.center.newReport"))" Icon="file-text" Subtitle="@Texts.Get("reports.builder.subtitle")" />
 
     @if (loading)
@@ -56,7 +63,7 @@
             <ErrorSummary Errors="errors" />
         }
 
-        <form @onsubmit="SaveAsync" @onsubmit:preventDefault aria-label="@Texts.Get("reports.builder.formLabel")" novalidate>
+        <form id="report-builder-form" @onsubmit="SaveAsync" @onsubmit:preventDefault aria-label="@Texts.Get("reports.builder.formLabel")" novalidate>
             <section class="report-builder-section" aria-labelledby="rb-general-title">
                 <h2 id="rb-general-title">@Texts.Get("crm.quoteDetail.tab.general")</h2>
                 <div class="form-grid">
@@ -355,11 +362,6 @@
                     @if (previewing) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
                     @Texts.Get("marketing.preview")
                 </button>
-                <button type="submit" class="btn btn-primary" disabled="@(saving || previewing || Dataset is not { Available: true })" aria-busy="@(saving ? "true" : "false")">
-                    @if (saving) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
-                    @Texts.Get("common.save")
-                </button>
-                <a class="btn btn-outline-secondary" href="@(editing && currentId is { } cancelId ? $"raporlar/{cancelId}" : "raporlar")">@Texts.Get("common.dismiss")</a>
             </div>
         </form>
 

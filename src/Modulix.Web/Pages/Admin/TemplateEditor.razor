@@ -42,6 +42,14 @@
             {
                 <NewRecordLink Href="yonetim/sablonlar/yeni" Title="@Texts.Get("templates.new")" />
             }
+            @if (ReadOnly)
+            {
+                <a class="btn btn-outline-secondary" href="yonetim/sablonlar">@Texts.Get("common.dismiss")</a>
+            }
+            else
+            {
+                <RecordActions Busy="busy" FormId="template-form" CancelHref="yonetim/sablonlar" />
+            }
         </div>
 
         <Notice Text="@message" Failed="true" />
@@ -53,7 +61,7 @@
         }
         <ErrorSummary Errors="@errors" />
 
-        <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <form id="template-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <TabBar Tabs="Tabs" State="tabs" Label="@Texts.Get("templates.editor.sections")" />
             <fieldset disabled="@(busy || ReadOnly)">
                 <TabPanel State="tabs" Key="genel">
@@ -131,11 +139,6 @@
                 @if (Id is not null && !ReadOnly)
                 {
                     <ConfirmAction Question="@Texts.Get("templates.deleteQuestion")" OnConfirm="DeleteAsync"><AppIcon Name="trash" Size="16" /> @Texts.Get("common.delete")</ConfirmAction>
-                }
-                <a class="btn btn-outline-secondary" href="yonetim/sablonlar">@Texts.Get("common.cancel")</a>
-                @if (!ReadOnly)
-                {
-                    <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                 }
             </div>
         </form>

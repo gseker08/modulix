@@ -10,6 +10,13 @@
 @* Sipariş teslimatından depodan çıkış (ADR-0032, köprü). Satırlar ya hepsi ya hiçbiri yazılır; çıkış teslim sayılmaz, sipariş ve teslimat
    değişmez. Tekrar anahtarı sayfa açılışında bir kez üretilir: çift gönderim ikinci çıkışı yazmaz. Tutar bu ekranda yer almaz. *@
 <AuthGate Module="@WarehouseAccess.ModuleKey" Permission="@WarehouseAccess.MovementsWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!notFound && preview is not null && preview.OrderApproved && preview.DeliveryOpen && preview.Lines.Count > 0)
+        {
+            <RecordActions Busy="saving" FormId="order-issue-form" CancelHref="@($"siparisler/{preview.OrderId}/teslimat")" SaveLabel="@Texts.Get("warehouse.orderIssue.submit")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("warehouse.orderIssue.title")</h1>
@@ -57,7 +64,7 @@
 
         @if (preview.OrderApproved && preview.DeliveryOpen && preview.Lines.Count > 0)
         {
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <form id="order-issue-form" class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <fieldset disabled="@saving">
                     <legend class="visually-hidden">@Texts.Get("warehouse.orderIssue.title")</legend>
                     @foreach (var state in lines)
@@ -166,10 +173,6 @@
                         </section>
                     }
                 </fieldset>
-                <div class="form-actions">
-                    <a class="btn btn-outline-secondary" href="siparisler/@preview.OrderId/teslimat">@Texts.Get("common.cancel")</a>
-                    <button type="submit" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("warehouse.orderIssue.submit")</button>
-                </div>
             </form>
         }
         else

@@ -10,6 +10,13 @@
 @* Kabul edilmiş tekliften taşıma talebi (ADR-0038, köprü). Müşteri tekliften gelir ve salt okunurdur; fiyat bu ekranda hiç yer almaz.
    Talep "Yeni" durumunda açılır; sevkiyat, sefer ya da fatura oluşmaz. *@
 <AuthGate Module="@LogisticsAccess.ModuleKey" Permission="@LogisticsAccess.RequestsWrite">
+    @* Kaydet ikonu başlığın sağındaki yuvada durur, sayfa kayınca üstte kalır (RecordActions). *@
+    <div class="record-actions-dock">
+        @if (!notFound && preview is not null)
+        {
+            <RecordActions Busy="busy" FormId="request-from-quote-form" Disabled="@(!preview.CustomerLinked)" SaveLabel="@Texts.Get("logistics.fromquote.submit")" />
+        }
+    </div>
     <div class="page-header">
         <div>
             <h1>@Texts.Get("logistics.fromquote.title")</h1>
@@ -59,7 +66,7 @@
             </dl>
         </section>
 
-        <form class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <form id="request-from-quote-form" class="record-form" novalidate @onsubmit="CreateAsync" @onsubmit:preventDefault>
             <TabBar Tabs="FormTabs" State="tabs" Label="@Texts.Get("logistics.fromquote.tabs-label")" />
             <fieldset disabled="@(busy || !preview.CustomerLinked)">
                 <legend class="visually-hidden">@Texts.Get("logistics.fromquote.legend")</legend>
@@ -184,9 +191,6 @@
                     </div>
                 </TabPanel>
             </fieldset>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary" disabled="@(busy || !preview.CustomerLinked)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("logistics.fromquote.submit")</button>
-            </div>
         </form>
     }
 </AuthGate>
