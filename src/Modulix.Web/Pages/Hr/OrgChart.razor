@@ -19,6 +19,10 @@
         <div class="w-auto">
             <HrBusinessUnitSelect AriaLabel="@Texts.Get("hr.org-chart.highlight")" EmptyLabel="@Texts.Get("hr.org-chart.no-highlight")" Value="highlightUnit" ValueChanged="Highlight" Loaded="u => units = u" />
         </div>
+        @if (reports.Count > 0)
+        {
+            <button type="button" class="btn btn-ghost" @onclick="ToggleAll"><AppIcon Name="@(AllOpen ? "chevron-down" : "chevron-right")" Size="16" /> @Texts.Get(AllOpen ? "hr.org-chart.collapse-all" : "hr.org-chart.expand-all")</button>
+        }
     </div>
 
     @if (employees is null)
@@ -35,12 +39,14 @@
         {
             <div class="alert alert-info" role="status">@Texts.Get("hr.org-chart.truncated", MaxEmployees)</div>
         }
+        <div class="scroll-frame" data-label="@Texts.Get("nav.app.hr.org-chart")">
         <ul class="org-tree" role="tree" aria-label="@Texts.Get("nav.app.hr.org-chart")">
             @foreach (var root in roots)
             {
                 @Node(root, 1)
             }
         </ul>
+        </div>
     }
 </AuthGate>
 
@@ -57,6 +63,11 @@
     private HashSet<Guid> highlighted = [];
     private bool truncated;
 
+    // Ağaç kapalı başlar: yalnızca kökler ve onlara doğrudan bağlı olanlar görünür; altı istenince açılır.
+    private HashSet<Guid> open = [];
+
+    private bool AllOpen => reports.All(group => open.Contains(group.Key));
+
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
@@ -72,7 +83,34 @@
         var ids = all.Select(e => e.Id).ToHashSet();
         reports = all.Where(e => e.ManagerEmployeeId is { } m && ids.Contains(m)).ToLookup(e => e.ManagerEmployeeId!.Value);
         roots = [.. all.Where(e => e.ManagerEmployeeId is not { } m || !ids.Contains(m)).OrderBy(e => e.FullName)];
+        open = [.. roots.Select(e => e.Id)];
         employees = all;
+    }
+
+    private void Toggle(Guid id)
+    {
+        if (!open.Remove(id))
+        {
+            open.Add(id);
+        }
+    }
+
+    private void ToggleAll() => open = AllOpen ? [.. roots.Select(e => e.Id)] : [.. reports.Select(group => group.Key)];
+
+    /// <summary>Vurgulanan kişiler kapalı dalda kalmasın diye üstlerindeki yöneticiler açılır.</summary>
+    private void OpenPathToHighlighted()
+    {
+        Dictionary<Guid, HrDirectoryEntryDto> byId = (employees ?? []).ToDictionary(e => e.Id);
+        foreach (HrDirectoryEntryDto employee in byId.Values.Where(e => e.BusinessUnitId is { } unit && highlighted.Contains(unit)))
+        {
+            HashSet<Guid> visited = [];
+            Guid? manager = employee.ManagerEmployeeId;
+            while (manager is { } id && visited.Add(id) && byId.TryGetValue(id, out HrDirectoryEntryDto? next))
+            {
+                open.Add(id);
+                manager = next.ManagerEmployeeId;
+            }
+        }
     }
 
     protected override bool ShouldRender()
@@ -89,9 +127,14 @@
         }
 
         var children = reports[employee.Id].OrderBy(e => e.FullName).ToList();
+        var opened = children.Count > 0 && open.Contains(employee.Id);
         var department = employee.BusinessUnitName ?? string.Empty;
         var active = employee.BusinessUnitId is { } unit && highlighted.Contains(unit);
-        <li role="treeitem" aria-level="@level" aria-expanded="@(children.Count > 0 ? "true" : null)">
+        <li role="treeitem" aria-level="@level" aria-expanded="@(children.Count > 0 ? (opened ? "true" : "false") : null)">
+            @if (children.Count > 0)
+            {
+                <IconAction Icon="@(opened ? "chevron-down" : "chevron-right")" Label="@Texts.Get(opened ? "hr.org-chart.collapse" : "hr.org-chart.expand", employee.FullName)" OnClick="() => Toggle(employee.Id)" />
+            }
             <div class="org-node @(active ? "active" : null)">
                 <span class="avatar avatar-tone-@(Math.Abs(employee.Id.GetHashCode()) % 5)" aria-hidden="true">@HrLabels.Initials(employee.FullName)</span>
                 <span>
@@ -99,7 +142,7 @@
                     <small>@(string.IsNullOrWhiteSpace(employee.JobTitle) ? HrLabels.NoJobTitle : employee.JobTitle)@(department.Length > 0 ? $" · {department}" : "")@(children.Count > 0 ? " · " + Texts.Get("hr.org-chart.reports", children.Count) : "")</small>
                 </span>
             </div>
-            @if (children.Count > 0)
+            @if (opened)
             {
                 <ul role="group">
                     @foreach (var child in children)
@@ -126,5 +169,6 @@
             }
         }
         while (added);
+        OpenPathToHighlighted();
     }
 }

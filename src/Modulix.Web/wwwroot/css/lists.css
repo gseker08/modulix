@@ -1468,7 +1468,15 @@ li.overdue .item-main span, tr.overdue td[data-label="Tarih"] {
         outline: 2px dashed var(--mx-indigo);
     }
 
+    /* Pano kendi çerçevesinde kayarken aşama başlığı üstte kalır. */
     .board-column header {
+        position: sticky;
+        top: calc(-1 * var(--mx-space-1));
+        z-index: 1;
+        margin: -0.75rem -0.75rem 0;
+        padding: 0.75rem 0.75rem 0.25rem;
+        border-radius: var(--mx-radius) var(--mx-radius) 0 0;
+        background: var(--mx-surface-muted);
         display: flex;
         flex-wrap: wrap;
         align-items: center;

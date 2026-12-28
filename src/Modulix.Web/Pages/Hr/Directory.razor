@@ -39,6 +39,7 @@
     else
     {
         <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("hr.directory.listed", page.TotalCount)</p>
+        <div class="scroll-frame" data-label="@Texts.Get("nav.app.hr.employees")">
         <ul class="profile-cards list-unstyled" aria-label="@Texts.Get("nav.app.hr.employees")">
             @foreach (var employee in page.Items)
             {
@@ -63,6 +64,7 @@
                 </li>
             }
         </ul>
+        </div>
         <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
     }
 </AuthGate>

@@ -84,7 +84,7 @@
             <p class="text-muted small board-hint">
                 @(CanMove ? Texts.Get("crm.opportunities.boardHint") : null)
             </p>
-            <div class="board">
+            <div class="board scroll-frame" data-label="@Texts.Get("home.funnel.title")">
                 @foreach (var column in columns)
                 {
                     <section class="board-column @(dropTarget == column.Stage ? "drop" : null)"
