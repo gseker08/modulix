@@ -99,6 +99,9 @@
 
                     <TabPanel State="tabs" Key="genel">
                         <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                            <div class="form-actions at-top">
+                                <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(string.IsNullOrWhiteSpace(name))" />
+                            </div>
                             <h2>@Texts.Get("admin.units.section")</h2>
                             @if (detail.DefaultTeamId is { } defaultTeamId)
                             {
@@ -174,9 +177,6 @@
                                     <input id="unit-address" class="form-control" maxlength="500" @bind="address" @bind:event="oninput" />
                                     <FieldError Field="address" Errors="errors" />
                                 </div>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                             </div>
                         </form>
                     </TabPanel>

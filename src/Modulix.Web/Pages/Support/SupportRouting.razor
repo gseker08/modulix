@@ -19,6 +19,7 @@
         else
         {
             <form class="record-form" novalidate @onsubmit="SaveMatrixAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top"><ToolbarButton Icon="save" Label="@Texts.Get("support.routing.saveMatrix")" Submit="true" Busy="busy" /></div>
                 <fieldset disabled="@busy">
                     <legend class="visually-hidden">@Texts.Get("support.routing.matrixLegend")</legend>
                     <div class="table-frame">
@@ -46,7 +47,6 @@
                         </table>
                     </div>
                 </fieldset>
-                <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("support.routing.saveMatrix")</button></div>
             </form>
         }
     </TabPanel>

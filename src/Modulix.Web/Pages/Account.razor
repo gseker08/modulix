@@ -38,6 +38,9 @@
 
         <TabPanel State="tabs" Key="@TabProfile">
             <form class="record-form settings-group" novalidate @onsubmit="SaveNameAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(displayName.Trim() == profile.DisplayName)" />
+                </div>
                 <h2>@Texts.Get("account.profile.title")</h2>
                 <Notice Text="@nameNotice" Failed="nameFailed" />
                 <div class="mb-3">
@@ -45,12 +48,12 @@
                     <input id="displayName" class="form-control" maxlength="200" autocomplete="name" @bind="displayName" @bind:event="oninput" />
                     <FieldError Field="displayName" Errors="nameErrors" />
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || displayName.Trim() == profile.DisplayName)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
-                </div>
             </form>
 
             <form class="record-form settings-group" novalidate @onsubmit="SaveLanguageAsync" @onsubmit:preventDefault>
+                <div class="form-actions at-top">
+                    <ToolbarButton Icon="save" Label="@Texts.Get("common.save")" Submit="true" Busy="busy" Disabled="@(language == (profile.PreferredLanguage ?? string.Empty))" />
+                </div>
                 <h2>@Texts.Get("account.language.title")</h2>
                 <Notice Text="@languageNotice" Failed="languageFailed" />
                 <div class="mb-3">
@@ -64,9 +67,6 @@
                     </select>
                     <FieldError Field="language" Errors="languageErrors" />
                     <div class="form-text">@Texts.Get("account.language.help")</div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || language == (profile.PreferredLanguage ?? string.Empty))" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                 </div>
             </form>
 
