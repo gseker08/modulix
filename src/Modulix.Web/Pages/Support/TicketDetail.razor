@@ -196,20 +196,40 @@
                 {
                     <LoadingState />
                 }
+                else if (history.Count == 0)
+                {
+                    <EmptyState Compact="true" />
+                }
                 else
                 {
-                    <ol class="history-list">
-                        @foreach (var h in history)
-                        {
-                            <li>
-                                <strong>@HistoryText(h.Kind)</strong>
-                                <span class="text-muted small"> · @CrmLabels.Time(h.At) · @(h.ActorId is null ? Texts.Get("support.system") : Lookups.MemberName(h.ActorId))</span>
-                                @if (h.FromStatus != h.ToStatus && h.ToStatus is not null) { <div class="small">@SupportLabels.Label(SupportLabels.Statuses, h.FromStatus) → @SupportLabels.Label(SupportLabels.Statuses, h.ToStatus)</div> }
-                                @if (h.FromOwnerId != h.ToOwnerId) { <div class="small">@Texts.Get("support.detail.ownerChange", h.FromOwnerId is null ? "—" : Lookups.MemberName(h.FromOwnerId), h.ToOwnerId is null ? Texts.Get("support.unassigned") : Lookups.MemberName(h.ToOwnerId))</div> }
-                                @if (!string.IsNullOrEmpty(h.Reason)) { <div class="small">@Texts.Get("support.detail.reason", h.Reason)</div> }
-                            </li>
-                        }
-                    </ol>
+                    <div class="table-frame">
+                        <table class="table record-table history-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                    <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                                    <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.oldStatus")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.newStatus")</th>
+                                    <th scope="col">@Texts.Get("common.history.col.note")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var h in history)
+                                {
+                                    bool changed = h.FromStatus != h.ToStatus && h.ToStatus is not null;
+                                    <tr>
+                                        <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(h.At)</td>
+                                        <td data-label="@Texts.Get("admin.lookups.user")">@(h.ActorId is null ? Texts.Get("support.system") : Lookups.MemberName(h.ActorId))</td>
+                                        <td data-label="@Texts.Get("admin.automationRun.col.action")">@HistoryText(h.Kind)</td>
+                                        <td data-label="@Texts.Get("common.history.col.oldStatus")">@(changed ? SupportLabels.Label(SupportLabels.Statuses, h.FromStatus) : null)</td>
+                                        <td data-label="@Texts.Get("common.history.col.newStatus")">@(changed ? SupportLabels.Label(SupportLabels.Statuses, h.ToStatus) : null)</td>
+                                        <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@if (h.FromOwnerId != h.ToOwnerId) { <div>@Texts.Get("support.detail.ownerChange", h.FromOwnerId is null ? "—" : Lookups.MemberName(h.FromOwnerId), h.ToOwnerId is null ? Texts.Get("support.unassigned") : Lookups.MemberName(h.ToOwnerId))</div> }@if (!string.IsNullOrEmpty(h.Reason)) { <div>@Texts.Get("support.detail.reason", h.Reason)</div> }</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
             </section>
         </TabPanel>

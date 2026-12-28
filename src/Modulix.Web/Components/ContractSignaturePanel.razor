@@ -264,16 +264,31 @@
 
                 <details>
                     <summary>@Texts.Get("contracts.signaturePanel.eventLog", request.Events.Count)</summary>
-                    <ul class="timeline">
-                        @foreach (var e in request.Events)
-                        {
-                            <li>
-                                <strong>@SignatureLabels.Label(SignatureLabels.EventTypes, e.EventType)</strong> · @CrmLabels.Time(e.At) · @(e.Source == "Provider" ? Texts.Get("contracts.signaturePanel.sourceProvider") : e.Source == "System" ? Texts.Get("contracts.signaturePanel.sourceSystem") : Lookups.MemberName(e.ActorId))
-                                @if (e.Outcome != "Applied") { <span class="badge stage-@(e.Outcome == "Duplicate" ? "open" : "lost")">@SignatureLabels.Label(SignatureLabels.Outcomes, e.Outcome)</span> }
-                                @if (e.Note is not null) { <div class="small text-muted">@e.Note</div> }
-                            </li>
-                        }
-                    </ul>
+                    <div class="table-frame">
+                        <table class="table record-table history-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                    <th scope="col">@Texts.Get("admin.automation.source")</th>
+                                    <th scope="col">@Texts.Get("admin.webhooks.event")</th>
+                                    <th scope="col">@Texts.Get("admin.automationRun.col.result")</th>
+                                    <th scope="col">@Texts.Get("admin.automationRun.note")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var e in request.Events)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(e.At)</td>
+                                        <td data-label="@Texts.Get("admin.automation.source")">@(e.Source == "Provider" ? Texts.Get("contracts.signaturePanel.sourceProvider") : e.Source == "System" ? Texts.Get("contracts.signaturePanel.sourceSystem") : Lookups.MemberName(e.ActorId))</td>
+                                        <td data-label="@Texts.Get("admin.webhooks.event")">@SignatureLabels.Label(SignatureLabels.EventTypes, e.EventType)</td>
+                                        <td data-label="@Texts.Get("admin.automationRun.col.result")">@if (e.Outcome != "Applied") { <span class="badge stage-@(e.Outcome == "Duplicate" ? "open" : "lost")">@SignatureLabels.Label(SignatureLabels.Outcomes, e.Outcome)</span> }</td>
+                                        <td data-label="@Texts.Get("admin.automationRun.note")" class="history-value">@e.Note</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 </details>
             </article>
         }

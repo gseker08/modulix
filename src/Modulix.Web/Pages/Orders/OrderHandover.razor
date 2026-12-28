@@ -205,16 +205,29 @@
 
         <section aria-labelledby="handover-history-title">
             <h2 id="handover-history-title">@Texts.Get("orders.handover-page.history")</h2>
-            <ol class="history-list">
-                @foreach (var e in detail.History)
-                {
-                    <li>
-                        <strong>@HistoryLabel(e.Kind)</strong>@(e.Round > 0 ? Texts.Get("orders.handover-page.round-note", e.Round) : null)
-                        <span class="text-muted"> · @CrmLabels.Time(e.At) · @(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</span>
-                        @if (!string.IsNullOrEmpty(e.Note)) { <div>@e.Note</div> }
-                    </li>
-                }
-            </ol>
+            <div class="table-frame">
+                <table class="table record-table history-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("admin.audit.date")</th>
+                            <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                            <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                            <th scope="col">@Texts.Get("common.history.col.note")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in detail.History)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(e.At)</td>
+                                <td data-label="@Texts.Get("admin.lookups.user")">@(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</td>
+                                <td data-label="@Texts.Get("admin.automationRun.col.action")">@HistoryLabel(e.Kind)@(e.Round > 0 ? Texts.Get("orders.handover-page.round-note", e.Round) : null)</td>
+                                <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@e.Note</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </section>
     }
 </AuthGate>

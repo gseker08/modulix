@@ -693,24 +693,40 @@
                     <h2 id="timeline-title">@Texts.Get("contracts.detail.timeline")</h2>
                     @if (history.Count == 0)
                     {
-                        <p class="text-muted">@Texts.Get("contracts.detail.noHistory")</p>
+                        <EmptyState Compact="true" Title="@Texts.Get("contracts.detail.noHistory")" />
                     }
                     else
                     {
-                        <div class="scroll-frame" data-label="@Texts.Get("contracts.detail.timeline")">
-                        <ol class="timeline">
-                            @foreach (var h in history)
-                            {
-                                <li>
-                                    <strong>@ContractActionLabels.History(h.Kind)</strong> · @CrmLabels.Time(h.At) · @Lookups.MemberName(h.ActorId)
-                                    @if (h.FromStatus is not null || h.ToStatus is not null) { <span> (@h.FromStatus → @h.ToStatus)</span> }
-                                    @if (!string.IsNullOrWhiteSpace(h.Reason)) { <div class="text-muted">@h.Reason</div> }
-                                </li>
-                            }
-                        </ol>
+                        <div class="table-frame">
+                            <table class="table record-table history-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@Texts.Get("admin.audit.date")</th>
+                                        <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                                        <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.oldStatus")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.newStatus")</th>
+                                        <th scope="col">@Texts.Get("common.history.col.note")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var h in history)
+                                    {
+                                        <tr>
+                                            <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(h.At)</td>
+                                            <td data-label="@Texts.Get("admin.lookups.user")">@Lookups.MemberName(h.ActorId)</td>
+                                            <td data-label="@Texts.Get("admin.automationRun.col.action")">@ContractActionLabels.History(h.Kind)</td>
+                                            <td data-label="@Texts.Get("common.history.col.oldStatus")" class="history-value">@StatusChange(h.FromStatus, h.ToStatus)</td>
+                                            <td data-label="@Texts.Get("common.history.col.newStatus")" class="history-value">@StatusChange(h.ToStatus, h.FromStatus)</td>
+                                            <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@h.Reason</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
                         </div>
                     }
                 </section>
+                <RecordHistory EntityKey="contracts.contract" RecordId="contract.Id" Version="contract.Version" Title="@Texts.Get("common.history.fieldChanges")" />
             </div>
         }
 
@@ -719,16 +735,6 @@
             <div role="tabpanel" id="tabpanel-@TabNotes" aria-labelledby="tab-@TabNotes" class="record-tabpanel" hidden="@tabs.Hidden(TabNotes)">
                 @* Ekli notlar (ADR-0057): her not ayrı kayıttır ve kendi dosya ekleri vardır. *@
                 <NotesPanel ParentEntityKey="contracts.contract" ParentId="contract.Id" CanWrite="CanWrite" />
-            </div>
-        }
-
-        @if (contract is not null && tabs.Rendered(TabAudit))
-        {
-            <div role="tabpanel" id="tabpanel-@TabAudit" aria-labelledby="tab-@TabAudit" class="record-tabpanel" hidden="@tabs.Hidden(TabAudit)">
-                <section aria-labelledby="audit-title">
-                    <h2 id="audit-title">@Texts.Get("contracts.detail.audit")</h2>
-                    <RecordHistory EntityKey="contracts.contract" RecordId="contract.Id" Version="contract.Version" />
-                </section>
             </div>
         }
     }
@@ -746,7 +752,6 @@
     private const string TabDocuments = "documents";
     private const string TabHistory = "history";
     private const string TabNotes = "notes";
-    private const string TabAudit = "audit";
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -818,8 +823,24 @@
         new(TabDocuments, Texts.Get("contracts.detail.documents"), documents.Count),
         new(TabNotes, Texts.Get("notes.panel.title")),
         new(TabHistory, Texts.Get("contracts.detail.tab.history")),
-        new(TabAudit, Texts.Get("contracts.detail.audit")),
     ];
+
+    // Durum özeti "hazırlık/onay/imza/yürürlük" biçimindedir; yalnızca karşı taraftan farklı olan parçalar etiketiyle yazılır.
+    private static string? StatusChange(string? value, string? other)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<(string Key, string Label)>[] lists = [ContractLabels.Preparations, ContractLabels.Approvals, ContractLabels.Signatures, ContractLabels.Effectives];
+        string[] parts = value.Split('/');
+        string[] others = other?.Split('/') ?? [];
+        string text = string.Join(" · ", parts
+            .Select((part, i) => i < others.Length && others[i] == part ? null : ContractLabels.Label(lists[Math.Min(i, lists.Length - 1)], part))
+            .Where(label => label is not null));
+        return text.Length == 0 ? null : text;
+    }
 
     protected override async Task OnParametersSetAsync()
     {

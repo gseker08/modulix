@@ -73,7 +73,7 @@
                             <td data-label="@Texts.Get("common.field.status")"><span class="badge @StatusClass(p.Status)">@StatusText(p.Status)</span></td>
                             <td data-label="@Texts.Get("admin.automation.source")">@p.Source@(string.IsNullOrWhiteSpace(p.EvidenceRef) ? null : " · " + p.EvidenceRef)</td>
                             <td data-label="@Texts.Get("admin.commPrefs.changed")">@CrmLabels.Time(p.ChangedAt)</td>
-                            <td class="actions"><button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(openEvents == p.Id)" @onclick="() => ToggleEventsAsync(p)">@Texts.Get("common.history.tab")</button></td>
+                            <td class="actions"><button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@(openEvents == p.Id)" @onclick="() => ToggleEventsAsync(p)">@Texts.Get("admin.commPrefs.history")</button></td>
                         </tr>
                         @if (openEvents == p.Id)
                         {

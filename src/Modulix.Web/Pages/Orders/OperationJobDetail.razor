@@ -199,17 +199,34 @@
         <NotesPanel ParentEntityKey="orders.operation-job" ParentId="detail.Job.Id" CanWrite="Session.Can(OperationJobAccess.JobsManage)" />
         <section aria-labelledby="job-history-title">
             <h2 id="job-history-title">@Texts.Get("orders.jobdetail.history")</h2>
-            <ol class="history-list">
-                @foreach (var e in detail.History)
-                {
-                    <li>
-                        <strong>@OrderLabels.JobHistory(e.Kind)</strong>
-                        @if (e.FromStatus is not null && e.FromStatus != e.ToStatus && e.ToStatus is not null) { <span> · @OrderLabels.Label(OrderLabels.JobStatuses, e.FromStatus) → @OrderLabels.Label(OrderLabels.JobStatuses, e.ToStatus)</span> }
-                        <span class="text-muted"> · @CrmLabels.Time(e.At) · @(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</span>
-                        @if (!string.IsNullOrEmpty(e.Note)) { <div>@e.Note</div> }
-                    </li>
-                }
-            </ol>
+            <div class="table-frame">
+                <table class="table record-table history-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("admin.audit.date")</th>
+                            <th scope="col">@Texts.Get("admin.lookups.user")</th>
+                            <th scope="col">@Texts.Get("admin.automationRun.col.action")</th>
+                            <th scope="col">@Texts.Get("common.history.col.oldStatus")</th>
+                            <th scope="col">@Texts.Get("common.history.col.newStatus")</th>
+                            <th scope="col">@Texts.Get("common.history.col.note")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in detail.History)
+                        {
+                            bool changed = e.FromStatus is not null && e.FromStatus != e.ToStatus && e.ToStatus is not null;
+                            <tr>
+                                <td data-label="@Texts.Get("admin.audit.date")" class="history-date">@CrmLabels.Time(e.At)</td>
+                                <td data-label="@Texts.Get("admin.lookups.user")">@(Lookups.MemberName(e.ActorId) is { Length: > 0 } actor ? actor : Texts.Get("orders.change.system"))</td>
+                                <td data-label="@Texts.Get("admin.automationRun.col.action")">@OrderLabels.JobHistory(e.Kind)</td>
+                                <td data-label="@Texts.Get("common.history.col.oldStatus")">@(changed ? OrderLabels.Label(OrderLabels.JobStatuses, e.FromStatus) : null)</td>
+                                <td data-label="@Texts.Get("common.history.col.newStatus")">@(changed ? OrderLabels.Label(OrderLabels.JobStatuses, e.ToStatus) : null)</td>
+                                <td data-label="@Texts.Get("common.history.col.note")" class="history-value">@e.Note</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </section>
     }
 </AuthGate>
