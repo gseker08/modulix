@@ -2,29 +2,80 @@
    Her alan için editör kendi girdisini verir (Field şablonu, anahtara göre); özel alanlar CustomFieldInputs ile aynı yerde çizilir.
    Gizli alan ve bütün alanları gizli bölüm çizilmez. Her form sekmelidir: tek sekme bile olsa TabBar çizilir (bütün sekmeler
    DOM'da kalır, kaydedilmemiş girdi kaybolmaz). Sunucu hatası olan alanın sekmesi hata işareti taşır; kayıt denemesinden sonra
-   etkin sekmede hata yoksa hatalı ilk sekmeye geçilir. *@
+   etkin sekmede hata yoksa hatalı ilk sekmeye geçilir. Kendi sekmeleri olan kayıt sayfasında (Nested) form bölümleri ikinci bir
+   sekme sırası değil solda dikey sekmedir (SideTabs); tek bölümde çubuk çizilmez (28.12.2026 kararı). *@
 @if (Layout is null)
 {
     <p class="text-muted" role="status">@Texts.Get("common.form.loading")</p>
 }
 else
 {
-    var multi = Layout.Tabs.Count > 0;
-    if (multi && tabs is not null)
+    if (Nested && Layout.Tabs.Count > 1 && tabs is not null)
     {
-        <TabBar Tabs="TabItems" State="tabs" Label="@(TabsLabel ?? Texts.Get("common.form.sections"))" Changed="_ => { }" />
+        <div class="side-layout form-side">
+            <SideTabs Tabs="SideItems" State="tabs" Label="@(TabsLabel ?? Texts.Get("common.form.sections"))" Changed="_ => { }" />
+            <div class="side-content">@Panels(Layout)</div>
+        </div>
     }
+    else
+    {
+        if (!Nested && Layout.Tabs.Count > 0 && tabs is not null)
+        {
+            <TabBar Tabs="TabItems" State="tabs" Label="@(TabsLabel ?? Texts.Get("common.form.sections"))" Changed="_ => { }" />
+        }
 
-    @foreach (var tab in Layout.Tabs)
+        @Panels(Layout)
+    }
+}
+
+@code {
+    private TabState? tabs;
+    private string? tabsFor;
+    private IReadOnlyDictionary<string, string[]>? handledErrors;
+
+    /// <summary>Formun etkin düzeni; null iken yükleniyor iletisi çizilir.</summary>
+    [Parameter, EditorRequired] public FormLayoutDto? Layout { get; set; }
+
+    /// <summary>Yerleşik alanın girdisi: etiket, kontrol ve FieldError. Sarmalayıcı div (span) buradan gelir.</summary>
+    [Parameter, EditorRequired] public RenderFragment<FormFieldDto> Field { get; set; } = default!;
+
+    /// <summary>Alan bu formda çizilsin mi (ör. izin olmayan tutar alanı, sabit firma). Varsayılan: hepsi.</summary>
+    [Parameter] public Func<FormFieldDto, bool> Shows { get; set; } = _ => true;
+
+    [Parameter] public IReadOnlyList<CustomFieldDto> CustomFields { get; set; } = [];
+
+    [Parameter] public System.Text.Json.Nodes.JsonObject CustomValues { get; set; } = [];
+
+    [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
+
+    [Parameter] public string? TabsLabel { get; set; }
+
+    /// <summary>Kayıt güncellenemiyorsa alanlar kilitli çizilir.</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
+    /// <summary>Form, sekmeli kayıt sayfasının içinde mi: bölümler solda dikey çizilir.</summary>
+    [Parameter] public bool Nested { get; set; }
+
+    // Sekme anahtarları "form-" önekiyle: aynı sayfadaki kayıt sekmeleriyle (tabpanel-genel) çakışmaz.
+    private static string TabKey(string key) => "form-" + key;
+
+    private IReadOnlyList<TabItem> TabItems => Layout is null ? [] : [.. Layout.Tabs.Select(t => new TabItem(TabKey(t.Key), t.Label, Errors: ErrorCount(t)))];
+
+    private IReadOnlyList<SideTabItem> SideItems => Layout is null ? [] :
+        [.. Layout.Tabs.Select(t => new SideTabItem(TabKey(t.Key), t.Label, Layout.Sections.FirstOrDefault(s => s.Tab == t.Key)?.Icon ?? "file-text", Errors: ErrorCount(t)))];
+
+    private RenderFragment Panels(FormLayoutDto layout) => @<text>
+    @foreach (var tab in layout.Tabs)
     {
         var key = TabKey(tab.Key);
-        <div role="@(multi ? "tabpanel" : null)" id="@(multi ? $"tabpanel-{key}" : null)" aria-labelledby="@(multi ? $"tab-{key}" : null)"
-             class="@(multi ? "record-tabpanel" : null)" hidden="@(multi && tabs is not null && tabs.Hidden(key))">
+        var labelled = !Nested || layout.Tabs.Count > 1;
+        <div role="@(labelled ? "tabpanel" : null)" id="tabpanel-@key" aria-labelledby="@(labelled ? $"tab-{key}" : null)"
+             class="record-tabpanel" hidden="@(tabs is not null && tabs.Hidden(key))">
             @* Salt okunurda yalnız girdiler kilitlenir; sekme çubuğu kilidin dışındadır, sekmeler gezilebilir. *@
             <fieldset disabled="@ReadOnly">
-            @foreach (var section in Layout.Sections.Where(s => s.Tab == tab.Key))
+            @foreach (var section in layout.Sections.Where(s => s.Tab == tab.Key))
             {
-                var fields = Layout.Fields.Where(f => f.Section == section.Key && f.Visible && Shows(f)).ToList();
+                var fields = layout.Fields.Where(f => f.Section == section.Key && f.Visible && Shows(f)).ToList();
                 if (fields.Count == 0)
                 {
                     continue;
@@ -55,37 +106,7 @@ else
             </fieldset>
         </div>
     }
-}
-
-@code {
-    private TabState? tabs;
-    private string? tabsFor;
-    private IReadOnlyDictionary<string, string[]>? handledErrors;
-
-    /// <summary>Formun etkin düzeni; null iken yükleniyor iletisi çizilir.</summary>
-    [Parameter, EditorRequired] public FormLayoutDto? Layout { get; set; }
-
-    /// <summary>Yerleşik alanın girdisi: etiket, kontrol ve FieldError. Sarmalayıcı div (span) buradan gelir.</summary>
-    [Parameter, EditorRequired] public RenderFragment<FormFieldDto> Field { get; set; } = default!;
-
-    /// <summary>Alan bu formda çizilsin mi (ör. izin olmayan tutar alanı, sabit firma). Varsayılan: hepsi.</summary>
-    [Parameter] public Func<FormFieldDto, bool> Shows { get; set; } = _ => true;
-
-    [Parameter] public IReadOnlyList<CustomFieldDto> CustomFields { get; set; } = [];
-
-    [Parameter] public System.Text.Json.Nodes.JsonObject CustomValues { get; set; } = [];
-
-    [Parameter] public IReadOnlyDictionary<string, string[]>? Errors { get; set; }
-
-    [Parameter] public string? TabsLabel { get; set; }
-
-    /// <summary>Kayıt güncellenemiyorsa alanlar kilitli çizilir.</summary>
-    [Parameter] public bool ReadOnly { get; set; }
-
-    // Sekme anahtarları "form-" önekiyle: aynı sayfadaki kayıt sekmeleriyle (tabpanel-genel) çakışmaz.
-    private static string TabKey(string key) => "form-" + key;
-
-    private IReadOnlyList<TabItem> TabItems => Layout is null ? [] : [.. Layout.Tabs.Select(t => new TabItem(TabKey(t.Key), t.Label, Errors: ErrorCount(t)))];
+    </text>;
 
     /// <summary>Sekmedeki, sunucunun hata döndürdüğü görünür alan sayısı.</summary>
     private int ErrorCount(FormTabDto tab)

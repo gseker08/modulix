@@ -119,7 +119,7 @@
                     @if (payment is null)
                     {
                         <TabPanel State="tabs" Key="bilgi">
-                        <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.payment.tabs")">
+                        <LayoutForm Nested="true" Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("accounting.payment.tabs")">
                             <Field Context="f">
                                 @switch (f.Key)
                                 {

@@ -47,8 +47,38 @@
                     }
                     <DocumentGenerateDialog EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" RecordName="@quote.QuoteNumber"
                                             CanAttach="Session.Can(CrmAccess.QuotesWrite)" OnAttached="() => filesVersion++" />
+                    <HeaderActions Label="@Texts.Get("crm.quoteDetail.actions.label")" Any="AnyMenuAction" Blocked="BlockedActions">
+                        @foreach (var action in actions.Where(a => a.Allowed && !IsPrimaryAction(a.Action)))
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => RunAsync(action.Action)">@QuoteLabels.Action(action.Action)</button>
+                        }
+                        @if (Session.Can(CrmAccess.QuotesWrite) && CanRevise)
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="StartRevise">@Texts.Get("crm.quoteDetail.revise")</button>
+                        }
+                        @if (CanCreateContract)
+                        {
+                            <a class="view-menu-item" role="menuitem" href="sozlesmeler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.contract.note")">@Texts.Get("crm.quoteDetail.contract.create")</a>
+                        }
+                        @if (CanCreateOrder)
+                        {
+                            <a class="view-menu-item" role="menuitem" href="siparisler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.order.note")">@Texts.Get("crm.quoteDetail.order.create")</a>
+                        }
+                        @if (CanCreateTransport)
+                        {
+                            <a class="view-menu-item" role="menuitem" href="lojistik/talepler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.transport.note")">@Texts.Get("crm.quoteDetail.transport.create")</a>
+                        }
+                        @if (Session.Can(CrmAccess.QuotesWrite))
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="DuplicateAsync">@Texts.Get("crm.quoteDetail.duplicate")</button>
+                        }
+                    </HeaderActions>
                 }
                 <a class="btn btn-outline-secondary" href="crm/teklifler">@Texts.Get("crm.quoteDetail.backToList")</a>
+                @foreach (var action in actions.Where(a => a.Allowed && IsPrimaryAction(a.Action)))
+                {
+                    <button type="button" class="btn btn-primary" disabled="@busy" @onclick="() => RunAsync(action.Action)">@QuoteLabels.Action(action.Action)</button>
+                }
             </div>
         </div>
 
@@ -56,99 +86,56 @@
 
         @if (quote is not null && !Draft)
         {
-            <div class="alert alert-info" role="status">
+            <div class="alert alert-info py-2 mb-3" role="status">
                 @Texts.Strong("crm.quoteDetail.readOnly", QuoteLabels.Label(QuoteLabels.Statuses, quote.Status).ToLowerInvariant())
                 @Texts.Get("crm.quoteDetail.readOnlyHelp")
-                @if (!string.IsNullOrWhiteSpace(quote.StatusReason)) { <span> @Texts.Get("crm.quoteShare.reason", quote.StatusReason)</span> }
+                @if (!string.IsNullOrWhiteSpace(quote.StatusReason)) { @(" " + Texts.Get("crm.quoteShare.reason", quote.StatusReason)) }
             </div>
         }
 
         @if (quote is not null)
         {
-            <section class="mb-3" aria-labelledby="actions-title">
-                <h2 id="actions-title">@Texts.Get("crm.quoteDetail.actions.title")</h2>
-                @if (requirement is { Required: true })
-                {
-                    <div class="alert alert-info" role="status">
-                        <strong>@Texts.Get("crm.quoteDetail.approvalRequired")</strong>
-                        <ul class="mb-0">
-                            @foreach (var match in requirement.Matches)
-                            {
-                                <li>@match.Name — @match.Reason</li>
-                            }
-                            @if (requirement.ThresholdReason is not null) { <li>@requirement.ThresholdReason</li> }
-                        </ul>
-                        @if (requirement.Steps.Count > 1)
+            @if (requirement is { Required: true })
+            {
+                <div class="alert alert-info" role="status">
+                    <strong>@Texts.Get("crm.quoteDetail.approvalRequired")</strong>
+                    <ul class="mb-0">
+                        @foreach (var match in requirement.Matches)
                         {
-                            <div class="small">@Texts.Get("crm.quoteDetail.approvalSteps", string.Join(" → ", requirement.Steps.Select(s => $"{s.Step}. {(s.Approvers.Count == 0 ? Texts.Get("crm.quoteDetail.anyone") : string.Join("/", s.Approvers.Select(a => Lookups.MemberName(a))))}{(s.Completed ? " ✓" : string.Empty)}")))</div>
+                            <li>@match.Name — @match.Reason</li>
                         }
-                        @if (requirement.Note is not null) { <div class="small">@requirement.Note</div> }
-                    </div>
-                }
-                @if (reasonAction is not null)
-                {
-                    <Modal KeepOpen="true" Open="true" Title="@(reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))" Subtitle="@quote.QuoteNumber" OnClose="() => reasonAction = null">
-                        <ChildContent>
-                            <form id="quote-reason-form" class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
-                                <label class="form-label" for="reason">@Texts.Get("crm.quoteDetail.reasonFor", reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))</label>
-                                <textarea id="reason" class="form-control" rows="2" maxlength="500" aria-invalid="@(reasonMissing ? "true" : null)" @bind="reasonText"></textarea>
-                                @if (reasonMissing) { <div class="invalid-feedback d-block" role="alert">@Texts.Get("crm.quoteDetail.reasonRequired")</div> }
-                            </form>
-                        </ChildContent>
-                        <Footer>
-                            <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
-                            <button type="submit" form="quote-reason-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
-                        </Footer>
-                    </Modal>
-                }
-                <div class="header-actions" role="group" aria-label="@Texts.Get("crm.quoteDetail.actions.label")">
-                    @foreach (var action in actions.Where(a => a.Allowed))
+                        @if (requirement.ThresholdReason is not null) { <li>@requirement.ThresholdReason</li> }
+                    </ul>
+                    @if (requirement.Steps.Count > 1)
                     {
-                        <button type="button" class="btn @(action.Action is "present" or "approve" ? "btn-primary" : "btn-outline-secondary")" disabled="@busy"
-                                @onclick="() => RunAsync(action.Action)">@QuoteLabels.Action(action.Action)</button>
+                        <div class="small">@Texts.Get("crm.quoteDetail.approvalSteps", string.Join(" → ", requirement.Steps.Select(s => $"{s.Step}. {(s.Approvers.Count == 0 ? Texts.Get("crm.quoteDetail.anyone") : string.Join("/", s.Approvers.Select(a => Lookups.MemberName(a))))}{(s.Completed ? " ✓" : string.Empty)}")))</div>
                     }
-                    @if (Session.Can(CrmAccess.QuotesWrite) && CanRevise)
-                    {
-                        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="StartRevise">@Texts.Get("crm.quoteDetail.revise")</button>
-                    }
-                    @if (quote.Status == "Accepted" && Session.IsModuleEnabled(ContractsAccess.ModuleKey) && Session.Can(ContractsAccess.ContractsWrite) && Session.Can(ContractsAccess.FinancialsRead))
-                    {
-                        <a class="btn btn-outline-primary" href="sozlesmeler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.contract.note")">@Texts.Get("crm.quoteDetail.contract.create")</a>
-                    }
-                    @if (quote.Status == "Accepted" && Session.IsModuleEnabled(OrdersAccess.ModuleKey) && Session.Can(OrdersAccess.OrdersCreate) && Session.Can(OrdersAccess.FinancialsRead))
-                    {
-                        <a class="btn btn-outline-primary" href="siparisler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.order.note")">@Texts.Get("crm.quoteDetail.order.create")</a>
-                    }
-                    @if (quote.Status == "Accepted" && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsWrite))
-                    {
-                        <a class="btn btn-outline-primary" href="lojistik/talepler/tekliften/@quote.Id" title="@Texts.Get("crm.quoteDetail.transport.note")">@Texts.Get("crm.quoteDetail.transport.create")</a>
-                    }
-                    @if (Session.Can(CrmAccess.QuotesWrite))
-                    {
-                        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="DuplicateAsync">@Texts.Get("crm.quoteDetail.duplicate")</button>
-                    }
+                    @if (requirement.Note is not null) { <div class="small">@requirement.Note</div> }
                 </div>
-                @if (actions.Any(a => !a.Allowed))
-                {
-                    <details class="small text-muted mt-2">
-                        <summary>@Texts.Get("common.blockedActions", actions.Count(a => !a.Allowed))</summary>
-                        <ul class="action-reasons">
-                            @foreach (var action in actions.Where(a => !a.Allowed))
-                            {
-                                <li><strong>@QuoteLabels.Action(action.Action):</strong> @action.Message</li>
-                            }
-                        </ul>
-                    </details>
-                }
-            </section>
-
+            }
+            @if (reasonAction is not null)
+            {
+                <Modal KeepOpen="true" Open="true" Title="@(reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))" Subtitle="@quote.QuoteNumber" OnClose="() => reasonAction = null">
+                    <ChildContent>
+                        <form id="quote-reason-form" class="record-form" novalidate @onsubmit="ConfirmReasonAsync" @onsubmit:preventDefault>
+                            <label class="form-label" for="reason">@Texts.Get("crm.quoteDetail.reasonFor", reasonAction == "revise" ? Texts.Get("crm.quoteDetail.revise") : QuoteLabels.Action(reasonAction))</label>
+                            <textarea id="reason" class="form-control" rows="2" maxlength="500" aria-invalid="@(reasonMissing ? "true" : null)" @bind="reasonText"></textarea>
+                            @if (reasonMissing) { <div class="invalid-feedback d-block" role="alert">@Texts.Get("crm.quoteDetail.reasonRequired")</div> }
+                        </form>
+                    </ChildContent>
+                    <Footer>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => reasonAction = null">@Texts.Get("common.dismiss")</button>
+                        <button type="submit" form="quote-reason-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("crm.quoteDetail.confirm")</button>
+                    </Footer>
+                </Modal>
+            }
 
             <TabBar Tabs="PageTabs" State="tabs" Label="@Texts.Get("crm.quoteDetail.tabs")" />
         }
 
         <TabPanel State="tabs" Key="@TabGeneral">
-            <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <fieldset disabled="@(!CanEditHeader || busy)">
+            <form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <fieldset>
                     <legend class="visually-hidden">@Texts.Get("crm.quoteDetail.generalInfo")</legend>
                     @if (errors is { Count: > 0 })
                     {
@@ -163,7 +150,7 @@
                         </div>
                     }
                     <div @oninput="MarkDirty" @onchange="MarkDirty">
-                        <LayoutForm Layout="layout" CustomFields="HeaderCustomFields" CustomValues="form.Custom" Errors="errors" Shows="ShowsField" TabsLabel="@Texts.Get("crm.quoteDetail.formSections")">
+                        <LayoutForm Nested="quote is not null" ReadOnly="@(!CanEditHeader || busy)" Layout="layout" CustomFields="HeaderCustomFields" CustomValues="form.Custom" Errors="errors" Shows="ShowsField" TabsLabel="@Texts.Get("crm.quoteDetail.formSections")">
                             <Field Context="f">
                                 @switch (f.Key)
                                 {
@@ -815,12 +802,25 @@
 
     private IReadOnlyList<TabItem> PageTabs =>
     [
-        new(TabGeneral, Texts.Get("crm.quoteDetail.generalInfo"), Errors: errors?.Count ?? 0, Dirty: dirty),
+        new(TabGeneral, Texts.Get("crm.quoteDetail.tab.record"), Errors: errors?.Count ?? 0, Dirty: dirty),
         new(TabLines, Texts.Get("crm.quoteDetail.tab.lines"), lines.Count),
         new(TabSharing, Texts.Get("crm.quoteDetail.tab.sharing")),
         new(TabNotes, Texts.Get("crm.quoteDetail.tab.notes")),
         new(TabHistory, Texts.Get("common.history.tab"), history.Count),
     ];
+
+    /// <summary>Teklifin sıradaki adımı: menünün yanında dolu düğme olarak durur.</summary>
+    private static bool IsPrimaryAction(string action) => action is "present" or "approve";
+
+    private bool CanCreateContract => quote?.Status == "Accepted" && Session.IsModuleEnabled(ContractsAccess.ModuleKey) && Session.Can(ContractsAccess.ContractsWrite) && Session.Can(ContractsAccess.FinancialsRead);
+
+    private bool CanCreateOrder => quote?.Status == "Accepted" && Session.IsModuleEnabled(OrdersAccess.ModuleKey) && Session.Can(OrdersAccess.OrdersCreate) && Session.Can(OrdersAccess.FinancialsRead);
+
+    private bool CanCreateTransport => quote?.Status == "Accepted" && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsWrite);
+
+    private bool AnyMenuAction => Session.Can(CrmAccess.QuotesWrite) || CanCreateContract || CanCreateOrder || CanCreateTransport || actions.Any(a => a.Allowed && !IsPrimaryAction(a.Action));
+
+    private IReadOnlyList<(string Label, string? Reason)> BlockedActions => [.. actions.Where(a => !a.Allowed).Select(a => (QuoteLabels.Action(a.Action), (string?)a.Message))];
 
     private bool Draft => quote?.Status == "Draft";
 

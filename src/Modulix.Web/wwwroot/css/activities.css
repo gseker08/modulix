@@ -780,6 +780,11 @@ button.pipeline-label {
     overflow: hidden;
 }
 
+.kpi-strip.compact {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    margin-bottom: var(--mx-space-3);
+}
+
 .kpi-item {
     display: flex;
     align-items: center;
@@ -788,6 +793,11 @@ button.pipeline-label {
     background: var(--mx-surface);
     min-width: 0;
 }
+
+    /* İkonsuz kısa bilgi şeridi (Sözleşme tarihleri): ince satır, telefonda iki sütun. */
+    .kpi-strip.compact .kpi-item {
+        padding: var(--mx-space-2) var(--mx-space-4);
+    }
 
     .kpi-item > span:last-child {
         display: flex;

@@ -78,7 +78,7 @@
         }
 
         <div class="@(Embedded ? null : "record-main")">
-            <LayoutForm Layout="layout" Shows="ShowsField" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("crm.company.editor.tabs")">
+            <LayoutForm Nested="Embedded" Layout="layout" Shows="ShowsField" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("crm.company.editor.tabs")">
                 <Field Context="f">
                     @switch (f.Key)
                     {

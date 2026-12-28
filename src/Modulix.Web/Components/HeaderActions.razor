@@ -1,0 +1,39 @@
+@* Kayıt detayının "İşlemler ▾" menüsü (28.12.2026 kararı): durum işlemleri sayfada ayrı bölüm kaplamaz, başlıktaki menüde durur.
+   Öğeler class="view-menu-item" role="menuitem" düğme/bağlantıdır; yapılamayan işlemler nedenleriyle menünün altında açılır.
+   Birincil işlem (varsa) menünün yanında ayrı btn-primary düğmedir. Yapılabilir ya da yapılamayan hiçbir işlem yoksa çizilmez. *@
+@if (Any || Blocked.Count > 0)
+{
+    <RowMenu ButtonText="@Texts.Get("common.actionsMenu")" ButtonClass="btn btn-tonal" Label="@Label" Footer="@(Blocked.Count > 0 ? Reasons : null)">
+        @if (Any)
+        {
+            @ChildContent
+        }
+        else
+        {
+            <p class="menu-note text-muted small">@Texts.Get("common.noActions")</p>
+        }
+    </RowMenu>
+}
+
+@code {
+    /// <summary>Menünün erişilebilir adı (ör. "Teklif işlemleri").</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>Menüde en az bir yapılabilir işlem var mı.</summary>
+    [Parameter] public bool Any { get; set; } = true;
+
+    /// <summary>Şu an yapılamayan işlemler: ad ve sunucunun verdiği neden.</summary>
+    [Parameter] public IReadOnlyList<(string Label, string? Reason)> Blocked { get; set; } = [];
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private RenderFragment Reasons => @<details class="menu-note small text-muted">
+        <summary>@Texts.Get("common.blockedActions", Blocked.Count)</summary>
+        <ul class="action-reasons">
+            @foreach ((string name, string? reason) in Blocked)
+            {
+                <li><strong>@name:</strong> @reason</li>
+            }
+        </ul>
+    </details>;
+}

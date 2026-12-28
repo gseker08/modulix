@@ -63,7 +63,6 @@
         <TabPanel State="tabs" Key="genel">
         <form class="record-form settings-group" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <h2>@Texts.Get("admin.teams.section")</h2>
-            <FormTabs Title="@Texts.Get("admin.teams.section")" Label="@Texts.Get("admin.teams.sections")">
             <div class="form-grid">
                 <div>
                     <label class="form-label" for="teamName">@Texts.Get("admin.teams.name")</label>
@@ -76,7 +75,6 @@
                     <FieldError Field="description" Errors="errors" />
                 </div>
             </div>
-            </FormTabs>
             @if (team.IsDepartmentDefault)
             {
                 <p class="text-muted small">@Texts.Get("admin.teamDetail.departmentInfo")</p>
