@@ -316,7 +316,7 @@ internal sealed class DirectOrders(
             return price.UnitPrice;
         }
 
-        var factor = 1m + price.Item.TaxRatePercent / 100m;
+        var factor = 1m + (price.Item.TaxRatePercent ?? 0m) / 100m;
         return decimal.Round(orderIncludesTax ? value * factor : value / factor, 6);
     }
 
@@ -338,6 +338,11 @@ internal sealed class DirectOrders(
         {
             var input = inputs[i];
             var prefix = $"lines[{i}].";
+            if (input is null)
+            {
+                return (null, Error($"lines[{i}]", ServerMessages.Validation.Required));
+            }
+
             RecordData? stored = null;
 
             // Önizlemede mevcut kalemler okunmaz (existing boştur); kimlik yalnızca kayıtta denetlenir.

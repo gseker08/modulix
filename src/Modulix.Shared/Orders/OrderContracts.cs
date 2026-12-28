@@ -201,7 +201,7 @@ public sealed record DirectOrderLineAmountsDto(decimal UnitPrice, decimal TaxRat
 public sealed record DirectOrderPreviewDto(IReadOnlyList<DirectOrderLineAmountsDto> Lines, decimal NetTotal, decimal TaxTotal, decimal GrossTotal);
 
 public sealed record DirectOrderCatalogItemDto(
-    Guid ProductId, string Code, string Name, string Kind, string? UnitName, decimal TaxRatePercent, bool PriceIncludesTax);
+    Guid ProductId, string Code, string Name, string Kind, string? UnitName, decimal? TaxRatePercent, bool PriceIncludesTax);
 
 /// <param name="UnitPrice">Siparişin vergi dahil/hariç kipine çevrilmiş öneri; yoksa null ve <paramref name="Warning"/> nedeni söyler.</param>
 public sealed record DirectOrderCatalogPriceDto(DirectOrderCatalogItemDto Item, decimal? UnitPrice, string? PriceListName, string? Warning);

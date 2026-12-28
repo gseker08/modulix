@@ -236,7 +236,7 @@ public static class OrderLabels
     public static string Money(decimal? amount, string currency) =>
         amount is { } value ? $"{value.ToString("N2", Regional.Numbers)} {currency}" : Texts.Get("orders.hidden");
 
-    public static string Quantity(decimal value, string? unit) => $"{value.ToString("G29", Regional.Numbers)} {unit}".TrimEnd();
+    public static string Quantity(decimal value, string? unit) => $"{value.ToString("#,##0.############################", Regional.Numbers)} {unit}".TrimEnd();
 
     public static string Date(DateOnly? date) => date is { } d ? d.ToString(Regional.DatePattern, CultureInfo.InvariantCulture) : "—";
 }

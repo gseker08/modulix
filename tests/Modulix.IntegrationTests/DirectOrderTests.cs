@@ -207,6 +207,52 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
         Assert.False((await admin.GetAsync($"{Url}/catalog")).IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task Catalog_respects_crm_product_and_price_permissions()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        using var noProducts = await LoginAsync(s.NoProducts);
+        using var noPrices = await LoginAsync(s.NoPrices);
+        var product = await ProductAsync(admin, price: 100m);
+        SaveDirectOrderRequest withProduct = new(s.PartyId, Lines: [new(ProductId: product.Id, Quantity: 1m, UnitPrice: 10m, TaxRatePercent: 20m)]);
+
+        // crm.products.read yok: katalog ve fiyat kapalı, ürünlü kalem reddedilir, serbest kalem çalışır.
+        Assert.Equal(HttpStatusCode.NotFound, (await noProducts.GetAsync($"{Url}/catalog?search={product.Code}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await noProducts.GetAsync($"{Url}/catalog/{product.Id}/price")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await noProducts.PostAsJsonAsync(Url, withProduct)).StatusCode);
+        _ = await CreateAsync(noProducts, new SaveDirectOrderRequest(s.PartyId, Lines: [new(Name: "Kalem", Quantity: 1m, UnitPrice: 10m)]));
+
+        // crm.prices.read yok: katalog gelir, fiyat önerilmez ve uyarı döner.
+        var found = (await noPrices.GetFromJsonAsync<List<DirectOrderCatalogItemDto>>($"{Url}/catalog?search={product.Code}"))!;
+        Assert.Equal(product.Id, Assert.Single(found).ProductId);
+        var price = (await noPrices.GetFromJsonAsync<DirectOrderCatalogPriceDto>($"{Url}/catalog/{product.Id}/price"))!;
+        Assert.Null(price.UnitPrice);
+        Assert.NotNull(price.Warning);
+    }
+
+    [Fact]
+    public async Task Product_without_a_valid_tax_rate_and_null_lines_are_rejected()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await ProductAsync(admin, price: 100m, validTo: new DateOnly(2021, 1, 1));
+
+        var found = (await admin.GetFromJsonAsync<List<DirectOrderCatalogItemDto>>($"{Url}/catalog?search={product.Code}"))!;
+        Assert.Null(Assert.Single(found).TaxRatePercent);
+        var rejected = await admin.PostAsJsonAsync(Url, new SaveDirectOrderRequest(s.PartyId, Lines: [new(ProductId: product.Id, Quantity: 1m, UnitPrice: 10m)]));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rejected.StatusCode);
+        Assert.Contains("lines[0].taxRatePercent", await rejected.Content.ReadAsStringAsync());
+
+        var nullLine = await admin.PostAsJsonAsync(Url, new { partyId = s.PartyId, lines = new object?[] { null } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, nullLine.StatusCode);
+        Assert.Empty((await admin.GetFromJsonAsync<PagedResult<OrderDto>>("/api/orders/orders"))!.Items);
+
+        // Oran elle girilince kayıt açılır.
+        var order = await CreateAsync(admin, new SaveDirectOrderRequest(s.PartyId, Lines: [new(ProductId: product.Id, Quantity: 1m, UnitPrice: 10m, TaxRatePercent: 10m)]));
+        Assert.Equal(11m, order.GrossTotal);
+    }
+
     private static async Task<T> PostAsync<T>(HttpClient client, string url, object body, HttpStatusCode? expected = null)
     {
         var response = await client.PostAsJsonAsync(url, body);
@@ -223,11 +269,11 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
     private static async Task<IReadOnlyList<OrderLineDto>> LinesAsync(HttpClient client, Guid orderId) =>
         (await client.GetFromJsonAsync<PagedResult<OrderLineDto>>($"/api/orders/order-lines?orderId={orderId}"))!.Items;
 
-    /// <summary>KDV %20 oranlı aktif ürün ve yayımlanmış varsayılan TRY fiyat listesi.</summary>
-    private static async Task<ProductDto> ProductAsync(HttpClient client, decimal price)
+    /// <summary>KDV %20 oranlı (<paramref name="validTo"/> verilirse süresi dolmuş) aktif ürün ve yayımlanmış varsayılan TRY fiyat listesi.</summary>
+    private static async Task<ProductDto> ProductAsync(HttpClient client, decimal price, DateOnly? validTo = null)
     {
         var code = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        _ = await PostAsync<TaxRateDto>(client, "/api/crm/tax-rates", new SaveTaxRateRequest("KDV20", "KDV %20", 20m, new DateOnly(2020, 1, 1)));
+        _ = await PostAsync<TaxRateDto>(client, "/api/crm/tax-rates", new SaveTaxRateRequest("KDV20", "KDV %20", 20m, new DateOnly(2020, 1, 1), validTo));
         var unit = await PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest(code, code, "count"));
         var product = await PostAsync<ProductDto>(client, "/api/crm/products",
             new SaveProductRequest(code, "Ürün " + code, unit.Id, Status: "Active", TaxCategory: "KDV20"));
@@ -241,6 +287,7 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
 
     private sealed record Setup(
         Guid TenantId, ModulixUser Admin, ModulixUser Approver, ModulixUser NoCreate, ModulixUser NoWrite, ModulixUser NoFinancials, ModulixUser OwnOnly,
+        ModulixUser NoProducts, ModulixUser NoPrices,
         Guid CompanyId, Guid PartyId);
 
     private async Task<Setup> SetUpAsync()
@@ -254,6 +301,8 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
         var noWrite = await factory.CreateUserAsync(tenant);
         var noFinancials = await factory.CreateUserAsync(tenant);
         var ownOnly = await factory.CreateUserAsync(tenant);
+        var noProducts = await factory.CreateUserAsync(tenant);
+        var noPrices = await factory.CreateUserAsync(tenant);
         using (var scope = factory.OpenScope(tenant.Id))
         {
             var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
@@ -268,9 +317,11 @@ public class DirectOrderTests(ModulixApiFactory factory) : IClassFixture<Modulix
         await factory.CreateRoleAsync(tenant.Id, [OrdersRead, OrdersCreate, FinancialsRead], Scope.All, noWrite);
         await factory.CreateRoleAsync(tenant.Id, [OrdersRead, OrdersCreate, OrdersWrite], Scope.All, noFinancials);
         await factory.CreateRoleAsync(tenant.Id, [OrdersRead, OrdersWrite, FinancialsRead], Scope.Own, ownOnly);
+        await factory.CreateRoleAsync(tenant.Id, [OrdersRead, OrdersCreate, FinancialsRead, "crm.companies.read", "crm.prices.read"], Scope.All, noProducts);
+        await factory.CreateRoleAsync(tenant.Id, [OrdersRead, OrdersCreate, FinancialsRead, "crm.companies.read", "crm.products.read"], Scope.All, noPrices);
         using var client = await LoginAsync(admin);
         var company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest("Anka Ltd."), HttpStatusCode.Created);
-        return new Setup(tenant.Id, admin, approver, noCreate, noWrite, noFinancials, ownOnly, company.Id, company.PartyId!.Value);
+        return new Setup(tenant.Id, admin, approver, noCreate, noWrite, noFinancials, ownOnly, noProducts, noPrices, company.Id, company.PartyId!.Value);
     }
 
     private async Task<HttpClient> LoginAsync(ModulixUser user)

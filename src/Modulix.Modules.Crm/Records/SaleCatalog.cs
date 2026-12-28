@@ -39,7 +39,7 @@ internal sealed class SaleCatalog(IRecordPipeline pipeline, IPriceCalculator pri
         var selected = candidates.Where(r => !packages.Contains(r.Id)).Take(Math.Clamp(take, 1, MaxTake)).ToList();
         var rates = await RatesAsync([.. selected.Select(r => Text(r.Values, "taxCategory")).OfType<string>().Distinct()], cancellationToken);
 
-        return [.. selected.Select(r => Item(r, Text(r.Values, "taxCategory") is { Length: > 0 } code ? rates.GetValueOrDefault(code) : 0m))];
+        return [.. selected.Select(r => Item(r, RateOf(Text(r.Values, "taxCategory"), rates)))];
     }
 
     public async Task<SaleCatalogPrice?> PriceAsync(Guid productId, decimal quantity, string currency, Guid? partyId, CancellationToken cancellationToken)
@@ -52,14 +52,8 @@ internal sealed class SaleCatalog(IRecordPipeline pipeline, IPriceCalculator pri
 
         var values = record.Value!.Values;
         var taxCategory = Text(values, "taxCategory");
-        decimal? rate = 0m;
-        if (!string.IsNullOrWhiteSpace(taxCategory))
-        {
-            var rates = await RatesAsync([taxCategory], cancellationToken);
-            rate = rates.TryGetValue(taxCategory, out var found) ? found : null;
-        }
-
-        var item = Item(record.Value, rate ?? 0m);
+        var rate = RateOf(taxCategory, await RatesAsync(taxCategory is null ? [] : [taxCategory], cancellationToken));
+        var item = Item(record.Value, rate);
         var sellable = CatalogRules.IsSellable(Text(values, "status") ?? string.Empty, Date(values, "saleStart"), Date(values, "saleEnd"), Today())
             && Text(values, "chargeType") != CatalogRules.ChargeRecurring
             && !await data.Set<ProductComponent>().AsNoTracking().AnyAsync(c => c.PackageId == productId, cancellationToken);
@@ -79,14 +73,24 @@ internal sealed class SaleCatalog(IRecordPipeline pipeline, IPriceCalculator pri
         }
 
         // Müşteriye özel liste CRM firma kimliğiyle bağlıdır; ortak müşteri eşlenemiyorsa varsayılan listeler kullanılır.
-        var companyId = partyId is { } party
-            ? await data.Set<Company>().AsNoTracking().Where(c => c.PartyId == party).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken)
-            : null;
+        var companyId = partyId is { } party ? await CompanyOfAsync(party, cancellationToken) : null;
         var outcome = await prices.CalculateAsync(new PriceCalculationRequest(productId, quantity, currency, CompanyId: companyId), cancellationToken);
         return outcome.Line is { Quantity: > 0 } line
             ? new SaleCatalogPrice(item, decimal.Round(line.DiscountedTotal / line.Quantity, 6), line.PriceListName, null)
             : new SaleCatalogPrice(item, null, null, SaleCatalogWarnings.NoPrice);
     }
+
+    /// <summary>Firma boru hattından çözülür (izin ve veri kapsamı); görünmeyen firmanın özel listesi kullanılmaz.</summary>
+    private async Task<Guid?> CompanyOfAsync(Guid partyId, CancellationToken cancellationToken)
+    {
+        var page = await pipeline.QueryAsync(
+            new RecordQuery(CrmModule.Entities.Company, 1, 1, null, new Dictionary<string, string> { ["partyId"] = partyId.ToString() }), cancellationToken);
+        return page.IsSuccess && page.Value!.Items.Count > 0 ? page.Value.Items[0].Id : null;
+    }
+
+    /// <summary>Vergi kodu olmayan ürün vergisizdir; kodun geçerli oranı yoksa null (0 sayılmaz).</summary>
+    private static decimal? RateOf(string? taxCategory, Dictionary<string, decimal> rates) =>
+        string.IsNullOrWhiteSpace(taxCategory) ? 0m : rates.TryGetValue(taxCategory, out var rate) ? rate : null;
 
     private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
 
@@ -99,7 +103,7 @@ internal sealed class SaleCatalog(IRecordPipeline pipeline, IPriceCalculator pri
         return rates.GroupBy(t => t.Code).ToDictionary(g => g.Key, g => g.First().RatePercent);
     }
 
-    private static SaleCatalogItem Item(RecordData record, decimal taxRate) => new(
+    private static SaleCatalogItem Item(RecordData record, decimal? taxRate) => new(
         record.Id, Text(record.Values, "code") ?? string.Empty, Text(record.Values, "name") ?? string.Empty, Text(record.Values, "kind") ?? CatalogRules.KindProduct,
         Text(record.Values, "baseUnitCode"), taxRate, record.Values["priceIncludesTax"] is JsonValue flag && flag.TryGetValue<bool>(out var included) && included);
 

@@ -1,9 +1,9 @@
 namespace Modulix.Modules.Crm.Contracts.Sales;
 
 /// <summary>Satışa uygun katalog kalemi (doğrudan sipariş için). Maliyet hiçbir zaman dönmez.</summary>
-/// <param name="TaxRatePercent">Güncel vergi oranı; oran bulunamazsa 0 (fiyat sorgusu <see cref="SaleCatalogWarnings.NoTaxRate"/> uyarısı verir).</param>
+/// <param name="TaxRatePercent">Güncel vergi oranı; vergi kodu yoksa 0, kodun geçerli oranı bulunamazsa null (fiyat sorgusu <see cref="SaleCatalogWarnings.NoTaxRate"/> uyarısı verir).</param>
 public sealed record SaleCatalogItem(
-    Guid ProductId, string Code, string Name, string Kind, string? UnitName, decimal TaxRatePercent, bool PriceIncludesTax);
+    Guid ProductId, string Code, string Name, string Kind, string? UnitName, decimal? TaxRatePercent, bool PriceIncludesTax);
 
 /// <param name="UnitPrice">Fiyat listesinden önerilen birim fiyat (ürünün vergi dahil/hariç kipinde); bulunamaz ya da görülemezse null.</param>
 /// <param name="Warning"><see cref="SaleCatalogWarnings"/> kodlarından biri ya da null.</param>

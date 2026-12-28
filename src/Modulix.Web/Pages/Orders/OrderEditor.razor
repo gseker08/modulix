@@ -147,7 +147,7 @@
                                         <tr @key="line.Key">
                                             <td data-label="@Texts.Get("orders.change.col.line")" class="primary">
                                                 @line.Name
-                                                @if (line.ProductCode is not null) { <small class="text-muted">@line.ProductCode</small> }
+                                                @if (line.ProductCode is not null) { <small class="text-muted">@($" · {line.ProductCode}")</small> }
                                                 @if (line.Warning is not null) { <small class="text-warning-emphasis d-block">@line.Warning</small> }
                                                 <FieldError Field="@(prefix + "productId")" Errors="LineErrors" />
                                                 <FieldError Field="@(prefix + "name")" Errors="LineErrors" />
@@ -155,23 +155,23 @@
                                             </td>
                                             <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, line.Kind)</td>
                                             <td data-label="@Texts.Get("orders.detail.col.quantity")" class="text-end">
-                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.quantity"), line.Name)"
+                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" style="min-width:7rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.quantity"), line.Name)"
                                                        @bind="line.Quantity" @bind:after="PreviewAsync" />
                                                 <FieldError Field="@(prefix + "quantity")" Errors="LineErrors" />
                                             </td>
                                             <td data-label="@Texts.Get("orders.editor.col.unit")">@(line.UnitName ?? "—")</td>
                                             <td data-label="@Texts.Get("orders.detail.col.unit-price")" class="text-end">
-                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.unit-price"), line.Name)"
+                                                <input type="number" min="0" step="any" class="form-control form-control-sm text-end" style="min-width:7rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.detail.col.unit-price"), line.Name)"
                                                        @bind="line.UnitPrice" @bind:after="PreviewAsync" />
                                                 <FieldError Field="@(prefix + "unitPrice")" Errors="LineErrors" />
                                             </td>
                                             <td data-label="@Texts.Get("orders.editor.col.discount")" class="text-end">
-                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.discount"), line.Name)"
+                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" style="min-width:5rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.discount"), line.Name)"
                                                        @bind="line.Discount" @bind:after="PreviewAsync" />
                                                 <FieldError Field="@(prefix + "discountPercent")" Errors="LineErrors" />
                                             </td>
                                             <td data-label="@Texts.Get("orders.editor.col.tax-rate")" class="text-end">
-                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.tax-rate"), line.Name)"
+                                                <input type="number" min="0" max="100" step="any" class="form-control form-control-sm text-end" style="min-width:5rem" aria-label="@Texts.Get("orders.editor.input-of", Texts.Get("orders.editor.col.tax-rate"), line.Name)"
                                                        @bind="line.TaxRate" @bind:after="PreviewAsync" />
                                                 <FieldError Field="@(prefix + "taxRatePercent")" Errors="LineErrors" />
                                             </td>
@@ -275,7 +275,7 @@
                                         @foreach (var item in catalog)
                                         {
                                             <tr @key="item.ProductId">
-                                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary">@item.Name <small class="text-muted">@item.Code</small></td>
+                                                <td data-label="@Texts.Get("orders.change.col.line")" class="primary w-100">@item.Name<small class="text-muted">@($" · {item.Code}")</small></td>
                                                 <td data-label="@Texts.Get("orders.jobs.col.kind")">@OrderLabels.Label(OrderLabels.LineKinds, item.Kind)</td>
                                                 <td class="actions"><button type="button" class="btn btn-tonal btn-sm" disabled="@adding" @onclick="() => AddProductAsync(item)">@Texts.Get("common.add")</button></td>
                                             </tr>
@@ -650,7 +650,7 @@
         lines.Add(new LineModel
         {
             ProductId = item.ProductId, ProductCode = item.Code, Kind = item.Kind, Name = item.Name, UnitName = item.UnitName,
-            UnitPrice = Plain(price.UnitPrice), TaxRate = Plain(item.TaxRatePercent), Warning = price.Warning,
+            UnitPrice = Plain(price.UnitPrice), TaxRate = Plain(price.Item.TaxRatePercent), Warning = price.Warning,
         });
         picking = false;
         errors = null;
