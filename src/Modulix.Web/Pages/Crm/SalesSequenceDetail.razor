@@ -41,7 +41,6 @@
             @if (sequence is not null && CanManage)
             {
                 <div class="header-actions">
-                    <NewRecordLink Href="crm/satis-siralari/yeni" Title="@Texts.Get("crm.sequences.new")" />
                     @if (sequence.Status != "Active")
                     {
                         <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => ChangeStatusAsync("Active"))">@Texts.Get("crm.sequences.activate")</button>
@@ -51,6 +50,7 @@
                         <button type="button" class="btn btn-tonal" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="@(() => ChangeStatusAsync("Inactive"))">@Texts.Get("crm.sequences.deactivate")</button>
                     }
                     <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.sequences.deleteQuestion", sequence.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
+                    <NewRecordLink Href="crm/satis-siralari/yeni" Title="@Texts.Get("crm.sequences.new")" />
                 </div>
             }
         </div>

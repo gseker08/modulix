@@ -1,7 +1,10 @@
-@* Kayıt detayı başlığındaki "+ Yeni": listeye dönmeden aynı türden yeni kayıt açar (docs/design-system/component-catalog.md → NewRecordLink).
+@* Kayıt detayı başlığındaki "+": listeye dönmeden aynı türden yeni kayıt açar (docs/design-system/component-catalog.md → NewRecordLink).
+   Yazısız, yalnız artı ikonudur ve Geri al / Kaydet ile aynı kutu görünümündedir (28.12.2026); adı title + aria-label ile verilir.
    Oluşturma izni koşulu çağıran ekrandadır (listedeki "Yeni …" düğmesiyle aynı). Bağlantı olduğu için kaydedilmemiş değişiklik uyarısı
    kendiliğinden çalışır. *@
-<a class="btn btn-tonal" href="@Href" title="@Title" aria-label="@Title"><AppIcon Name="plus" Size="16" /> @Texts.Get("common.new")</a>
+<span class="record-actions">
+    <a class="btn btn-icon record-action" href="@Href" title="@Title" aria-label="@Title"><AppIcon Name="plus" Size="18" /></a>
+</span>
 
 @code {
     /// <summary>Yeni kayıt formunun adresi (<c>…/yeni</c> ya da <c>liste?yeni=1</c>).</summary>

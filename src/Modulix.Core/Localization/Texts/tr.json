@@ -1,7 +1,6 @@
 {
   "common.journal.posted": "Muhasebe fişi yazıldı: {0}",
   "common.journal.skipped": "Muhasebe fişi yazılmadı: {0}",
-  "common.new": "Yeni",
   "common.save": "Kaydet",
   "common.saved": "Kaydedildi.",
   "common.deleted": "Silindi.",

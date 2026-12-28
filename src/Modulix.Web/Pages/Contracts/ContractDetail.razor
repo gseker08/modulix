@@ -60,13 +60,13 @@
                             <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
                         }
                     </HeaderActions>
-                    @if (CanWrite)
-                    {
-                        <NewRecordLink Href="sozlesmeler/sihirbaz" Title="@Texts.Get("contracts.list.new")" />
-                    }
                     @foreach (var action in actions.Where(IsHeaderPrimary))
                     {
                         <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => StartActionAsync(action)">@ContractActionLabels.Action(action.Action)</button>
+                    }
+                    @if (CanWrite)
+                    {
+                        <NewRecordLink Href="sozlesmeler/sihirbaz" Title="@Texts.Get("contracts.list.new")" />
                     }
                 }
             </div>

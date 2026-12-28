@@ -45,12 +45,12 @@
             @if (competitor is not null && CanWrite)
             {
                 <div class="header-actions">
-                    <NewRecordLink Href="crm/rakipler/yeni" Title="@Texts.Get("crm.competitors.new")" />
                     <ConfirmAction Class="btn btn-outline-secondary" Disabled="@busy" Question="@Texts.Get(competitor.IsActive ? "crm.competitors.deactivateQuestion" : "crm.competitors.activateQuestion", competitor.Name)" OnConfirm="ToggleActiveAsync">@Texts.Get(competitor.IsActive ? "crm.competitors.deactivate" : "crm.competitors.activate")</ConfirmAction>
                     @if (Session.Can(CrmAccess.CompetitorsDelete))
                     {
                         <ConfirmAction Disabled="@busy" Question="@Texts.Get("crm.competitors.deleteQuestion", competitor.Name)" OnConfirm="DeleteAsync">@Texts.Get("common.delete")</ConfirmAction>
                     }
+                    <NewRecordLink Href="crm/rakipler/yeni" Title="@Texts.Get("crm.competitors.new")" />
                 </div>
             }
         </div>

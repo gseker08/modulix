@@ -1307,7 +1307,8 @@
 }
 
 /* Kayıt işlemleri yuvası (27.12.2026): gömülü kayıt formunun Geri al / Kaydet ikonları sayfa başlığının sağında durur, ayrı satır kaplamaz.
-   Yuva sağa yaslı ve yapışkandır: başlık onun soluna sığar, sayfa kayınca ikonlar üst çubuğun altında kalır. İçi boşken (form çizilmedi) yer tutmaz. */
+   Yuva sağa yaslı ve yapışkandır: başlık onun soluna sığar, sayfa kayınca ikonlar üst çubuğun altında kalır. İçi boşken (form çizilmedi) yer tutmaz.
+   "+" (NewRecordLink, 28.12.2026) aynı kutunun en solundadır; kutu görünümü yuvadadır, içindeki parçalar çerçevesizdir. */
 .record-actions-dock {
     position: sticky;
     top: calc(var(--mx-header-height) + var(--mx-space-2));
@@ -1320,7 +1321,8 @@
         display: none;
     }
 
-.record-actions {
+.record-actions,
+.record-actions-dock {
     display: inline-flex;
     align-items: center;
     gap: var(--mx-space-2);
@@ -1331,12 +1333,25 @@
     box-shadow: var(--mx-shadow-card);
 }
 
+/* Kutunun içinde kutu olmaz: yuvadaki parçalar ile çerçeveli üst çubuk / kimlik kartı içindeki "+" kendi çerçevesini çizmez. */
+.record-actions-dock .record-actions,
+.form-toolbar .record-actions,
+.identity-card .record-actions {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
     .record-actions .form-dirty-state {
         margin: 0 var(--mx-space-1) 0 var(--mx-space-2);
         white-space: nowrap;
     }
 
     .record-actions .record-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         border: 1px solid var(--mx-border);
         background: var(--mx-surface);
         color: var(--mx-text-primary);
@@ -1345,6 +1360,36 @@
         .record-actions .record-action:hover:not(:disabled) {
             background: var(--mx-surface-muted);
         }
+
+/* Geniş ekranda başlık tek satırdır: başlık düğmeleri yuvadaki kutuyla aynı hizada, hemen solunda durur; yer daralınca önce başlık metni
+   sarar. Yuva başlığın içine alınmaz (yapışkanlık korunur); üst iç boşluk kutunun çerçevesi kadardır, ikonlar aynı eksene gelir. */
+@media (min-width: 992px) {
+    .record-actions-dock:has(*) {
+        margin-left: var(--mx-space-2);
+    }
+
+    /* Üstteki "← liste" bağlantısı kendi satırını kaplar; yoksa sağa yaslı yuva onunla aynı satıra, başlık düğmelerinin üstüne çıkar. */
+    .back-link:has(+ .record-actions-dock) {
+        display: block;
+        width: fit-content;
+    }
+
+        .record-actions-dock:has(*) + .page-header {
+            flex-wrap: nowrap;
+        }
+
+            .record-actions-dock:has(*) + .page-header > :first-child {
+                flex: 1 1 16rem;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .record-actions-dock:has(*) + .page-header > .header-actions {
+                align-self: flex-start;
+                justify-content: flex-end;
+                padding-top: calc(var(--mx-space-1) + 1px);
+            }
+}
 
 /* İşlemleri başlıktaki yuvada duran formda Kaydet / İptal altta yinelenmez; yıkıcı Sil altta kalır (üst çubuklu formdaki kuralın eşi). */
 .record-form.sectioned.actions-in-header .form-actions > .btn:not(.btn-outline-danger) {
