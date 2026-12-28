@@ -505,6 +505,88 @@ section[aria-labelledby] > h2 {
 }
 
 /* Teklif paylaşımı ve oturumsuz müşteri sayfası (ADR-0019, dilim 3) */
+.quote-sharing {
+    margin-bottom: var(--mx-space-3);
+}
+
+.send-card {
+    padding: var(--mx-space-3) var(--mx-space-4);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+}
+
+.send-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mx-space-2);
+    padding-bottom: var(--mx-space-2);
+}
+
+    .send-head h2 {
+        margin: 0;
+        font-size: 1rem;
+    }
+
+.send-row {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--mx-space-1) var(--mx-space-3);
+    min-height: 2.75rem;
+    padding: var(--mx-space-1) 0;
+    border-top: 1px solid var(--mx-border);
+}
+
+.send-label {
+    color: var(--mx-text-secondary);
+}
+
+.send-value,
+.send-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.send-list {
+    flex: 1;
+    display: grid;
+    gap: var(--mx-space-1);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* İptal düğmesi satır sarsa da sağ üstte kalır; metin onun altına girmez. */
+.send-list li:has(.send-action) {
+    position: relative;
+    padding-right: calc(var(--mx-control-height) + var(--mx-space-2));
+}
+
+.send-action {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+/* Gerekçe, hata ve belge özeti: satırın altında tek başına durur. */
+.send-sub {
+    flex-basis: 100%;
+}
+
+@media (max-width: 40rem) {
+    .send-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .quote-sharing .share-url {
     display: flex;
     flex-wrap: wrap;

@@ -5,7 +5,12 @@
     <AttachmentPanel @key="(RecordId, FilesVersion)" Compact="true" EntityKey="@EntityKey" RecordId="RecordId" CanWrite="CanWrite"
                      CountChanged="count => fileCount = count">
         <BarStart>
+            @if (Title is not null)
+            {
+                <strong>@Title</strong>
+            }
             <span class="files-notes-summary" aria-live="polite">@Summary</span>
+            @BarActions
         </BarStart>
         <BarEnd>
             @if (CanWrite)
@@ -32,6 +37,12 @@
 
     /// <summary>Dosyalar panel dışında eklenince (ör. PDF) artırılır; dosya listesi yeniden okunur, yazılan not kaybolmaz.</summary>
     [Parameter] public int FilesVersion { get; set; }
+
+    /// <summary>Kartın başlığı; aynı sekmede başka kart da varsa verilir.</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Üst satırda "Dosya ekle"den önce duran ek eylemler (ör. şablondan belge).</summary>
+    [Parameter] public RenderFragment? BarActions { get; set; }
 
     // İki sayı da gelmeden özet yazılmaz; yoksa dolu kayıtta bir an "boş" görünür.
     private string Summary => (fileCount, noteCount) switch

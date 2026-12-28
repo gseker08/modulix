@@ -41,12 +41,6 @@
             <div class="header-actions">
                 @if (quote is not null)
                 {
-                    @if (Session.Can(CrmAccess.QuotesRecordShare))
-                    {
-                        <button type="button" class="btn btn-ghost" @onclick="() => accessOpen = true"><AppIcon Name="shield" Size="16" /> @Texts.Get("crm.share.manage")</button>
-                    }
-                    <DocumentGenerateDialog EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" RecordName="@quote.QuoteNumber"
-                                            CanAttach="Session.Can(CrmAccess.QuotesWrite)" OnAttached="() => filesVersion++" />
                     <HeaderActions Label="@Texts.Get("crm.quoteDetail.actions.label")" Any="AnyMenuAction" Blocked="BlockedActions">
                         @foreach (var action in actions.Where(a => a.Allowed && !IsPrimaryAction(a.Action)))
                         {
@@ -71,6 +65,10 @@
                         @if (Session.Can(CrmAccess.QuotesWrite))
                         {
                             <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="DuplicateAsync">@Texts.Get("crm.quoteDetail.duplicate")</button>
+                        }
+                        @if (Session.Can(CrmAccess.QuotesRecordShare))
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => accessOpen = true">@Texts.Get("crm.share.manage")</button>
                         }
                     </HeaderActions>
                 }
@@ -684,12 +682,14 @@
                 {
                     <QuoteSharingPanel Quote="quote" OnChanged="() => LoadAsync(quote.Id)" />
                 }
-
-            </TabPanel>
-
-            <TabPanel State="tabs" Key="@TabNotes">
-                @* Dosyalar ve ekli notlar (ADR-0040, ADR-0057) tek kartta. *@
-                <RecordFilesNotes EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" FilesVersion="filesVersion" />
+                @* Dosyalar ve ekli notlar (ADR-0040, ADR-0057) tek kartta; şablondan belge de buradan üretilir (ADR-0066). *@
+                <RecordFilesNotes EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" CanWrite="Session.Can(CrmAccess.QuotesWrite)" FilesVersion="filesVersion"
+                                  Title="@Texts.Get("files-notes.title")">
+                    <BarActions>
+                        <DocumentGenerateDialog EntityKey="@CrmEntityKeys.Quote" RecordId="quote.Id" RecordName="@quote.QuoteNumber"
+                                                CanAttach="Session.Can(CrmAccess.QuotesWrite)" OnAttached="() => filesVersion++" />
+                    </BarActions>
+                </RecordFilesNotes>
             </TabPanel>
 
             <TabPanel State="tabs" Key="@TabHistory">
@@ -817,7 +817,6 @@
     private const string TabGeneral = "bilgiler";
     private const string TabLines = "kalemler";
     private const string TabSharing = "paylasim";
-    private const string TabNotes = "notlar";
     private const string TabHistory = "gecmis";
 
     private IReadOnlyList<TabItem> PageTabs =>
@@ -825,7 +824,6 @@
         new(TabGeneral, Texts.Get("crm.quoteDetail.tab.record"), Errors: errors?.Count ?? 0, Dirty: dirty),
         new(TabLines, Texts.Get("crm.quoteDetail.tab.lines"), lines.Count),
         new(TabSharing, Texts.Get("crm.quoteDetail.tab.sharing")),
-        new(TabNotes, Texts.Get("crm.quoteDetail.tab.notes")),
         new(TabHistory, Texts.Get("common.history.tab"), history.Count),
     ];
 
@@ -838,7 +836,7 @@
 
     private bool CanCreateTransport => quote?.Status == "Accepted" && Session.IsModuleEnabled(LogisticsAccess.ModuleKey) && Session.Can(LogisticsAccess.RequestsWrite);
 
-    private bool AnyMenuAction => Session.Can(CrmAccess.QuotesWrite) || CanCreateContract || CanCreateOrder || CanCreateTransport || actions.Any(a => a.Allowed && !IsPrimaryAction(a.Action));
+    private bool AnyMenuAction => Session.Can(CrmAccess.QuotesWrite) || Session.Can(CrmAccess.QuotesRecordShare) || CanCreateContract || CanCreateOrder || CanCreateTransport || actions.Any(a => a.Allowed && !IsPrimaryAction(a.Action));
 
     private IReadOnlyList<(string Label, string? Reason)> BlockedActions => [.. actions.Where(a => !a.Allowed).Select(a => (QuoteLabels.Action(a.Action), (string?)a.Message))];
 
