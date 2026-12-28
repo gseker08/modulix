@@ -90,11 +90,14 @@ public sealed record SaveOpportunityCompetitorRequest(
 
 /// <summary>
 /// Fırsat ürün satırı. Fiyat, indirim ve satır tutarı hassas alandır: tutar izni olmayan kullanıcıda boş döner.
-/// <paramref name="LineTotal"/> yalnızca sunucuda hesaplanır.
+/// <paramref name="LineTotal"/> yalnızca sunucuda hesaplanır. <paramref name="PriceOverridden"/> birim fiyatın elle verildiğini gösterir
+/// (null: bilinmiyor); hacim indirimi alanlarını yalnızca sunucu yazar.
 /// </summary>
 public sealed record OpportunityLineDto(
     Guid Id, long Version, Guid OpportunityId, int Position, Guid? ProductId, string? ProductCode, string Name, Guid? UnitId, string? UnitName,
-    decimal Quantity, decimal? UnitPrice, string? DiscountKind, decimal? DiscountValue, decimal? LineTotal, string? Description);
+    decimal Quantity, decimal? UnitPrice, string? DiscountKind, decimal? DiscountValue, decimal? LineTotal, string? Description,
+    bool? PriceOverridden = null, Guid? VolumeDiscountListId = null, string? VolumeDiscountListName = null, decimal? VolumeDiscountPercent = null,
+    decimal? VolumeDiscountUnitAmount = null, decimal? VolumeDiscount = null);
 
 /// <summary>
 /// Fırsat ürün satırı kaydı. Katalog ürünü seçilirse ürün kodu ve ad üründen kopyalanır; serbest satırda <paramref name="Name"/> zorunludur.

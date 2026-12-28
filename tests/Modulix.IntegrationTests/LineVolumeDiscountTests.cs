@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
+using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
 namespace Modulix.IntegrationTests;
 
@@ -12,6 +13,7 @@ namespace Modulix.IntegrationTests;
 public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Lines = "/api/crm/quote-lines";
+    private const string OpportunityLines = "/api/crm/opportunity-lines";
 
     [Fact]
     public async Task Volume_discount_follows_the_quantity_and_is_frozen_once_presented()
@@ -115,12 +117,91 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(HttpStatusCode.BadRequest, price.StatusCode);
     }
 
+    [Fact]
+    public async Task Opportunity_lines_get_the_volume_discount_and_the_import_reprices_only_system_priced_lines()
+    {
+        using HttpClient client = await NewAdminClientAsync();
+        (Guid productId, Guid discountListId, Guid companyId) = await SetUpCatalogAsync(client);
+        OpportunityDto opportunity = await NewOpportunityAsync(client, companyId);
+
+        OpportunityLineDto line = await PostAsync<OpportunityLineDto>(client, OpportunityLines,
+            new SaveOpportunityLineRequest(opportunity.Id, ProductId: productId, Quantity: 12m));
+        Assert.Equal((10m, 6m, 114m), (line.UnitPrice, line.VolumeDiscount, line.LineTotal));
+        Assert.Equal(discountListId, line.VolumeDiscountListId);
+        Assert.False(line.PriceOverridden);
+        Assert.Equal(114m, (await GetOpportunityAsync(client, opportunity.Id)).Amount);
+
+        // Saklı fiyatın geri gönderilmesi elle fiyat sayılmaz; miktar değişince indirim yeniden çözülür.
+        line = await UpdateOpportunityLineAsync(client, line, EchoOpportunity(line) with { Quantity = 50m });
+        Assert.Equal((60m, 440m), (line.VolumeDiscount, line.LineTotal));
+        Assert.False(line.PriceOverridden);
+
+        OpportunityLineDto manual = await PostAsync<OpportunityLineDto>(client, OpportunityLines,
+            new SaveOpportunityLineRequest(opportunity.Id, ProductId: productId, Quantity: 12m, UnitPrice: 9m));
+        Assert.Equal((true, 0m, 108m), (manual.PriceOverridden, manual.VolumeDiscount, manual.LineTotal));
+
+        QuoteDto quote = await PostAsync<QuoteDto>(client, "/api/crm/quotes",
+            new SaveQuoteRequest("Teklif", companyId, OpportunityId: opportunity.Id, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        HttpResponseMessage import = await client.PostAsync($"/api/crm/quotes/{quote.Id}/import-opportunity-lines", null);
+        Assert.True(import.IsSuccessStatusCode, await import.Content.ReadAsStringAsync());
+        List<QuoteLineDto> imported = (await client.GetFromJsonAsync<CrmPage<QuoteLineDto>>($"{Lines}?quoteId={quote.Id}"))!
+            .Items.OrderBy(l => l.Position).ToList();
+        Assert.Equal([60m, 0m], imported.Select(l => l.VolumeDiscount));
+        Assert.Equal([440m, 108m], imported.Select(l => l.Net));
+    }
+
+    [Fact]
+    public async Task Opportunity_volume_discount_is_hidden_without_the_amount_permission_but_still_recalculated()
+    {
+        var tenant = await factory.CreateTenantAsync();
+        await factory.SetModuleAsync(tenant.Id, "crm", enabled: true);
+        ModulixUser admin = await factory.CreateUserAsync(tenant);
+        await factory.MakeAdministratorAsync(tenant.Id, admin);
+        ModulixUser blind = await factory.CreateUserAsync(tenant);
+        await factory.CreateRoleAsync(tenant.Id, ["crm.opportunities.read", "crm.opportunities.write"], Scope.All, blind);
+        using HttpClient adminClient = await LoginAsync(admin);
+        using HttpClient blindClient = await LoginAsync(blind);
+        (Guid productId, _, Guid companyId) = await SetUpCatalogAsync(adminClient);
+        OpportunityDto opportunity = await NewOpportunityAsync(adminClient, companyId);
+
+        OpportunityLineDto created = await PostAsync<OpportunityLineDto>(blindClient, OpportunityLines,
+            new SaveOpportunityLineRequest(opportunity.Id, ProductId: productId, Quantity: 12m));
+        Assert.Null(created.VolumeDiscount);
+        Assert.Null(created.VolumeDiscountListName);
+
+        await UpdateOpportunityLineAsync(blindClient, created, EchoOpportunity(created) with { Quantity = 4m });
+        OpportunityLineDto stored = (await adminClient.GetFromJsonAsync<OpportunityLineDto>($"{OpportunityLines}/{created.Id}"))!;
+        Assert.Equal((10m, 0m, 40m), (stored.UnitPrice, stored.VolumeDiscount, stored.LineTotal));
+    }
+
+    private static SaveOpportunityLineRequest EchoOpportunity(OpportunityLineDto l) => new(
+        l.OpportunityId, l.Name, l.ProductId, l.UnitId, l.UnitName, l.Quantity, l.UnitPrice, l.DiscountKind, l.DiscountValue, l.Description,
+        l.Position, l.Version);
+
+    private static async Task<OpportunityDto> NewOpportunityAsync(HttpClient client, Guid companyId)
+    {
+        PriceListDto list = (await client.GetFromJsonAsync<CrmPage<PriceListDto>>("/api/crm/price-lists"))!.Items.Single();
+        return await PostAsync<OpportunityDto>(client, "/api/crm/opportunities",
+            new SaveOpportunityRequest("Fırsat", companyId, Currency: "TRY", PriceListId: list.Id, AmountSource: "Lines"));
+    }
+
+    private static async Task<OpportunityDto> GetOpportunityAsync(HttpClient client, Guid id) =>
+        (await client.GetFromJsonAsync<OpportunityDto>($"/api/crm/opportunities/{id}"))!;
+
+    private static async Task<OpportunityLineDto> UpdateOpportunityLineAsync(
+        HttpClient client, OpportunityLineDto line, SaveOpportunityLineRequest request)
+    {
+        HttpResponseMessage response = await client.PutAsJsonAsync($"{OpportunityLines}/{line.Id}", request);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<OpportunityLineDto>())!;
+    }
+
     private static SaveQuoteLineRequest Echo(QuoteLineDto l) => new(
         l.QuoteId, l.Name, l.Kind, l.ProductId, l.Quantity, l.UnitPrice, l.UnitId, l.DiscountKind, l.DiscountValue, l.TaxRatePercent, l.TaxCode,
         l.Role, l.IsSelected, l.ParentStableKey, l.RecurringPeriod, l.Description, l.GroupName, l.Position, l.UnitCost, l.Version);
 
     // Birim fiyatı 10 TRY olan yayımlı liste; 10 ve üzeri %5, 50 ve üzeri %12 indirim listesi.
-    private static async Task<(Guid ProductId, Guid DiscountListId, Guid CompanyId)> SetUpCatalogAsync(HttpClient client)
+    internal static async Task<(Guid ProductId, Guid DiscountListId, Guid CompanyId)> SetUpCatalogAsync(HttpClient client)
     {
         MeasureUnitDto unit = await PostAsync<MeasureUnitDto>(client, "/api/crm/units", new SaveMeasureUnitRequest("ADT", "Adet", "count"));
         ProductDto product = await PostAsync<ProductDto>(client, "/api/crm/products", new SaveProductRequest("HCM", "Ürün", unit.Id, Status: "Active"));
@@ -133,7 +214,7 @@ public class LineVolumeDiscountTests(ModulixApiFactory factory) : IClassFixture<
         HttpResponseMessage publish = await client.PutAsJsonAsync($"/api/crm/price-lists/{list.Id}",
             new SavePriceListRequest(list.Name, list.Currency, list.Scope, list.CompanyId, list.Segment, list.ValidFrom, list.ValidTo, "Published", list.TierMethod, list.Version));
         Assert.True(publish.StatusCode == HttpStatusCode.OK, await publish.Content.ReadAsStringAsync());
-        CompanyDto company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest("Anka Ltd."));
+        CompanyDto company = await PostAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest($"Hacim {Guid.NewGuid():N}"[..14]));
         return (product.Id, discounts.Id, company.Id);
     }
 

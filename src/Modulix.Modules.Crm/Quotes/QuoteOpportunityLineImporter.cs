@@ -95,7 +95,8 @@ internal sealed class QuoteOpportunityLineImporter(IRecordPipeline pipeline, ICu
             }
         }
 
-        // Katalog ürünü kendi liste fiyatıyla gelir; fırsattaki fiyatı teklife taşımak elle fiyat izni ister.
+        // Katalog ürünü kendi liste fiyatıyla gelir; fırsattaki fiyatı teklife taşımak elle fiyat izni ister. Fırsatta sistem fiyatlı
+        // (priceOverridden = false) satırın fiyatı taşınmaz: teklif kendi listesinden hesaplar ve hacim indirimini uygular.
         bool manualPrice = permissions.Contains(CrmModule.Permissions.QuotesManualPrice);
         var created = new List<Guid>();
         foreach (RecordData line in lines.Take(MaxLines))
@@ -118,7 +119,7 @@ internal sealed class QuoteOpportunityLineImporter(IRecordPipeline pipeline, ICu
                 values["productId"] = line.Values["productId"]!.DeepClone();
             }
 
-            if (!catalog || manualPrice)
+            if (!catalog || (manualPrice && Flag(line, "priceOverridden") != false))
             {
                 values["unitPrice"] = line.Values["unitPrice"]?.DeepClone();
             }
@@ -143,6 +144,9 @@ internal sealed class QuoteOpportunityLineImporter(IRecordPipeline pipeline, ICu
 
     private static string? Text(RecordData record, string name) =>
         record.Values[name] is JsonValue value && value.TryGetValue<string>(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+
+    private static bool? Flag(RecordData record, string name) =>
+        record.Values[name] is JsonValue value && value.TryGetValue<bool>(out bool flag) ? flag : null;
 
     private static RecordResult<int> Invalid(ServerMessage message, string field) =>
         RecordResult<int>.Fail(RecordErrorCode.ValidationFailed, message, [new RecordFieldError(field, message)]);

@@ -341,6 +341,35 @@ public class OrderFromQuoteTests(ModulixApiFactory factory) : IClassFixture<Modu
     }
 
     /// <summary>Teklif açar, kalemleri ekler, sunar.</summary>
+    [Fact]
+    public async Task Volume_discounted_quote_line_reaches_the_order_as_line_discount()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var accepted = await AcceptedVolumeDiscountQuoteAsync(admin);
+
+        var response = await admin.PostAsJsonAsync($"/api/orders/from-quote/{accepted.Id}", new CreateOrderFromQuoteRequest());
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var order = (await response.Content.ReadFromJsonAsync<OrderDto>())!;
+
+        Assert.Equal((114m, 114m), (order.NetTotal, order.GrossTotal));
+        var line = Assert.Single((await admin.GetFromJsonAsync<PagedResult<OrderLineDto>>($"/api/orders/order-lines?orderId={order.Id}"))!.Items);
+        Assert.Equal((10m, 114m), (line.UnitPrice, line.Net));
+    }
+
+    // Katalog fiyatı 10, 12 adet: %5 hacim indirimiyle net 114.
+    private static async Task<QuoteDto> AcceptedVolumeDiscountQuoteAsync(HttpClient client)
+    {
+        var (productId, _, companyId) = await LineVolumeDiscountTests.SetUpCatalogAsync(client);
+        var create = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Hacim teklifi", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var quote = (await create.Content.ReadFromJsonAsync<QuoteDto>())!;
+        var added = await client.PostAsJsonAsync("/api/crm/quote-lines", new SaveQuoteLineRequest(quote.Id, ProductId: productId, Quantity: 12m));
+        Assert.True(added.StatusCode == HttpStatusCode.Created, await added.Content.ReadAsStringAsync());
+        await TransitionAsync(client, quote.Id, "present");
+        return await TransitionAsync(client, quote.Id, "record-accepted");
+    }
+
     private static async Task<QuoteDto> PresentedQuoteAsync(
         HttpClient client, Guid companyId, params (string Name, decimal Quantity, decimal Price, decimal Tax, string? Period)[] lines)
     {

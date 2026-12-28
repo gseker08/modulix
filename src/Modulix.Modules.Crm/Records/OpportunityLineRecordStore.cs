@@ -13,6 +13,7 @@ namespace Modulix.Modules.Crm.Records;
 /// Satır tutarı sunucuda hesaplanır; tutar kaynağı "Lines" ise fırsat tutarı satırla aynı işlemde yeniden hesaplanır
 /// (<see cref="OpportunityLineTotals"/>). Kapanmış fırsatın satırı eklenemez, değiştirilemez, silinemez. Fiyat, indirim ve satır tutarı
 /// hassas alandır (<c>crm.opportunity-amounts.read</c>): izni olmayan bunları göndermez, birim fiyat fırsatın fiyat listesinden çözülür.
+/// Katalog fiyatlı satıra indirim listesinin hacim indirimi sunucuda uygulanır (elle fiyatlı satıra uygulanmaz).
 /// </summary>
 internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPriceCalculator calculator) : CrmRecordStore<OpportunityLine>(context)
 {
@@ -47,6 +48,12 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
         // Satır tutarı yalnızca sunucuda hesaplanır; istemciden gelen değer yok sayılır.
         Field.Money<OpportunityLine>("lineTotal", l => l.LineTotal, (l, v) => l.LineTotal = v ?? 0m).AsSystem(),
         Field.Text<OpportunityLine>("description", OpportunityLine.TextMaxLength, l => l.Description, (l, v) => l.Description = v),
+        Field.ReadOnlyFlag<OpportunityLine>("priceOverridden", l => l.PriceOverridden),
+        Field.Id<OpportunityLine>("volumeDiscountListId", l => l.VolumeDiscountListId, (_, _) => { }).AsSystem(),
+        Field.Text<OpportunityLine>("volumeDiscountListName", DiscountList.NameMaxLength, l => l.VolumeDiscountListName, (_, _) => { }).AsSystem(),
+        Field.Rate<OpportunityLine>("volumeDiscountPercent", l => l.VolumeDiscountPercent, (_, _) => { }).AsSystem(),
+        Field.Quantity<OpportunityLine>("volumeDiscountUnitAmount", l => l.VolumeDiscountUnitAmount, (_, _) => { }).AsSystem(),
+        Field.Money<OpportunityLine>("volumeDiscount", l => l.VolumeDiscount, (_, _) => { }).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<OpportunityLine>> Filters { get; } =
@@ -108,7 +115,8 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
         var original = isNew
             ? null
             : await Context.Data.Set<OpportunityLine>().AsNoTracking().Where(l => l.Id == entity.Id)
-                .Select(l => new { l.ProductId, l.UnitId }).SingleOrDefaultAsync(cancellationToken);
+                .Select(l => new StoredLine(l.ProductId, l.UnitId, l.Quantity, l.UnitPrice, l.PriceOverridden))
+                .SingleOrDefaultAsync(cancellationToken);
 
         if (isNew && await Context.Data.Set<OpportunityLine>().CountAsync(l => l.OpportunityId == parent.Id, cancellationToken) >= OpportunityLine.MaxLinesPerOpportunity)
         {
@@ -163,25 +171,23 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
             entity.UnitName = await Context.Data.Set<MeasureUnit>().AsNoTracking().Where(u => u.Id == unitId).Select(u => u.Name).SingleOrDefaultAsync(cancellationToken);
         }
 
-        // Fiyat kaynağı: tutar izni olmayan fiyat gönderemez (alan zaten gizli), bu yüzden fiyat fırsatın listesinden çözülür (yoksa 0) ve
-        // indirim yoktur; var olan satırın fiyatı ve indirimi ürün ya da birim değişmedikçe korunur. İzinli kullanıcıda fiyat verilmediyse
-        // (ürün seçilince) öneri aynı yoldan gelir.
-        if (!canAmounts)
+        // Tutar izni olmayan fiyat ve indirim gönderemez (alanlar gizli): yeni satırda indirim yoktur. Katalog fiyatı ve hacim indirimi her
+        // kullanıcı için sunucuda çözülür.
+        if (!canAmounts && isNew)
         {
-            if (isNew)
-            {
-                entity.DiscountKind = OpportunityLineMath.None;
-                entity.DiscountValue = 0m;
-            }
-
-            if (isNew || productChanged || unitChanged)
-            {
-                entity.UnitPrice = await ResolveUnitPriceAsync(entity, parent, cancellationToken) ?? 0m;
-            }
+            entity.DiscountKind = OpportunityLineMath.None;
+            entity.DiscountValue = 0m;
         }
-        else if (entity.ProductId is not null && !values.ContainsKey("unitPrice") && (isNew || productChanged || unitChanged))
+
+        if (entity.ProductId is null)
         {
-            entity.UnitPrice = await ResolveUnitPriceAsync(entity, parent, cancellationToken) ?? 0m;
+            // Ürünsüz (serbest) satırın katalog fiyatı ve hacim indirimi yoktur.
+            entity.PriceOverridden = null;
+            ClearVolumeDiscount(entity);
+        }
+        else
+        {
+            await PriceAsync(entity, parent, original, values["unitPrice"] is not null ? entity.UnitPrice : null, canAmounts, cancellationToken);
         }
 
         if (entity.DiscountKind == OpportunityLineMath.None)
@@ -189,7 +195,8 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
             entity.DiscountValue = 0m;
         }
 
-        var (total, errorField, error) = OpportunityLineMath.Calculate(entity.Quantity, entity.UnitPrice, entity.DiscountKind, entity.DiscountValue);
+        var (total, errorField, error) = OpportunityLineMath.Calculate(
+            entity.Quantity, entity.UnitPrice, entity.DiscountKind, entity.DiscountValue, entity.VolumeDiscount);
         if (errorField is not null)
         {
             throw new RecordValidationException([new RecordFieldError(errorField, error!)]);
@@ -231,17 +238,102 @@ internal sealed class OpportunityLineRecordStore(CrmStoreContext context, IPrice
         return opportunity;
     }
 
-    // Birim fiyat fırsatın fiyat listesinden çözülür (para birimi fırsatınki); liste ya da fiyat yoksa null.
-    private async Task<decimal?> ResolveUnitPriceAsync(OpportunityLine entity, Opportunity parent, CancellationToken cancellationToken)
+    // Fiyat ve hacim indirimi teklif satırıyla aynı kuraldan geçer (LinePricing); elle fiyat yetkisi tutar iznidir.
+    private async Task PriceAsync(
+        OpportunityLine entity, Opportunity parent, StoredLine? original, decimal? suppliedPrice, bool canAmounts, CancellationToken cancellationToken)
     {
-        if (entity.ProductId is not { } productId || parent.PriceListId is not { } priceListId)
+        decimal quantity = entity.Quantity <= 0m ? 1m : entity.Quantity;
+        PriceCalculationLine? line = await CalculatePriceAsync(entity.ProductId!.Value, quantity, entity.UnitId, parent, cancellationToken);
+        LinePriceInput input = new(
+            IsNew: original is null,
+            ProductChanged: original is not null && original.ProductId != entity.ProductId,
+            UnitChanged: original is not null && original.UnitId != entity.UnitId,
+            QuantityChanged: original is not null && original.Quantity != entity.Quantity,
+            PackageRoleChanged: false,
+            SuppliedPrice: suppliedPrice,
+            StoredPrice: original?.UnitPrice,
+            StoredOverridden: original?.PriceOverridden,
+            CatalogPrice: line is null ? null : LinePricing.UnitPriceOf(line.ListTotal, quantity),
+            PreviousCatalogPrice: null,
+            CanManual: canAmounts);
+
+        // Fiyat listesi yoksa ya da fiyat çözülemiyorsa: yeni satırda ya da ürün değişiminde 0, aksi halde saklı fiyat korunur.
+        if (line is null && !input.Explicit)
+        {
+            if (input.IsNew || input.ProductChanged)
+            {
+                entity.UnitPrice = suppliedPrice is null ? 0m : original?.UnitPrice ?? 0m;
+                entity.PriceOverridden = suppliedPrice is not null;
+                ClearVolumeDiscount(entity);
+            }
+            else
+            {
+                entity.UnitPrice = original!.UnitPrice;
+                entity.PriceOverridden = original.PriceOverridden;
+                if (input.PriceRelevant)
+                {
+                    ClearVolumeDiscount(entity);
+                }
+            }
+
+            return;
+        }
+
+        // Bu alandan önceki satır: fiyatın elle mi verildiği eski miktar ve birimin güncel katalog fiyatıyla anlaşılır.
+        if (original is not null && LinePricing.NeedsPreviousCatalogPrice(input))
+        {
+            PriceCalculationLine? previous = await CalculatePriceAsync(
+                entity.ProductId!.Value, original.Quantity, original.UnitId, parent, cancellationToken);
+            input = input with
+            {
+                PreviousCatalogPrice = previous is null ? null : LinePricing.UnitPriceOf(previous.ListTotal, original.Quantity),
+            };
+        }
+
+        LinePriceDecision decision = LinePricing.Decide(input);
+        if (decision.Denied)
+        {
+            throw new RecordValidationException([new RecordFieldError("unitPrice", CrmMessages.Quote.ManualPriceDenied)]);
+        }
+
+        entity.UnitPrice = decision.UnitPrice;
+        entity.PriceOverridden = decision.Overridden;
+        if (decision.Discount == LineVolumeAction.Clear)
+        {
+            ClearVolumeDiscount(entity);
+        }
+        else if (decision.Discount == LineVolumeAction.Apply && line is not null)
+        {
+            entity.VolumeDiscountListId = line.VolumeDiscountListId;
+            entity.VolumeDiscountListName = line.VolumeDiscountListName;
+            entity.VolumeDiscountPercent = line.VolumeDiscountPercent;
+            entity.VolumeDiscountUnitAmount = line.VolumeDiscountAmount;
+            entity.VolumeDiscount = line.VolumeDiscountListId is null ? 0m : line.ListTotal - line.DiscountedTotal;
+        }
+    }
+
+    // Katalog hesabı fırsatın fiyat listesinden yapılır (para birimi fırsatınki); liste ya da fiyat yoksa null.
+    private async Task<PriceCalculationLine?> CalculatePriceAsync(
+        Guid productId, decimal quantity, Guid? unitId, Opportunity parent, CancellationToken cancellationToken)
+    {
+        if (parent.PriceListId is not { } priceListId)
         {
             return null;
         }
 
-        decimal quantity = entity.Quantity <= 0m ? 1m : entity.Quantity;
-        var result = await calculator.CalculateAsync(
-            new PriceCalculationRequest(productId, quantity, parent.Currency, entity.UnitId, null, priceListId, parent.CompanyId), cancellationToken);
-        return result.Line is { } line ? decimal.Round(line.ListTotal / quantity, 6, MidpointRounding.AwayFromZero) : null;
+        PriceCalculationOutcome result = await calculator.CalculateAsync(
+            new PriceCalculationRequest(productId, quantity, parent.Currency, unitId, null, priceListId, parent.CompanyId), cancellationToken);
+        return result.Line;
     }
+
+    private static void ClearVolumeDiscount(OpportunityLine entity)
+    {
+        entity.VolumeDiscountListId = null;
+        entity.VolumeDiscountListName = null;
+        entity.VolumeDiscountPercent = 0m;
+        entity.VolumeDiscountUnitAmount = 0m;
+        entity.VolumeDiscount = 0m;
+    }
+
+    private sealed record StoredLine(Guid? ProductId, Guid? UnitId, decimal Quantity, decimal UnitPrice, bool? PriceOverridden);
 }

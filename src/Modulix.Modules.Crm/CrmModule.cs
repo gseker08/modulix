@@ -603,7 +603,11 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(Entities.PriceListItem, Permissions.ProductCostsRead, ["costPercent"]),
         new(Entities.QuoteLine, Permissions.QuoteCostsRead, ["unitCost"]),
         // Fırsat ürün satırındaki fiyat, indirim ve satır tutarı fırsat tutarından türer; tutar izni olmayan göremez ve gönderemez.
-        new(Entities.OpportunityLine, Permissions.OpportunityAmountsRead, ["unitPrice", "discountKind", "discountValue", "lineTotal"]),
+        new(Entities.OpportunityLine, Permissions.OpportunityAmountsRead,
+        [
+            "unitPrice", "discountKind", "discountValue", "lineTotal",
+            "volumeDiscountListId", "volumeDiscountListName", "volumeDiscountPercent", "volumeDiscountUnitAmount", "volumeDiscount",
+        ]),
     ];
 
     /// <summary>Kural altyapısı yetenekleri (ADR-0027, Dilim 3): müşteri adayı ve fırsat olayları, alanlar, aktivite ilişkisi, tarama kaynağı, takip aktivitesi aksiyonu.</summary>
