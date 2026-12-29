@@ -129,6 +129,11 @@
   "home.announcements.all": "All announcements",
   "home.announcements.new": "New",
   "home.announcements.pinned": "Pinned",
+  "home.warehouse.title": "Warehouse occupancy",
+  "home.warehouse.facilities": "{0} {0:plural:facility|facilities}",
+  "home.warehouse.legend.occupied": "Occupied locations",
+  "home.warehouse.legend.high": "{0}% and above",
+  "home.warehouse.dashboard": "Warehouse dashboard",
 
   "nav.app.crm": "CRM",
   "nav.app.crm.contracts-hub": "Sales contracts",

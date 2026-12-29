@@ -129,6 +129,11 @@
   "home.announcements.all": "Bütün elanlar",
   "home.announcements.new": "Yeni",
   "home.announcements.pinned": "Bərkidilmiş",
+  "home.warehouse.title": "Anbar doluluğu",
+  "home.warehouse.facilities": "{0} obyekt",
+  "home.warehouse.legend.occupied": "Dolu lokasiya",
+  "home.warehouse.legend.high": "{0}% və yuxarı",
+  "home.warehouse.dashboard": "Anbar paneli",
 
   "nav.app.crm": "CRM",
   "nav.app.crm.contracts-hub": "Satış müqavilələri",
