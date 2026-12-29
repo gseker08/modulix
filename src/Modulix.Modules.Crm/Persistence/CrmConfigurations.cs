@@ -39,6 +39,9 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.Property(c => c.Industry).HasMaxLength(Company.IndustryMaxLength);
         builder.Property(c => c.Status).HasMaxLength(ChoiceValueKeys.MaxLength).IsRequired();
         builder.Property(c => c.Source).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.CustomerGroup).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.SalesChannel).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.SizeBand).HasMaxLength(ChoiceValueKeys.MaxLength);
         builder.Property(c => c.Tags).HasMaxLength(Company.TagsMaxLength);
         builder.Property(c => c.Notes).HasMaxLength(Company.NotesMaxLength);
         builder.HasIndex(c => new { c.TenantId, c.OwnerId });
@@ -227,6 +230,10 @@ internal sealed class OpportunityLineConfiguration : IEntityTypeConfiguration<Op
         builder.Property(l => l.DiscountKind).HasMaxLength(10).IsRequired();
         builder.Property(l => l.DiscountValue).HasPrecision(18, 4);
         builder.Property(l => l.LineTotal).HasPrecision(18, 2);
+        builder.Property(l => l.VolumeDiscountListName).HasMaxLength(DiscountList.NameMaxLength);
+        builder.Property(l => l.VolumeDiscountPercent).HasPrecision(18, 4);
+        builder.Property(l => l.VolumeDiscountUnitAmount).HasPrecision(18, 4);
+        builder.Property(l => l.VolumeDiscount).HasPrecision(18, 2);
         builder.Property(l => l.Description).HasMaxLength(OpportunityLine.TextMaxLength);
         builder.HasIndex(l => new { l.TenantId, l.OpportunityId, l.Position });
         builder.HasIndex(l => new { l.TenantId, l.ProductId });

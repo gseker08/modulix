@@ -62,6 +62,9 @@ public sealed class ReportRunner(
             return ReportResult.Failed(forbidden ? ReportRunStatus.Forbidden : ReportRunStatus.Invalid, issues, now, dataset.DisplayName, dataset.Version);
         }
 
+        // Göreli tarihler doğrulamadan sonra, firmanın bugününe göre sabit tarih aralığına açılır; açılmış tanım saklanmaz.
+        spec = ReportRelativeDates.Expand(spec, day.Today);
+
         var read = await ReadAsync(dataset, columns, spec, cancellationToken);
         if (read.Error is { } error)
         {
@@ -84,7 +87,7 @@ public sealed class ReportRunner(
     /// </summary>
     private async Task DeriveAsync(ReportSpec spec, ReportColumnSet columns, List<RecordData> rows, CancellationToken cancellationToken)
     {
-        var used = spec.Columns.Concat(spec.Filters.Select(f => f.Field)).Concat(spec.Groups.Select(g => g.Field))
+        var used = spec.Columns.Concat(spec.Leaves().Select(f => f.Field)).Concat(spec.Groups.Select(g => g.Field))
             .Concat(spec.Sort is { } sort ? [sort.Field] : [])
             .Distinct(StringComparer.Ordinal)
             .Select(columns.Find)
@@ -170,33 +173,42 @@ public sealed class ReportRunner(
 
     /// <summary>
     /// Depo süzgeçleri: yalnızca okuma satır sınırına takılmamak için daraltır. Süzgeç her durumda bellekte de uygulandığından
-    /// (bkz. <see cref="ReportAggregator.Compute"/>) buradaki eksiklik ya da fazlalık sonucu değiştirmez.
+    /// (bkz. <see cref="ReportAggregator.Compute"/>) buradaki eksiklik sonucu değiştirmez. Yalnızca kökten yaprağa tamamı VE olan koşullar itilir:
+    /// VEYA altındaki bir koşulu depoya itmek diğer dalın kayıtlarını eler.
     /// </summary>
     private static Dictionary<string, string> StoreFilters(ReportColumnSet columns, ReportSpec spec)
     {
         var filters = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var filter in spec.Filters)
+        foreach (var filter in Conjuncts(spec.Filters))
         {
             if (columns.Find(filter.Field) is not { } column || filter.Value is null)
             {
                 continue;
             }
 
-            var name = filter.Operator switch
+            var (name, widen) = filter.Operator switch
             {
-                FilterOperator.Equals => column.StoreFilter,
-                FilterOperator.Greater or FilterOperator.GreaterOrEqual => column.StoreFilterFrom,
-                FilterOperator.Less or FilterOperator.LessOrEqual => column.StoreFilterTo,
-                _ => null,
+                FilterOperator.Equals => (column.StoreFilter, 0),
+                FilterOperator.Greater or FilterOperator.GreaterOrEqual => (column.StoreFilterFrom, -1),
+                FilterOperator.Less or FilterOperator.LessOrEqual => (column.StoreFilterTo, 1),
+                _ => ((string?)null, 0),
             };
             if (name is not null && filters.Count < RecordQuery.MaxFilters)
             {
-                filters.TryAdd(name, filter.Value);
+                filters.TryAdd(name, column.Kind == DatasetColumnKind.DateTime && widen != 0 ? ReportRelativeDates.WidenDay(filter.Value, widen) : filter.Value);
             }
         }
 
         return filters;
     }
+
+    private static IEnumerable<ReportFilter> Conjuncts(IEnumerable<ReportFilter> filters) =>
+        filters.SelectMany(f => f.Operator switch
+        {
+            FilterOperator.AllOf => Conjuncts(f.Items ?? []),
+            FilterOperator.AnyOf => [],
+            _ => [f],
+        });
 
     private async Task<ReadResult> ReadPagesAsync(string entityKey, IReadOnlyDictionary<string, string> filters, CancellationToken cancellationToken)
     {

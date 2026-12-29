@@ -71,6 +71,15 @@ public sealed class Company : CrmEntity, IOwnedEntity
     /// <summary>Müşterinin bize nereden geldiği.</summary>
     public string? Source { get; internal set; }
 
+    /// <summary>Müşteri grubu (<c>crm.customer-group</c>): fiyat hesabında segment verilmezse kullanılır.</summary>
+    public string? CustomerGroup { get; internal set; }
+
+    /// <summary>Satış kanalı (<c>crm.sales-channel</c>); fiyata etkisi yoktur.</summary>
+    public string? SalesChannel { get; internal set; }
+
+    /// <summary>Büyüklük (<c>crm.company-size</c>); fiyata etkisi yoktur.</summary>
+    public string? SizeBand { get; internal set; }
+
     /// <summary>Virgülle ayrılmış etiketler (ör. "öncelikli, ihracat").</summary>
     public string? Tags { get; internal set; }
 
@@ -368,6 +377,25 @@ public sealed class OpportunityLine : CrmEntity
     public string DiscountKind { get; internal set; } = "None";
 
     public decimal DiscountValue { get; internal set; }
+
+    /// <summary>
+    /// Birim fiyat elle mi verildi? null: bu alandan önceki satır (bilinmiyor), false: sistem fiyatı, true: elle. Elle fiyatlı satıra
+    /// hacim indirimi uygulanmaz.
+    /// </summary>
+    public bool? PriceOverridden { get; internal set; }
+
+    // ---- Hacim indirimi anlık görüntüsü (sunucu yazar)
+
+    public Guid? VolumeDiscountListId { get; internal set; }
+
+    public string? VolumeDiscountListName { get; internal set; }
+
+    public decimal VolumeDiscountPercent { get; internal set; }
+
+    public decimal VolumeDiscountUnitAmount { get; internal set; }
+
+    /// <summary>Satırın toplam hacim indirimi tutarı.</summary>
+    public decimal VolumeDiscount { get; internal set; }
 
     /// <summary>Miktar × birim fiyat − indirim (sunucuda hesaplanır).</summary>
     public decimal LineTotal { get; internal set; }

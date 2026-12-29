@@ -131,6 +131,9 @@ public static class HostMessages
         public static ServerMessage ScopeInvalid =>
             ServerMessage.Of("host.server.reports.scope-invalid", "Kapsam all, mine, shared ya da favorites olmalı.");
 
+        public static ServerMessage SortInvalid =>
+            ServerMessage.Of("host.server.reports.sort-invalid", "Sıralama name, name_desc, updated ya da updated_desc olmalı.");
+
         public static ServerMessage VisibilityInvalid =>
             ServerMessage.Of("host.server.reports.visibility-invalid", "Paylaşım private, users ya da tenant olmalı.");
 

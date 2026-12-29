@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Modulix.Shared.Automation;
+using Modulix.Shared.Marketing;
 using Modulix.Web.Services;
 
 namespace Modulix.Web.Tests;
@@ -90,5 +91,22 @@ public class JourneyRuleLinksTests
         Assert.Equal("Karşılama", JourneyRuleLinks.UseRequest(Journey, null, "Karşılama").Name);
         Assert.Equal(200, JourneyRuleLinks.UseRequest(Journey, new string('a', 300), "Karşılama").Name!.Length);
         Assert.Equal($"pazarlama/yolculuklar/{Journey}?sekme=kurallar", JourneyRuleLinks.RulesPath(Journey));
+    }
+
+    [Fact]
+    public void Content_choices_read_as_campaign_version_and_subject_newest_first_and_survive_an_unreadable_campaign()
+    {
+        Guid spring = Guid.NewGuid();
+        Guid lost = Guid.NewGuid();
+        CampaignContentDto first = new(Guid.NewGuid(), 1, spring, 1, "Hoş geldiniz", "Metin", null);
+        CampaignContentDto second = new(Guid.NewGuid(), 1, spring, 2, " Yeni konu ", "Metin", null);
+        CampaignContentDto orphan = new(Guid.NewGuid(), 1, lost, 3, null, "SMS", null);
+        CampaignDto campaign = new(spring, 1, "BHR", "Bahar", null, null, "Company", "Email", "PrimaryContact", null, null, null, null, null, "Active", null, null);
+
+        var choices = JourneyRuleLinks.ContentChoices([orphan, first, second], [campaign]);
+
+        Assert.Equal(
+            [new(second.Id.ToString(), "Bahar · v2 · Yeni konu"), new(first.Id.ToString(), "Bahar · v1 · Hoş geldiniz"), new(orphan.Id.ToString(), "v3")],
+            choices);
     }
 }

@@ -50,7 +50,14 @@ internal sealed class ReportCenter(
         }
 
         var total = await reports.CountAsync(cancellationToken);
-        var items = await reports.OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id)
+        var ordered = query.Sort switch
+        {
+            ReportListSort.Name => reports.OrderBy(r => r.Name),
+            ReportListSort.NameDescending => reports.OrderByDescending(r => r.Name),
+            ReportListSort.Updated => reports.OrderBy(r => r.UpdatedAt),
+            _ => reports.OrderByDescending(r => r.UpdatedAt),
+        };
+        var items = await ordered.ThenBy(r => r.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         return new ReportPage(await SummariesAsync(items, me, cancellationToken), page, pageSize, total);
     }
@@ -377,7 +384,8 @@ internal sealed class ReportCenter(
     private async Task<ReportDetail> DetailAsync(ReportDefinition report, Guid me, CancellationToken cancellationToken)
     {
         var summary = (await SummariesAsync([report], me, cancellationToken))[0];
-        var spec = TryReadSpec(report) ?? new ReportSpec(report.DatasetKey, [], [], [], []);
+        // Okunamayan tanım koşulsuz bir rapora dönüşmez: boş grup taşıyan tanım doğrulamadan geçmez, çalıştırma ve dışa aktarma süzgeçsiz veri vermez.
+        var spec = TryReadSpec(report) ?? new ReportSpec(report.DatasetKey, [], [new ReportFilter(string.Empty, FilterOperator.AllOf, Items: [])], [], []);
         var sharedWith = report.OwnerUserId == me ? await SharedWithAsync(report.Id, cancellationToken) : [];
         var sharedGroups = report.OwnerUserId == me ? await SharedGroupsAsync(report.Id, cancellationToken) : [];
         return new ReportDetail(summary, spec, report.DatasetVersion, sharedWith, sharedGroups);
@@ -439,7 +447,8 @@ internal sealed class ReportCenter(
             : $"tablo: {spec.Columns.Count} sütun");
         if (spec.Filters.Count > 0)
         {
-            parts.Add($"{spec.Filters.Count} süzgeç");
+            // Yapı metni alan, işleç ve bağlaçları taşır; değerler (hassas olabilir) denetim kaydına yazılmaz.
+            parts.Add($"{spec.Leaves().Count()} süzgeç: {Structure(spec.Filters, " VE ")}");
         }
 
         if (spec.Chart != ChartKind.None)
@@ -449,6 +458,11 @@ internal sealed class ReportCenter(
 
         return string.Join(", ", parts);
     }
+
+    private static string Structure(IReadOnlyList<ReportFilter> filters, string joiner) =>
+        string.Join(joiner, filters.Select(f => f.IsGroup
+            ? $"({Structure(f.Items ?? [], f.Operator == FilterOperator.AnyOf ? " VEYA " : " VE ")})"
+            : $"{f.Field} {JsonNamingPolicy.CamelCase.ConvertName(f.Operator.ToString())}"));
 
     private void Audit(TenantContext tenant, Guid reportId, AuditAction action, JsonObject? before, JsonObject? after)
     {

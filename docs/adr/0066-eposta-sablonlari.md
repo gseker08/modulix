@@ -50,7 +50,7 @@ PR-B (teklif gönderimi ve destek yanıtında kullanım; migration ve yeni izin 
 - Teklif: şablon alanları isteğe bağlıdır; verilmezse standart e-posta değişmez. Şablonlu gönderimde içerik bağlantıdan önce denetlenir (reddedilirse belge ve bağlantı oluşmaz); sunucu gövdenin sonuna seçilen dilde bağlantı, geçerlilik ve alt bilgiyi ekler. Paylaşım belirteci önizlemeye ve tarihçeye girmez. Teklif tarihçe notuna (`ShareLinkCreated`) şablon kimliği ve dil yazılır; konu ve gövde yazılmaz.
 - `crm.quote` alan kataloğuna teklif no, müşteri adı (sunumda sabitlenen) ve geçerlilik tarihi eklendi. Teklifin zamanlanmış tarama kaynağı olmadığı için tarihe bağlı tetikleyici açılmaz.
 - Tarih alanları bütün şablonlarda (önizleme ve deneme e-postası dahil) okunur yazılır: tarih alanı `gg.aa.yyyy`, tarih-saat alanı `gg.aa.yyyy ss:dd` (değerin kendi ofsetiyle, saat dilimi çevrilmez). Önceden ham ISO metni basılıyordu.
-- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler (PR-C ile talebe bağlı olanlar da), doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler. Mesaj bugünkü yoldan gider.
+- Destek yanıtı: sunucu değişmez; arayüz yalnız genel şablonları listeler (PR-C ile talebe bağlı olanlar da), doldurulmuş düz metni (imza dahil, konu olmadan) yanıtın sonuna ekler; başka şablon seçilince önceki şablonun metni (kullanıcı değiştirmediyse) yenisiyle yer değiştirir, yazılan ya da düzenlenen metin silinmez. Mesaj bugünkü yoldan gider.
 
 PR-C (otomasyon eylemi "Şablonla e-posta gönder"; migration, yeni izin ve `Core.Contracts` değişikliği yok):
 

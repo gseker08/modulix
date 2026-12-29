@@ -114,7 +114,13 @@ public sealed record QuoteLineDto(
     Guid? SourceRuleId = null,
     string? SurchargePresentation = null,
     Guid? SourceComponentId = null,
-    string? PropertySummary = null);
+    string? PropertySummary = null,
+    bool? PriceOverridden = null,
+    Guid? VolumeDiscountListId = null,
+    string? VolumeDiscountListName = null,
+    decimal VolumeDiscountPercent = 0m,
+    decimal VolumeDiscountUnitAmount = 0m,
+    decimal VolumeDiscount = 0m);
 
 /// <summary>UnitPrice boşsa ürün satırında fiyat listeden sunucuca hesaplanır; dolu ve listeden farklıysa elle fiyat izni gerekir.</summary>
 public sealed record SaveQuoteLineRequest(

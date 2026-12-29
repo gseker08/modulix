@@ -450,7 +450,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         await context.Api.PostAsync("/api/customization/fields", new
         {
             entityKey,
-            label = context.HasModule("crm") ? "Müşteri segmenti" : "Yük sınıfı",
+            label = context.HasModule("crm") ? "Müşteri sınıfı" : "Yük sınıfı",
             type = 6, // CustomFieldType.Choice
             required = false,
             showInList = true,
@@ -506,7 +506,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         foreach (JsonNode? field in fields)
         {
             int span = field!["span"]!.GetValue<int>();
-            if (!widened && field["key"]!.GetValue<string>().StartsWith("custom", StringComparison.OrdinalIgnoreCase))
+            if (!widened && field["key"]!.GetValue<string>().StartsWith("custom.", StringComparison.OrdinalIgnoreCase))
             {
                 span = 12;
                 widened = true;

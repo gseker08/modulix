@@ -45,6 +45,20 @@
     @if (filtersOpen || ActiveFilters > 0)
     {
         <div class="filters">
+            <select class="form-select" aria-label="@Texts.Get("crm.companies.filter.customerGroup")" @bind="customerGroup" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("crm.companies.filter.customerGroupAll")</option>
+                @foreach (var value in Lookups.Choices(CrmLists.CustomerGroup, customerGroup))
+                {
+                    <option value="@value.Key">@value.Label</option>
+                }
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("crm.companies.filter.salesChannel")" @bind="salesChannel" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("crm.companies.filter.salesChannelAll")</option>
+                @foreach (var value in Lookups.Choices(CrmLists.SalesChannel, salesChannel))
+                {
+                    <option value="@value.Key">@value.Label</option>
+                }
+            </select>
             <select class="form-select" aria-label="@Texts.Get("crm.companies.filter.role")" @bind="role" @bind:after="() => LoadAsync(1)">
                 <option value="">@Texts.Get("crm.companies.filter.roleAll")</option>
                 @foreach (var r in roles.Where(r => r.IsActive || r.Code == role))
@@ -142,6 +156,9 @@
         new("owner", Texts.Get("common.field.owner"), "user"),
         new("phone", Texts.Get("common.field.phone"), "phone", "phone", "-phone"),
         new("industry", Texts.Get("crm.companies.col.industry"), "briefcase", "industry", "-industry", DefaultVisible: false),
+        new("customerGroup", Texts.Get("crm.companies.col.customerGroup"), "users", "customerGroup", "-customerGroup", DefaultVisible: false),
+        new("salesChannel", Texts.Get("crm.companies.col.salesChannel"), "route", "salesChannel", "-salesChannel", DefaultVisible: false),
+        new("sizeBand", Texts.Get("crm.companies.col.sizeBand"), "layers", DefaultVisible: false),
         new("taxNumber", Texts.Get("crm.companies.col.taxNumber"), "hash", "taxNumber", "-taxNumber", DefaultVisible: false),
         new("email", Texts.Get("common.field.email"), "mail", DefaultVisible: false),
         new("tags", Texts.Get("common.field.tags"), "tag", DefaultVisible: false),
@@ -161,6 +178,8 @@
     private string role = "";
     private string sector = "";
     private string need = "";
+    private string customerGroup = "";
+    private string salesChannel = "";
     private List<RelationshipRoleDto> roles = [];
     private List<ActivityOptionDto> activities = [];
 
@@ -179,7 +198,8 @@
         return string.Join(" › ", names);
     }
 
-    private int ActiveFilters => (role.Length > 0 ? 1 : 0) + (sector.Length > 0 ? 1 : 0) + (need.Length > 0 ? 1 : 0);
+    private int ActiveFilters => (role.Length > 0 ? 1 : 0) + (sector.Length > 0 ? 1 : 0) + (need.Length > 0 ? 1 : 0)
+        + (customerGroup.Length > 0 ? 1 : 0) + (salesChannel.Length > 0 ? 1 : 0);
 
     // Paneldeki "Yeni firma ekle" kısayolu (crm/firmalar?yeni=1): yazma izni varsa form açık gelir.
     [SupplyParameterFromQuery(Name = "yeni")]
@@ -251,13 +271,15 @@
             role = filters.GetValueOrDefault("relationshipRole") ?? "";
             sector = filters.GetValueOrDefault("customerSector") ?? "";
             need = filters.GetValueOrDefault("serviceNeed") ?? "";
+            customerGroup = filters.GetValueOrDefault("customerGroup") ?? "";
+            salesChannel = filters.GetValueOrDefault("salesChannel") ?? "";
         }
         else
         {
             grid.Reset();
             mine = key == MineView;
             status = key.StartsWith(StatusPrefix, StringComparison.Ordinal) ? key[StatusPrefix.Length..] : null;
-            role = sector = need = "";
+            role = sector = need = customerGroup = salesChannel = "";
         }
 
         await LoadAsync(1);
@@ -274,7 +296,8 @@
 
     private string? CurrentFilters => GridFilters.Build(
         mine ? ("ownerId", "me") : null, status is { } s ? ("status", s) : null,
-        ("relationshipRole", role), ("customerSector", sector), ("serviceNeed", need));
+        ("relationshipRole", role), ("customerSector", sector), ("serviceNeed", need),
+        ("customerGroup", customerGroup), ("salesChannel", salesChannel));
 
     private void StartNaming() => views.StartNaming(true);
 
@@ -323,7 +346,10 @@
             url += "&ownerId=me";
         }
 
-        foreach (var (name, value) in new[] { ("relationshipRole", role), ("customerSector", sector), ("serviceNeed", need) })
+        foreach (var (name, value) in new[]
+        {
+            ("relationshipRole", role), ("customerSector", sector), ("serviceNeed", need), ("customerGroup", customerGroup), ("salesChannel", salesChannel),
+        })
         {
             if (value.Length > 0)
             {
@@ -346,6 +372,9 @@
         "owner" => @<OwnerCell Name="@Lookups.MemberName(company.OwnerId)" />,
         "phone" => @<text>@company.Phone</text>,
         "industry" => @<text>@(company.IndustryName ?? company.LegacyIndustry)</text>,
+        "customerGroup" => @<text>@Lookups.Label(CrmLists.CustomerGroup, company.CustomerGroup)</text>,
+        "salesChannel" => @<text>@Lookups.Label(CrmLists.SalesChannel, company.SalesChannel)</text>,
+        "sizeBand" => @<text>@Lookups.Label(CrmLists.CompanySize, company.SizeBand)</text>,
         "taxNumber" => @<text>@company.TaxNumber</text>,
         "email" => @<text>@company.Email</text>,
         "tags" => @<text>@company.Tags</text>,

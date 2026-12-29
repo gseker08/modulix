@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Reporting;
 using Modulix.Core.Customization;
 using Modulix.Core.Reporting;
@@ -211,5 +213,78 @@ public sealed class ReportAggregatorTests
 
         Assert.Equal(2m, result.Summary.Single(r => r.Keys[0] == "new" && r.Keys[1] == "true").Values[0]);
         Assert.Equal(3, result.Summary.Count);
+    }
+
+    // ---- Koşul grupları
+
+    private static ReportFilter Group(FilterOperator op, params ReportFilter[] items) => new(string.Empty, op, Items: items);
+
+    private static ReportFilter Stage(string stage) => new("stage", FilterOperator.Equals, stage);
+
+    private static ReportFilter Over(string amount) => new("amount", FilterOperator.Greater, amount);
+
+    private static string[] Titles(ReportComputation result) => [.. result.Matched.Select(r => r.Values["title"]!.GetValue<string>()).Order()];
+
+    private static RecordData[] GroupRows() =>
+    [
+        Deal("new", 10m, score: 1m, title: "A"), Deal("new", 500m, score: 9m, title: "B"), Deal("won", 500m, score: 1m, title: "C"),
+        Deal("won", 10m, score: 9m, title: "D"), Deal("lost", 900m, score: 9m, title: "E"),
+    ];
+
+    [Fact]
+    public void Root_conditions_are_and_and_an_any_of_group_is_or()
+    {
+        // A VE (B VEYA C)
+        var spec = Spec(columns: ["title"], filters: [Over("100"), Group(FilterOperator.AnyOf, Stage("new"), Stage("won"))]);
+
+        Assert.Equal(["B", "C"], Titles(Compute(spec, GroupRows())));
+    }
+
+    [Fact]
+    public void Three_level_trees_are_evaluated_and_flat_lists_keep_their_meaning()
+    {
+        var spec = Spec(columns: ["title"], filters:
+        [
+            Group(FilterOperator.AnyOf, Stage("lost"), Group(FilterOperator.AllOf, Stage("won"), Over("100"))),
+        ]);
+
+        Assert.Equal(["C", "E"], Titles(Compute(spec, GroupRows())));
+        Assert.Equal(["B"], Titles(Compute(Spec(columns: ["title"], filters: [Stage("new"), Over("100")]), GroupRows())));
+    }
+
+    [Fact]
+    public void Drill_is_the_condition_tree_and_the_group_keys()
+    {
+        var spec = Spec(groups: [new("stage")], measures: [SumAmount], filters: [Group(FilterOperator.AnyOf, Over("100"), new("score", FilterOperator.Equals, "1"))]);
+
+        var summary = Compute(spec, GroupRows());
+        var detail = Compute(spec, GroupRows(), new ReportDrill(["new"], "TRY"));
+
+        Assert.Equal(["A", "B"], Titles(detail));
+        Assert.Equal(510m, Sum(summary.Summary.Single(r => r.Keys[0] == "new")));
+        Assert.Equal(510m, Sum(detail.Totals.Single()));
+    }
+
+    [Fact]
+    public void Flat_definitions_serialize_as_before_and_grouped_ones_round_trip()
+    {
+        const string flat = """{"dataset":"sales.deals","columns":["title"],"filters":[{"field":"stage","operator":"equals","value":"new"}],"groups":[],"measures":[],"chart":"none","isSummary":false}""";
+
+        Assert.Equal(flat, ReportSpecJson.Serialize(ReportSpecJson.Deserialize(flat)));
+
+        var grouped = ReportSpecJson.Serialize(Spec(filters: [Group(FilterOperator.AnyOf, Stage("new"), Group(FilterOperator.AllOf, Over("1")))]));
+        var again = ReportSpecJson.Deserialize(grouped);
+        Assert.Equal(grouped, ReportSpecJson.Serialize(again));
+        Assert.Equal(2, again.Leaves().Count());
+        Assert.DoesNotContain("isGroup", grouped);
+    }
+
+    [Fact]
+    public void A_group_without_a_field_is_read_and_a_null_item_is_rejected()
+    {
+        var spec = ReportSpecJson.Deserialize("""{"dataset":"sales.deals","filters":[{"operator":"anyOf","items":[{"field":"stage","operator":"isEmpty"}]}]}""");
+
+        Assert.Equal(string.Empty, Assert.Single(spec.Filters).Field);
+        Assert.Throws<JsonException>(() => ReportSpecJson.Deserialize("""{"dataset":"sales.deals","filters":[{"operator":"anyOf","items":[null]}]}"""));
     }
 }

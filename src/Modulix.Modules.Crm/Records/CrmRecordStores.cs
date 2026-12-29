@@ -49,6 +49,9 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         Field.ReadOnly<Company>("legacyIndustry", c => c.Industry),
         Field.ListChoice<Company>("status", CrmModule.Lists.CompanyStatus, c => c.Status, (c, v) => c.Status = v!),
         Field.ListChoice<Company>("source", CrmModule.Lists.CompanySource, c => c.Source, (c, v) => c.Source = v, required: false),
+        Field.ListChoice<Company>("customerGroup", CrmModule.Lists.CustomerGroup, c => c.CustomerGroup, (c, v) => c.CustomerGroup = v, required: false),
+        Field.ListChoice<Company>("salesChannel", CrmModule.Lists.SalesChannel, c => c.SalesChannel, (c, v) => c.SalesChannel = v, required: false),
+        Field.ListChoice<Company>("sizeBand", CrmModule.Lists.CompanySize, c => c.SizeBand, (c, v) => c.SizeBand = v, required: false),
         Field.Text<Company>("tags", Company.TagsMaxLength, c => c.Tags, (c, v) => c.Tags = v),
         Field.Owner<Company>(OwnerField, c => c.OwnerId, (c, v) => c.OwnerId = v),
         Field.Text<Company>("notes", Company.NotesMaxLength, c => c.Notes, (c, v) => c.Notes = v),
@@ -86,6 +89,12 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         {
             ["status"] = async (q, v, ctx, ct) =>
                 await FilterValue.ChoiceAsync(v, CrmModule.Lists.CompanyStatus, ctx, ct) is { } status ? q.Where(c => c.Status == status) : null,
+            ["customerGroup"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.CustomerGroup, ctx, ct) is { } group ? q.Where(c => c.CustomerGroup == group) : null,
+            ["salesChannel"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.SalesChannel, ctx, ct) is { } channel ? q.Where(c => c.SalesChannel == channel) : null,
+            ["sizeBand"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.CompanySize, ctx, ct) is { } size ? q.Where(c => c.SizeBand == size) : null,
         };
 
     protected override IQueryable<Company> Load(IQueryable<Company> source) => source.Include(c => c.Party).ThenInclude(p => p.Industry);
@@ -94,7 +103,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
 
     // Liste başlıklarına göre sıralama (sort=name, sort=-name ...). Sorumlu adı üyelik tablosunda olduğundan sorumluya göre sıralama yoktur.
     protected override IReadOnlyCollection<string>? SortKeys { get; } =
-        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber", "createdAt", "-createdAt"];
+        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber",
+            "customerGroup", "-customerGroup", "salesChannel", "-salesChannel", "createdAt", "-createdAt"];
 
     protected override IOrderedQueryable<Company> Order(IQueryable<Company> source, string? sort) => sort switch
     {
@@ -108,6 +118,11 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         // Sektör adına göre (katalog); katalog öncesi serbest metin yalnızca kod yokken sıraya girer.
         "industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenBy(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
         "-industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenByDescending(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
+        // Seçim listesi alanları saklanan anahtara göre sıralanır.
+        "customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenBy(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "-customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenByDescending(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenBy(c => c.SalesChannel).ThenBy(c => c.Party.Name),
+        "-salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenByDescending(c => c.SalesChannel).ThenBy(c => c.Party.Name),
         "taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenBy(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "-taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenByDescending(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "createdAt" => source.OrderBy(c => c.CreatedAt).ThenBy(c => c.Party.Name),

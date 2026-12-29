@@ -1,5 +1,6 @@
 @page "/raporlar/{id:guid}"
 @page "/raporlar/hazir/{key}"
+@page "/crm/raporlarim/{id:guid}"
 @using System.Net
 @using Modulix.Shared.Auth
 @inject ApiClient Api
@@ -9,7 +10,7 @@
 <PageTitle>@(title ?? Texts.Get("reports.run.pageTitle")) · Modulix</PageTitle>
 
 <AuthGate Permission="@ReportAccess.Read">
-    <a class="back-link" href="raporlar"><AppIcon Name="arrow-left" Size="16" /> @Texts.Get("nav.app.reports")</a>
+    <a class="back-link" href="@BasePath"><AppIcon Name="arrow-left" Size="16" /> @Texts.Get(BasePath == ReportRoutes.CrmMine ? "nav.app.crm.my-reports" : "nav.app.reports")</a>
 
     @if (loading)
     {
@@ -59,7 +60,7 @@
                     </button>
                     @if (detail.Summary.IsOwner && Session.Can(ReportAccess.Manage))
                     {
-                        <a class="btn btn-outline-secondary" href="raporlar/@detail.Summary.Id/duzenle">@Texts.Get("common.edit")</a>
+                        <a class="btn btn-outline-secondary" href="@($"{BasePath}/{detail.Summary.Id}/duzenle")">@Texts.Get("common.edit")</a>
                     }
                     @if (detail.Summary.IsOwner && Session.Can(ReportAccess.Share))
                     {
@@ -80,7 +81,7 @@
                 @(unhealthy.Summary.HealthMessage ?? Texts.Get("reports.healthFallback"))
                 @if (unhealthy.Summary.IsOwner && Session.Can(ReportAccess.Manage))
                 {
-                    <text> @((MarkupString)Texts.Get("reports.run.fixHint", $"<a href=\"raporlar/{unhealthy.Summary.Id}/duzenle\">", "</a>"))</text>
+                    <text> @((MarkupString)Texts.Get("reports.run.fixHint", $"<a href=\"{BasePath}/{unhealthy.Summary.Id}/duzenle\">", "</a>"))</text>
                 }
             </div>
         }
@@ -249,9 +250,12 @@
         await LoadAsync();
     }
 
+    // Rapor merkezi ve CRM "Raporlarım" aynı bileşeni kullanır; bağlantılar geldiği tabanda kalır.
+    private string BasePath => ReportRoutes.BaseOf(Navigation.ToBaseRelativePath(Navigation.Uri));
+
     private string CopyLink() => currentId is { } id
-        ? $"raporlar/yeni?kopya={id}"
-        : $"raporlar/yeni?hazir={Uri.EscapeDataString(currentKey ?? string.Empty)}";
+        ? $"{BasePath}/yeni?kopya={id}"
+        : $"{BasePath}/yeni?hazir={Uri.EscapeDataString(currentKey ?? string.Empty)}";
 
     private async Task LoadAsync()
     {

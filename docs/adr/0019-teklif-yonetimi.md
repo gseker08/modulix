@@ -209,3 +209,10 @@ Veri modeli, migration, kayıt depoları, izinler, uç noktalar, onay kuralları
 - **Teklif başlığı formu metadata'dandır** ([ADR-0021](0021-form-duzeni-ozellestirme.md)): `CrmForms` varsayılan düzeni (Genel bilgiler, Fiyat ve geçerlilik, Koşullar ve notlar, Ek bilgiler) tanımlar; kimlik ve hesabı etkileyen alanlar (başlık, firma, para birimi, fiyatlandırma) gizlenemez. Toplamlar ve durumlar formda yer almaz, sunucudan gelir. Kalem editörü form değildir; firmanın kalem özel alanı varsa ek bir sekme açılır.
 - **Kopyalama:** revizyon ve çoğaltma başlık ve kalem özel alan değerlerini taşır.
 - **Kilit kararı (26 Kasım 2026, ADR-0018 dilim 2e):** özel alan değeri varsayılan olarak ticari içerik sayılmaz ve sunulmuş teklifte yazılabilir. İki durumda ticaridir ve **taslak olmayan teklifte yerinde değişmez** (422 `status`, değişiklik için yeni revizyon): (1) firma alan tanımında **"ticari içerik"** işaretlemişse (`CustomField.IsCommercial`, yalnız teklif alanlarında sunulur; migration `CustomFieldCommercial`), (2) alan etkin bir ek ücret kuralının koşul, taban, süre ya da çarpan anahtarı olarak kullanılıyorsa (otomatik; işaret gerekmez, kural pasifleşir ya da silinirse kilit kalkar). Kilit yalnızca değeri değişen anahtarlara uygulanır; kayıt boru hattı üzerinden gelen her yazımda geçerlidir. Sınır `ICommercialCustomFields` (Core.Contracts); modüller tanım tablosunu okumaz.
+
+## Güncel durum notu (28 Aralık 2026): teklif satırında hacim indirimi
+
+- Hesap sırası: hacim indirimi → elle satır indirimi → genel indirim → vergi. Satır indirimi (`lineDiscount`) hacim indirimini içerir; bu yüzden indirim toplamı, onay eşiği, sipariş ve sözleşmeye aktarım ayrı alan gerektirmez.
+- Hacim indirimi `crm.quotes.discount` istemez. Elle fiyatlı satırda ve paket bileşeninde uygulanmaz. Taslakta ürün, birim ya da miktar değişince yeniden hesaplanır; taslak dışı teklifte sabittir, mevcut teklifler değişmez.
+- Müşteri belgesinde ve sayfasında "Hacim indirimi" ayrı gösterilir; indirim listesi adı gösterilmez.
+- "Fırsattan ürünleri al" sistem fiyatlı katalog satırının fiyatını taşımaz; teklif kendi listesinden hesaplar.

@@ -1,0 +1,258 @@
+@* Kayıtlı rapor listesi: rapor merkezinin sekmeleri ve CRM "Raporlarım" ekranı aynı bileşeni kullanır. Görünürlük ve paylaşım sunucudadır;
+   görünüm yalnızca süzgeçtir. ShowViews açıkken görünüm sekmeleri, arama ve "Yeni rapor" bileşendedir; kapalıyken kapsam ve arama dışarıdan gelir. *@
+@using System.Net
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+@inject ToastService Toasts
+
+@if (ShowViews)
+{
+    <ViewTabs Items="Views" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("reports.myReports.views")" />
+
+    <div class="list-toolbar">
+        <form class="search" role="search" @onsubmit="ApplySearchAsync" @onsubmit:preventDefault>
+            <input class="form-control" type="search" maxlength="100" aria-label="@Texts.Get("reports.center.search")" placeholder="@Texts.Get("reports.center.searchSaved")" @bind="search" />
+            <button type="submit" class="btn btn-outline-secondary">@Texts.Get("common.search")</button>
+        </form>
+        @if (Session.Can(ReportAccess.Manage))
+        {
+            <a class="btn btn-primary" href="@($"{BasePath}/yeni")"><AppIcon Name="plus" Size="16" /> @Texts.Get("reports.center.newReport")</a>
+        }
+    </div>
+}
+
+<div aria-busy="@(loading ? "true" : "false")">
+    @if (loading)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (error is not null || forbidden)
+    {
+        <AnalyticsStatus Error="@error" Forbidden="forbidden" OnRetry="() => LoadAsync(pageNumber)" />
+    }
+    else if (items.Count == 0)
+    {
+        <EmptyState Icon="file-text" Title="@EmptyText()" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("reports.center.listed", totalCount)</p>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("reports.center.listed", totalCount)</caption>
+                <thead>
+                    <tr>
+                        <th scope="col"><SortHeader Label="@Texts.Get("reports.center.col.report")" Asc="name" Desc="name_desc" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                        <th scope="col">@Texts.Get("reports.center.col.subject")</th>
+                        <th scope="col">@Texts.Get("common.field.owner")</th>
+                        <th scope="col">@Texts.Get("reports.center.col.sharing")</th>
+                        <th scope="col">@Texts.Get("common.field.status")</th>
+                        <th scope="col"><SortHeader Label="@Texts.Get("reports.center.col.updated")" Asc="updated" Desc="@DefaultSort" Value="@sort" Default="@DefaultSort" ValueChanged="SortAsync" /></th>
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in items)
+                    {
+                        var canEdit = item.IsOwner && Session.Can(ReportAccess.Manage);
+                        <tr @key="item.Id">
+                            <td data-label="@Texts.Get("reports.center.col.report")" class="primary">
+                                @if (item.IsFavorite)
+                                {
+                                    <span role="img" aria-label="@Texts.Get("reports.center.tab.favorites")">★</span>
+                                }
+                                <a href="@($"{BasePath}/{item.Id}")" title="@item.Description">@item.Name</a>
+                            </td>
+                            <td data-label="@Texts.Get("reports.center.col.subject")">@(item.DatasetName ?? item.DatasetKey)</td>
+                            <td data-label="@Texts.Get("common.field.owner")">@(item.IsOwner ? Texts.Get("reports.ownerYou") : item.OwnerName ?? "—")</td>
+                            <td data-label="@Texts.Get("reports.center.col.sharing")">@ReportCenterLabels.Visibility(item.Visibility, item.SharedWithCount)</td>
+                            <td data-label="@Texts.Get("common.field.status")">
+                                <span class="badge @ReportCenterLabels.HealthBadge(item.Health)">@ReportCenterLabels.Health(item.Health)</span>
+                                @if (item.Health != "ok")
+                                {
+                                    <div class="small text-warning-emphasis">@(item.HealthMessage ?? Texts.Get("reports.healthFallback"))</div>
+                                }
+                            </td>
+                            <td data-label="@Texts.Get("reports.center.col.updated")">@CrmLabels.Time(item.UpdatedAt)</td>
+                            <td class="row-menu-cell">
+                                <RowMenu RowOpen="@(canEdit ? EventCallback.Factory.Create(this, () => Edit(item)) : default)" Label="@Texts.Get("common.rowActionsOf", item.Name)">
+                                    <a class="view-menu-item" role="menuitem" href="@($"{BasePath}/{item.Id}")"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                    @if (canEdit)
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Edit(item)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                    }
+                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => ToggleFavoriteAsync(item)">
+                                        <span aria-hidden="true">@(item.IsFavorite ? "★" : "☆")</span>
+                                        <span>@(item.IsFavorite ? Texts.Get("reports.run.favoriteRemove") : Texts.Get("reports.run.favoriteAdd"))</span>
+                                    </button>
+                                    @if (canEdit)
+                                    {
+                                        <RowMenuDelete Disabled="busy" OnConfirm="() => DeleteAsync(item)" />
+                                    }
+                                </RowMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <Pager PageSizeChoice="true" Page="pageNumber" PageSize="ListPaging.Size" TotalCount="totalCount" PageChanged="LoadAsync" />
+    }
+</div>
+
+@code {
+    private const string AllScope = "all";
+    private const string DefaultSort = "updated_desc";
+
+    /// <summary>Kayıt bağlantılarının tabanı (<see cref="ReportRoutes"/>).</summary>
+    [Parameter] public string BasePath { get; set; } = ReportRoutes.Center;
+
+    [Parameter] public bool ShowViews { get; set; }
+
+    /// <summary><see cref="ShowViews"/> kapalıyken liste kapsamı: mine, shared, favorites.</summary>
+    [Parameter] public string Scope { get; set; } = AllScope;
+
+    /// <summary><see cref="ShowViews"/> kapalıyken uygulanmış arama metni.</summary>
+    [Parameter] public string Search { get; set; } = string.Empty;
+
+    private string view = AllScope;
+    private string search = string.Empty;
+    private string appliedSearch = string.Empty;
+    private string sort = DefaultSort;
+    private (string Scope, string Search)? requested;
+
+    private readonly List<ReportSummaryDto> items = [];
+    private string? error;
+    private bool forbidden;
+    private bool loading = true;
+    private bool busy;
+    private int pageNumber = 1;
+    private int totalCount;
+    private int listRequest;
+
+    private IReadOnlyList<ViewOption> Views =>
+    [
+        new(AllScope, Texts.Get("reports.myReports.view.all")), new("mine", Texts.Get("reports.myReports.view.mine")),
+        new("shared", Texts.Get("reports.center.tab.shared")), new("favorites", Texts.Get("reports.center.tab.favorites")),
+    ];
+
+    private string CurrentScope => ShowViews ? view : Scope;
+
+    private string CurrentSearch => ShowViews ? appliedSearch : Search;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (requested != (CurrentScope, CurrentSearch))
+        {
+            await LoadAsync(1);
+        }
+    }
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        await LoadAsync(1);
+    }
+
+    private async Task ApplySearchAsync()
+    {
+        appliedSearch = search.Trim();
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string next)
+    {
+        sort = next;
+        await LoadAsync(1);
+    }
+
+    private async Task LoadAsync(int page)
+    {
+        requested = (CurrentScope, CurrentSearch);
+        var request = ++listRequest;
+        loading = true;
+        error = null;
+        forbidden = false;
+        var url = $"/api/reports?scope={CurrentScope}&sort={sort}&page={page}&pageSize={ListPaging.Size}";
+        if (CurrentSearch.Length > 0)
+        {
+            url += $"&search={Uri.EscapeDataString(CurrentSearch)}";
+        }
+
+        var result = await Api.GetAsync<ReportPageDto>(url);
+        if (request != listRequest)
+        {
+            return;
+        }
+
+        loading = false;
+        error = result.Error;
+        forbidden = result.Status == HttpStatusCode.Forbidden;
+        items.Clear();
+        if (result.Value is { } value)
+        {
+            items.AddRange(value.Items);
+            totalCount = value.TotalCount;
+            pageNumber = value.Page;
+        }
+        else
+        {
+            totalCount = 0;
+        }
+    }
+
+    private string EmptyText() => CurrentSearch.Length > 0
+        ? Texts.Get("reports.center.noMatch")
+        : CurrentScope switch
+        {
+            "mine" => Session.Can(ReportAccess.Manage) ? Texts.Get("reports.center.emptyMineManage") : Texts.Get("reports.center.emptyMine"),
+            "shared" => Texts.Get("reports.center.emptyShared"),
+            "favorites" => Texts.Get("reports.center.emptyFavorites"),
+            _ => Texts.Get("reports.myReports.emptyAll"),
+        };
+
+    private void Edit(ReportSummaryDto item) => Navigation.NavigateTo($"{BasePath}/{item.Id}/duzenle");
+
+    private async Task ToggleFavoriteAsync(ReportSummaryDto item)
+    {
+        busy = true;
+        var result = await Api.PutAsync<FavoriteResponse>($"/api/reports/{item.Id}/favorite", new FavoriteReportRequest(!item.IsFavorite));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.Error ?? Texts.Get("reports.healthFallback"));
+            return;
+        }
+
+        if (CurrentScope == "favorites")
+        {
+            await LoadAsync(pageNumber);
+            return;
+        }
+
+        var index = items.FindIndex(i => i.Id == item.Id);
+        if (index >= 0)
+        {
+            items[index] = item with { IsFavorite = result.Value!.Favorite };
+        }
+    }
+
+    private async Task DeleteAsync(ReportSummaryDto item)
+    {
+        busy = true;
+        var result = await Api.DeleteAsync($"/api/reports/{item.Id}");
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.Error ?? Texts.Get("reports.healthFallback"));
+            return;
+        }
+
+        Toasts.Success(Texts.Get("reports.center.deleted", item.Name));
+        await LoadAsync(items.Count == 1 && pageNumber > 1 ? pageNumber - 1 : pageNumber);
+    }
+
+    private sealed record FavoriteResponse(bool Favorite);
+}

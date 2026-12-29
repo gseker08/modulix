@@ -29,7 +29,7 @@ public static class ReportAggregator
         ReportSpec spec, ReportColumnSet columns, IEnumerable<RecordData> rows, ReportDrill? drill, TimeZoneInfo zone)
     {
         var moneyCurrency = MoneyCurrencyField(spec, columns);
-        var matched = rows.Where(r => spec.Filters.All(f => columns.Find(f.Field) is { } c && Matches(f, c, r.Values, zone))).ToList();
+        var matched = rows.Where(r => spec.Filters.All(f => Passes(f, columns, r.Values, zone))).ToList();
         if (drill is not null)
         {
             matched = [.. matched.Where(r => InDrill(spec, columns, drill, moneyCurrency, r.Values, zone))];
@@ -239,6 +239,14 @@ public static class ReportAggregator
     private static string? CurrencyOf(JsonObject values, string field) => Text(Raw(values, field))?.Trim().ToUpperInvariant();
 
     // ---- Süzgeç ve grup
+
+    /// <summary>Koşul ağacı: VE grubunda tamamı, VEYA grubunda en az biri. Boş grup hiçbir kaydı geçirmez (doğrulama zaten reddeder).</summary>
+    private static bool Passes(ReportFilter filter, ReportColumnSet columns, JsonObject values, TimeZoneInfo zone) => filter.Operator switch
+    {
+        FilterOperator.AllOf => filter.Items is { Count: > 0 } all && all.All(f => Passes(f, columns, values, zone)),
+        FilterOperator.AnyOf => filter.Items is { } any && any.Any(f => Passes(f, columns, values, zone)),
+        _ => columns.Find(filter.Field) is { } column && Matches(filter, column, values, zone),
+    };
 
     public static bool Matches(ReportFilter filter, DatasetColumn column, JsonObject values, TimeZoneInfo zone)
     {

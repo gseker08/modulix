@@ -465,6 +465,13 @@ internal static class Field
             CreateOnly = true,
         };
 
+    /// <summary>Salt okunur, üç durumlu (evet/hayır/bilinmiyor) sistem alanı; istemciden gelen değer yazılmaz.</summary>
+    public static RecordField<T> ReadOnlyFlag<T>(string name, Func<T, bool?> get) =>
+        new RecordField<T>(name, required: false, nullable: true,
+            node => ParsedValue.Of(node.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? node.GetValue<bool>() : null),
+            e => get(e) is { } value ? JsonValue.Create(value) : null,
+            (_, _) => { }).AsSystem();
+
     /// <summary>
     /// Ortak kaydın kimliği (ADR-0006, ör. "partyId"): okurken verilir; oluştururken verilirse yeni kayıt o ortak kayda
     /// bağlanır (depo <c>PrepareNewAsync</c>'te), sonra değiştirilemez.

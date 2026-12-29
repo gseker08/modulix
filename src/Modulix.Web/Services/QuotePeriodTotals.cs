@@ -4,7 +4,7 @@ using Modulix.Shared.Crm;
 namespace Modulix.Web.Services;
 
 /// <summary>Teklifin bir döneminin (tek seferlik ya da aylık gibi) tutarları; hepsi aynı dönemin kalemlerinden gelir.</summary>
-public sealed record QuotePeriodTotal(string? Period, decimal List, decimal Discount, decimal Net, decimal Tax, decimal Gross);
+public sealed record QuotePeriodTotal(string? Period, decimal List, decimal Discount, decimal Net, decimal Tax, decimal Gross, decimal Volume = 0m);
 
 /// <summary>
 /// Teklif özetini döneme böler. Sunucudaki liste toplamı ve indirim bütün kalemleri, net/vergi/genel toplam ise yalnızca tek seferlik kalemleri içerir;
@@ -17,7 +17,8 @@ public static class QuotePeriodTotals
     {
         var recurring = lines.Where(l => l.Included && !string.IsNullOrEmpty(l.RecurringPeriod)).ToList();
         return new QuotePeriodTotal(null, quote.ListTotal - recurring.Sum(l => l.ListAmount), quote.DiscountTotal - recurring.Sum(Discount),
-            quote.NetTotal, quote.TaxTotal, quote.GrossTotal);
+            quote.NetTotal, quote.TaxTotal, quote.GrossTotal,
+            lines.Where(l => l.Included && string.IsNullOrEmpty(l.RecurringPeriod)).Sum(l => l.VolumeDiscount));
     }
 
     /// <summary>Tekrarlayan dönemler, sunucunun özetindeki sırayla.</summary>
@@ -35,7 +36,8 @@ public static class QuotePeriodTotals
             string period = item.GetProperty("period").GetString() ?? string.Empty;
             var own = lines.Where(l => l.Included && l.RecurringPeriod == period).ToList();
             totals.Add(new QuotePeriodTotal(period, own.Sum(l => l.ListAmount), own.Sum(Discount),
-                item.GetProperty("net").GetDecimal(), item.GetProperty("tax").GetDecimal(), item.GetProperty("gross").GetDecimal()));
+                item.GetProperty("net").GetDecimal(), item.GetProperty("tax").GetDecimal(), item.GetProperty("gross").GetDecimal(),
+                own.Sum(l => l.VolumeDiscount)));
         }
 
         return totals;

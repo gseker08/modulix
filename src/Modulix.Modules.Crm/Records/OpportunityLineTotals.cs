@@ -7,7 +7,7 @@ using Modulix.Modules.Crm.Domain;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
-/// Fırsat ürün satırı matematiği: satır tutarı = miktar × birim fiyat − indirim. Yuvarlama teklif hesabıyla aynıdır
+/// Fırsat ürün satırı matematiği: satır tutarı = miktar × birim fiyat − hacim indirimi − elle indirim. Yuvarlama teklif hesabıyla aynıdır
 /// (<see cref="MoneyRounding"/>, 2 hane, sıfırdan uzağa). İstemciden gelen satır tutarı hiçbir zaman kaynak değildir.
 /// </summary>
 internal static class OpportunityLineMath
@@ -20,7 +20,7 @@ internal static class OpportunityLineMath
 
     /// <summary>Satır tutarını hesaplar; geçersizse hatalı alan ve ileti döner (Total anlamsızdır).</summary>
     public static (decimal Total, string? ErrorField, ServerMessage? Error) Calculate(
-        decimal quantity, decimal unitPrice, string discountKind, decimal discountValue)
+        decimal quantity, decimal unitPrice, string discountKind, decimal discountValue, decimal volumeDiscount = 0m)
     {
         if (quantity <= 0m)
         {
@@ -33,6 +33,9 @@ internal static class OpportunityLineMath
         }
 
         decimal list = MoneyRounding.Round(quantity * unitPrice);
+        // Elle indirim, hacim indirimi düşülmüş tutar üzerinden uygulanır (teklif hesabıyla aynı sıra).
+        decimal volume = MoneyRounding.Round(Math.Clamp(volumeDiscount, 0m, list));
+        decimal discounted = list - volume;
         decimal discount;
         switch (discountKind)
         {
@@ -45,10 +48,10 @@ internal static class OpportunityLineMath
                     return (0m, "discountValue", CrmMessages.Opportunity.LineDiscountPercentInvalid);
                 }
 
-                discount = MoneyRounding.Round(list * discountValue / 100m);
+                discount = MoneyRounding.Round(discounted * discountValue / 100m);
                 break;
             case Amount:
-                if (discountValue < 0m || discountValue > list)
+                if (discountValue < 0m || discountValue > discounted)
                 {
                     return (0m, "discountValue", CrmMessages.Opportunity.LineDiscountExceeds);
                 }
@@ -59,7 +62,7 @@ internal static class OpportunityLineMath
                 return (0m, "discountKind", CrmMessages.Opportunity.LineDiscountPercentInvalid);
         }
 
-        return (list - discount, null, null);
+        return (discounted - discount, null, null);
     }
 }
 

@@ -80,6 +80,10 @@ internal sealed class QuoteLineConfiguration : IEntityTypeConfiguration<QuoteLin
         builder.Property(l => l.RecurringPeriod).HasMaxLength(20);
         builder.Property(l => l.UnitCost).HasPrecision(28, 10);
         builder.Property(l => l.SurchargePresentation).HasMaxLength(20);
+        builder.Property(l => l.VolumeDiscountListName).HasMaxLength(DiscountList.NameMaxLength);
+        builder.Property(l => l.VolumeDiscountPercent).HasPrecision(18, 4);
+        builder.Property(l => l.VolumeDiscountUnitAmount).HasPrecision(18, 4);
+        builder.Property(l => l.VolumeDiscount).HasPrecision(18, 2);
         builder.Property(l => l.ListAmount).HasPrecision(18, 2);
         builder.Property(l => l.LineDiscount).HasPrecision(18, 2);
         builder.Property(l => l.DocumentDiscountShare).HasPrecision(18, 2);

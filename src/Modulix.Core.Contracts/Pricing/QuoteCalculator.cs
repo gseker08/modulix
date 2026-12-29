@@ -33,6 +33,7 @@ public sealed record QuotePolicy(bool PriceIncludesTax, int PolicyVersion = 1);
 /// <param name="IsSelected">Opsiyonel/alternatif satırın seçili olup olmadığı; standart satırda yok sayılır.</param>
 /// <param name="RecurringPeriod">Boşsa tek seferlik; doluysa dönem anahtarı (ör. "Monthly", "Yearly").</param>
 /// <param name="ExcludedFromDocumentDiscount">True ise satır ana toplama girer ama teklif geneli indirimin tabanına ve dağıtımına katılmaz (ör. kuraldan üretilen ek ücret).</param>
+/// <param name="SystemDiscount">Sunucunun hesapladığı satır indirimi tutarı (hacim indirimi). Elle indirimden önce düşülür; 0 ile satır tutarı arasına sıkıştırılır.</param>
 public sealed record QuoteLineInput(
     Guid Id,
     decimal Quantity,
@@ -44,7 +45,8 @@ public sealed record QuoteLineInput(
     bool IsSelected = false,
     Guid? ParentLineId = null,
     string? RecurringPeriod = null,
-    bool ExcludedFromDocumentDiscount = false);
+    bool ExcludedFromDocumentDiscount = false,
+    decimal SystemDiscount = 0m);
 
 public sealed record QuoteLineResult(
     Guid Id,
@@ -88,7 +90,7 @@ public static class QuoteErrors
 
 /// <summary>
 /// Teklif hesabının tek kaynağı (istemci toplamları doğru kabul edilmez). Sıra: satır tutarı (miktar × birim fiyat, yuvarlanır) →
-/// satır indirimi → teklif geneli indirimi (satırlara indirim sonrası tutarla orantılı dağıtılır; yuvarlama farkı en büyük satıra,
+/// sistem (hacim) indirimi → elle satır indirimi → teklif geneli indirimi (satırlara indirim sonrası tutarla orantılı dağıtılır; yuvarlama farkı en büyük satıra,
 /// eşitte ilkine eklenir) → vergi (satır başına, oran gruplarına göre özetlenir). Vergi dahil modda tutar brüttür; net, brütten
 /// çıkarılır. Dahil edilenler: standart satırlar ve seçili opsiyonel/alternatifler; paket bileşenleri hiçbir zaman toplanmaz.
 /// Oranlar çağıran tarafından verilir; mevzuat sabiti yoktur.
@@ -105,7 +107,9 @@ public static class QuoteCalculator
         foreach (QuoteLineInput line in lines)
         {
             decimal list = MoneyRounding.Round(line.Quantity * line.UnitPrice);
-            decimal discount = LineDiscountAmount(line, list);
+            // Sistem indirimi önce düşülür; elle indirim kalan tutar üzerinden hesaplanır ve onu aşamaz.
+            decimal system = MoneyRounding.Round(Math.Clamp(line.SystemDiscount, 0m, list));
+            decimal discount = system + LineDiscountAmount(line, list - system);
             afterLine[line.Id] = (list, discount, list - discount);
         }
 

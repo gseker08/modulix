@@ -112,4 +112,17 @@ public class QuoteApprovalAndComparisonTests
         var gross = Assert.Single(comparison.Totals, t => t.Field == "grossTotal");
         Assert.Equal(("1.200,00", "1.500,50"), (gross.Before, gross.After));
     }
+
+    [Fact]
+    public void A_volume_discount_change_is_reported_between_revisions()
+    {
+        Guid key = Guid.NewGuid();
+        QuoteLine after = Line(key, "Kalem", quantity: 12m, price: 10m);
+        after.VolumeDiscount = 6m;
+
+        QuoteComparison comparison = QuoteComparer.Compare(NewQuote(1), [Line(key, "Kalem", quantity: 12m, price: 10m)], NewQuote(2), [after]);
+
+        QuoteFieldChange change = Assert.Single(Assert.Single(comparison.Lines).Fields, f => f.Field == "volumeDiscount");
+        Assert.Equal((null, "6,00"), (change.Before, change.After));
+    }
 }

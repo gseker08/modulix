@@ -132,6 +132,39 @@
                             </select>
                             <FieldError Field="source" Errors="errors" />
                             break;
+                        case "customerGroup":
+                            <label class="@f.LabelClass()" for="customerGroup">@f.Label</label>
+                            <select id="customerGroup" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CustomerGroup">
+                                <option value="">—</option>
+                                @foreach (var value in Lookups.Choices(CrmLists.CustomerGroup, source?.CustomerGroup))
+                                {
+                                    <option value="@value.Key">@value.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="customerGroup" Errors="errors" />
+                            break;
+                        case "salesChannel":
+                            <label class="@f.LabelClass()" for="salesChannel">@f.Label</label>
+                            <select id="salesChannel" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.SalesChannel">
+                                <option value="">—</option>
+                                @foreach (var value in Lookups.Choices(CrmLists.SalesChannel, source?.SalesChannel))
+                                {
+                                    <option value="@value.Key">@value.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="salesChannel" Errors="errors" />
+                            break;
+                        case "sizeBand":
+                            <label class="@f.LabelClass()" for="sizeBand">@f.Label</label>
+                            <select id="sizeBand" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.SizeBand">
+                                <option value="">—</option>
+                                @foreach (var value in Lookups.Choices(CrmLists.CompanySize, source?.SizeBand))
+                                {
+                                    <option value="@value.Key">@value.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="sizeBand" Errors="errors" />
+                            break;
                         case "taxOffice":
                             <label class="@f.LabelClass()" for="taxOffice">@f.Label</label>
                             <input id="taxOffice" class="form-control" maxlength="@CrmLimits.TaxOfficeMaxLength" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.TaxOffice" />
@@ -355,7 +388,7 @@
                 {
                     Id = c.Id, Version = c.Version, Name = c.Name, Kind = c.Kind ?? "Organization", TaxOffice = c.TaxOffice, TaxNumber = c.TaxNumber, Phone = c.Phone, Email = c.Email,
                     Website = c.Website, City = c.City, Address = c.Address, Industry = c.Industry, Status = c.Status,
-                    Source = c.Source, Tags = c.Tags, OwnerId = c.OwnerId, Notes = c.Notes, PreferredLanguage = c.PreferredLanguage,
+                    Source = c.Source, CustomerGroup = c.CustomerGroup, SalesChannel = c.SalesChannel, SizeBand = c.SizeBand, Tags = c.Tags, OwnerId = c.OwnerId, Notes = c.Notes, PreferredLanguage = c.PreferredLanguage,
                     Custom = c.Custom?.DeepClone().AsObject() ?? [],
                 }
                 : new CompanyForm { Status = Lookups.DefaultOf(CrmLists.CompanyStatus) ?? CompanyStatus.Prospect };
@@ -392,7 +425,10 @@
             form.Name, form.TaxNumber, form.Phone, form.Email, form.Website, form.City, form.Notes, form.Version,
             form.Address, form.Industry, form.Status, string.IsNullOrEmpty(form.Source) ? null : form.Source, form.Tags, form.OwnerId, CustomFieldText.ForSave(CustomFields, form.Custom),
             Kind: form.Kind, TaxOffice: form.TaxOffice, PartyId: form.Id is null ? usePartyId : null,
-            PreferredLanguage: string.IsNullOrEmpty(form.PreferredLanguage) ? null : form.PreferredLanguage);
+            PreferredLanguage: string.IsNullOrEmpty(form.PreferredLanguage) ? null : form.PreferredLanguage,
+            CustomerGroup: string.IsNullOrEmpty(form.CustomerGroup) ? null : form.CustomerGroup,
+            SalesChannel: string.IsNullOrEmpty(form.SalesChannel) ? null : form.SalesChannel,
+            SizeBand: string.IsNullOrEmpty(form.SizeBand) ? null : form.SizeBand);
         var result = form.Id is { } id
             ? await Api.PutAsync<CompanyDto>($"{Url}/{id}", request)
             : await Api.PostAsync<CompanyDto>(Url, request);
@@ -460,6 +496,12 @@
         public string Status { get; set; } = CompanyStatus.Prospect;
 
         public string? Source { get; set; }
+
+        public string? CustomerGroup { get; set; }
+
+        public string? SalesChannel { get; set; }
+
+        public string? SizeBand { get; set; }
 
         public string? Tags { get; set; }
 

@@ -65,7 +65,7 @@ public sealed class ReportCatalogService(
     /// <summary>Hazır rapor, çağıranın göremediği (hassas) bir sütuna başvuruyorsa listelenmez.</summary>
     private static bool SpecUsesOnly(ReportSpec spec, HashSet<string> available) =>
         spec.Columns.All(available.Contains)
-        && spec.Filters.All(f => available.Contains(f.Field))
+        && spec.Leaves().All(f => available.Contains(f.Field))
         && spec.Groups.All(g => available.Contains(g.Field))
         && spec.Measures.All(m => m.Field is null || available.Contains(m.Field));
 

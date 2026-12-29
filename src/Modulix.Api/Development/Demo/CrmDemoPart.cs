@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Modulix.Api.Jobs;
+using Modulix.Shared.Crm;
 
 namespace Modulix.Api.Development.Demo;
 
@@ -88,6 +90,7 @@ public sealed class CrmDemoPart : IDemoSeedPart
             await run.SeedBoyssCatalogAsync();
             await run.SeedBoyssPricingAsync();
             await run.SeedBoyssDirectoryAsync();
+            await run.SeedBoyssSegmentationAsync();
             await run.SeedBoyssLeadsAsync();
             await run.SeedBoyssOpportunitiesAsync();
             await run.SeedBoyssActivitiesAsync();
@@ -101,6 +104,7 @@ public sealed class CrmDemoPart : IDemoSeedPart
         await run.SeedCatalogAsync();
         await run.SeedPricingAsync();
         await run.SeedDirectoryAsync();
+        await run.SeedSegmentationAsync();
         await run.SeedLeadsAsync();
         await run.SeedOpportunitiesAsync();
         await run.SeedActivitiesAsync();
@@ -177,6 +181,90 @@ internal sealed partial class CrmDemoRun(DemoSeedContext context, CancellationTo
         await runner.RunTenantAsync("crm.quote-expiry", context.Tenant.Id, ct);
         await runner.RunTenantAsync("crm.lead-scoring", context.Tenant.Id, ct);
         await CloseExpiredQuoteOpportunityAsync();
+    }
+
+    // ---- teklif iç onayı
+
+    /// <summary>
+    /// Teklifi gerekiyorsa iç onaya gönderir ve <paramref name="flow"/> sonucuna götürür. Onay gereği ve adımlar sunucudan okunur: hacim
+    /// indirimi satıra yansıdığı için satırda onaylayan yazmayan bir teklif de kural eşiğini aşabilir. Onaya gönderilmediyse false döner.
+    /// </summary>
+    private async Task<bool> RunQuoteApprovalAsync(DemoApi owner, Guid id, string ownerKey, string flow, string[] approvers, string? note)
+    {
+        QuoteApprovalRequirementDto requirement = await ApprovalRequirementAsync(owner, id);
+        if (flow != "Pending" && approvers.Length == 0 && !requirement.Required)
+        {
+            return false;
+        }
+
+        await ActAsync(owner, "crm.quote", "quotes", id, "submit-for-approval", new JsonObject());
+        if (flow == "Pending")
+        {
+            return true;
+        }
+
+        // Onay gerekmiyor ama satırda onaylayan yazıyorsa onaylar sırayla verilir.
+        if (!requirement.Required)
+        {
+            foreach (string approver in approvers)
+            {
+                await DecideAsync(approver, flow == "ChangesRequested" ? "request-changes" : "approve",
+                    flow == "ChangesRequested" || approver == approvers[^1] ? note : null);
+                if (flow == "ChangesRequested")
+                {
+                    break;
+                }
+            }
+
+            return true;
+        }
+
+        // Adımlar sırasıyla, her biri adlı onaylayanıyla geçilir; not son onaya (ya da değişiklik talebine) yazılır.
+        requirement = await ApprovalRequirementAsync(owner, id);
+        QuoteApprovalStepDto[] open = [.. requirement.Steps.Where(s => !s.Completed).OrderBy(s => s.Step)];
+        if (flow == "ChangesRequested")
+        {
+            await DecideAsync(StepApprover(open.FirstOrDefault(), ownerKey, approvers), "request-changes", note);
+            return true;
+        }
+
+        if (open.Length == 0)
+        {
+            await DecideAsync(StepApprover(null, ownerKey, approvers), "approve", note);
+        }
+
+        for (int i = 0; i < open.Length; i++)
+        {
+            await DecideAsync(StepApprover(open[i], ownerKey, approvers), "approve", i == open.Length - 1 ? note : null);
+        }
+
+        return true;
+
+        async Task DecideAsync(string userKey, string action, string? reason) =>
+            await ActAsync(await As(userKey), "crm.quote", "quotes", id, action, new JsonObject { ["reason"] = reason });
+    }
+
+    private async Task<QuoteApprovalRequirementDto> ApprovalRequirementAsync(DemoApi api, Guid id)
+    {
+        JsonNode? response = await api.GetAsync($"/api/crm/quotes/{id}/approval-requirements", ct);
+        return response.Deserialize<QuoteApprovalRequirementDto>(JsonSerializerOptions.Web)!;
+    }
+
+    /// <summary>
+    /// Adımı verecek demo üyesi: adımın adlı onaylayanı (satırda yazanlar önce). Adsız adımda satırdaki onaylayan, o da yoksa teklifin
+    /// sahibi olmayan ilk yönetici.
+    /// </summary>
+    private string StepApprover(QuoteApprovalStepDto? step, string ownerKey, string[] approvers)
+    {
+        if (step is { Approvers.Count: > 0 })
+        {
+            DemoUser[] named = [.. context.Users.Where(u => step.Approvers.Contains(u.UserId) && !u.Is(ownerKey))];
+            DemoUser? preferred = named.FirstOrDefault(u => approvers.Any(u.Is)) ?? named.FirstOrDefault();
+            return preferred?.Key
+                ?? throw new DemoSeedException($"Örnek veri: teklifin {step.Step}. onay adımını verebilecek demo üyesi yok.");
+        }
+
+        return approvers.FirstOrDefault(a => !context.User(a).Is(ownerKey)) ?? context.Users.First(u => !u.Is(ownerKey)).Key;
     }
 
     // ---- ortak yardımcılar

@@ -498,6 +498,8 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                 UnitPrice = l.UnitPrice, DiscountKind = l.DiscountKind, DiscountValue = l.DiscountValue, TaxRatePercent = l.TaxRatePercent, TaxCode = l.TaxCode,
                 Role = l.Role, IsSelected = l.IsSelected, ParentStableKey = l.ParentStableKey is { } p ? keys[p] : null, RecurringPeriod = l.RecurringPeriod,
                 UnitCost = l.UnitCost, CustomFields = l.CustomFields, SourceComponentId = l.SourceComponentId,
+                PriceOverridden = l.PriceOverridden, VolumeDiscountListId = l.VolumeDiscountListId, VolumeDiscountListName = l.VolumeDiscountListName,
+                VolumeDiscountPercent = l.VolumeDiscountPercent, VolumeDiscountUnitAmount = l.VolumeDiscountUnitAmount, VolumeDiscount = l.VolumeDiscount,
             };
             Context.Data.Set<QuoteLine>().Add(copy);
             copies.Add(copy);
@@ -576,6 +578,12 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         Field.Money<QuoteLine>("net", l => l.Net, (l, v) => l.Net = v ?? 0m).AsSystem(),
         Field.Money<QuoteLine>("tax", l => l.Tax, (l, v) => l.Tax = v ?? 0m).AsSystem(),
         Field.Money<QuoteLine>("gross", l => l.Gross, (l, v) => l.Gross = v ?? 0m).AsSystem(),
+        Field.ReadOnlyFlag<QuoteLine>("priceOverridden", l => l.PriceOverridden),
+        Field.Id<QuoteLine>("volumeDiscountListId", l => l.VolumeDiscountListId, (_, _) => { }).AsSystem(),
+        Field.Text<QuoteLine>("volumeDiscountListName", DiscountList.NameMaxLength, l => l.VolumeDiscountListName, (_, _) => { }).AsSystem(),
+        Field.Rate<QuoteLine>("volumeDiscountPercent", l => l.VolumeDiscountPercent, (_, _) => { }).AsSystem(),
+        Field.Quantity<QuoteLine>("volumeDiscountUnitAmount", l => l.VolumeDiscountUnitAmount, (_, _) => { }).AsSystem(),
+        Field.Money<QuoteLine>("volumeDiscount", l => l.VolumeDiscount, (_, _) => { }).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<QuoteLine>> Filters { get; } = new Dictionary<string, RecordFilter<QuoteLine>>
@@ -792,7 +800,8 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         var original = isNew
             ? null
             : await Context.Data.Set<QuoteLine>().AsNoTracking().Where(l => l.Id == entity.Id)
-                .Select(l => new { l.DiscountKind, l.DiscountValue }).SingleOrDefaultAsync(cancellationToken);
+                .Select(l => new StoredLine(l.DiscountKind, l.DiscountValue, l.ProductId, l.UnitId, l.Quantity, l.Role, l.UnitPrice, l.PriceOverridden))
+                .SingleOrDefaultAsync(cancellationToken);
         var canManual = await Context.Permissions.HasPermissionAsync(CrmModule.Permissions.QuotesManualPrice, cancellationToken);
 
         if (entity.DiscountKind == "None")
@@ -838,11 +847,15 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
                     };
                 }
 
-                await PriceFromCatalogAsync(entity, product, parent, values["unitPrice"] is not null ? entity.UnitPrice : null, canManual, errors, cancellationToken);
+                await PriceFromCatalogAsync(
+                    entity, original, product, parent, values["unitPrice"] is not null ? entity.UnitPrice : null, canManual, errors, cancellationToken);
             }
         }
         else
         {
+            // Ürünsüz (serbest) satırın katalog fiyatı ve hacim indirimi yoktur.
+            entity.PriceOverridden = null;
+            ClearVolumeDiscount(entity);
             if (string.IsNullOrWhiteSpace(entity.Name))
             {
                 errors.Add(new RecordFieldError("name", CrmMessages.Quote.LineNameRequired));
@@ -876,14 +889,15 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         await Context.Data.Set<QuoteLine>().AsNoTracking().AnyAsync(l => l.Id == entity.Id && l.ProductId == productId, cancellationToken);
 
     private async Task PriceFromCatalogAsync(
-        QuoteLine entity, Product product, Quote parent, decimal? suppliedPrice, bool canManual, List<RecordFieldError> errors,
+        QuoteLine entity, StoredLine? original, Product product, Quote parent, decimal? suppliedPrice, bool canManual, List<RecordFieldError> errors,
         CancellationToken cancellationToken)
     {
         var quantity = entity.Quantity <= 0 ? 1m : entity.Quantity;
-        var result = await calculator.CalculateAsync(
+        PriceCalculationOutcome result = await calculator.CalculateAsync(
             new PriceCalculationRequest(product.Id, quantity, parent.Currency, entity.UnitId, null, parent.PriceListId, parent.CompanyId), cancellationToken);
 
-        if (result.Line is not { } line)
+        PriceCalculationLine? line = result.Line;
+        if (line is null)
         {
             // Liste fiyatı yoksa yalnızca elle fiyat yetkisi olan kullanıcı kendi fiyatıyla devam edebilir.
             if (!(canManual && suppliedPrice is not null))
@@ -891,31 +905,68 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
                 errors.Add(result.Message is { } priceError
                     ? new RecordFieldError("productId", priceError)
                     : new RecordFieldError("productId", CrmMessages.Quote.PriceNotFound));
+                return;
             }
-
-            return;
         }
-
-        if (line.PriceIncludesTax != parent.PriceIncludesTax)
+        else if (line.PriceIncludesTax != parent.PriceIncludesTax)
         {
             errors.Add(new RecordFieldError("productId", CrmMessages.Quote.TaxModeMismatch));
             return;
         }
 
-        var catalogPrice = decimal.Round(line.ListTotal / quantity, 6, MidpointRounding.AwayFromZero);
-        if (suppliedPrice is { } supplied && supplied != catalogPrice)
-        {
-            if (!canManual)
-            {
-                errors.Add(new RecordFieldError("unitPrice", CrmMessages.Quote.ManualPriceDenied));
-                return;
-            }
+        LinePriceInput input = new(
+            IsNew: original is null,
+            ProductChanged: original is not null && original.ProductId != entity.ProductId,
+            UnitChanged: original is not null && original.UnitId != entity.UnitId,
+            QuantityChanged: original is not null && original.Quantity != entity.Quantity,
+            PackageRoleChanged: original is not null && original.Role != entity.Role
+                && (original.Role == QuotePackageLines.ChildRole || entity.Role == QuotePackageLines.ChildRole),
+            SuppliedPrice: suppliedPrice,
+            StoredPrice: original?.UnitPrice,
+            StoredOverridden: original?.PriceOverridden,
+            CatalogPrice: line is null ? null : LinePricing.UnitPriceOf(line.ListTotal, quantity),
+            PreviousCatalogPrice: null,
+            CanManual: canManual);
 
-            entity.UnitPrice = supplied;
-        }
-        else
+        // Bu alandan önceki satır: fiyatın elle mi verildiği eski miktar ve birimin güncel katalog fiyatıyla anlaşılır.
+        if (original is not null && LinePricing.NeedsPreviousCatalogPrice(input))
         {
-            entity.UnitPrice = catalogPrice;
+            PriceCalculationOutcome previous = await calculator.CalculateAsync(
+                new PriceCalculationRequest(product.Id, original.Quantity, parent.Currency, original.UnitId, null, parent.PriceListId, parent.CompanyId),
+                cancellationToken);
+            input = input with
+            {
+                PreviousCatalogPrice = previous.Line is { } old ? LinePricing.UnitPriceOf(old.ListTotal, original.Quantity) : null,
+            };
+        }
+
+        LinePriceDecision decision = LinePricing.Decide(input);
+        if (decision.Denied)
+        {
+            errors.Add(new RecordFieldError("unitPrice", CrmMessages.Quote.ManualPriceDenied));
+            return;
+        }
+
+        entity.UnitPrice = decision.UnitPrice;
+        entity.PriceOverridden = decision.Overridden;
+
+        // Paket bileşeni indirim almaz (bedel paketin ana kalemindedir).
+        if (entity.Role == QuotePackageLines.ChildRole || decision.Discount == LineVolumeAction.Clear)
+        {
+            ClearVolumeDiscount(entity);
+        }
+        else if (decision.Discount == LineVolumeAction.Apply && line is not null)
+        {
+            entity.VolumeDiscountListId = line.VolumeDiscountListId;
+            entity.VolumeDiscountListName = line.VolumeDiscountListName;
+            entity.VolumeDiscountPercent = line.VolumeDiscountPercent;
+            entity.VolumeDiscountUnitAmount = line.VolumeDiscountAmount;
+            entity.VolumeDiscount = line.VolumeDiscountListId is null ? 0m : line.ListTotal - line.DiscountedTotal;
+        }
+
+        if (line is null)
+        {
+            return;
         }
 
         entity.TaxRatePercent = line.TaxRatePercent;
@@ -929,4 +980,16 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
             entity.RecurringPeriod ??= product.RecurringPeriod;
         }
     }
+
+    private static void ClearVolumeDiscount(QuoteLine entity)
+    {
+        entity.VolumeDiscountListId = null;
+        entity.VolumeDiscountListName = null;
+        entity.VolumeDiscountPercent = 0m;
+        entity.VolumeDiscountUnitAmount = 0m;
+        entity.VolumeDiscount = 0m;
+    }
+
+    private sealed record StoredLine(
+        string DiscountKind, decimal DiscountValue, Guid? ProductId, Guid? UnitId, decimal Quantity, string Role, decimal UnitPrice, bool? PriceOverridden);
 }
