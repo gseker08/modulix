@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Authorization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Contracts.Sales;
@@ -53,13 +54,17 @@ internal abstract class CampaignLinkRecordStore<TEntity>(MarketingStoreContext c
             throw new RecordConflictException(MarketingMessages.Link.UpdateNotAllowed);
         }
 
+        // Aşağıdaki denetimler bağın varlığını, sınırı ve arşiv durumunu yanıtla belli eder; boru hattının kapsam denetimi depodan sonra çalıştığı
+        // için kapsam burada önce doğrulanır.
+        Guid campaignId = CampaignOf(entity);
+        await EnsureCampaignInScopeAsync(campaignId, cancellationToken);
+
         Guid targetId = TargetOf(entity);
         if (targetId == Guid.Empty)
         {
             throw new RecordValidationException([new RecordFieldError(TargetField, ServerMessages.Validation.Required)]);
         }
 
-        Guid campaignId = CampaignOf(entity);
         await EnsureOpenAsync(campaignId, cancellationToken);
         if (await ExistsAsync(campaignId, targetId, cancellationToken))
         {
@@ -82,6 +87,21 @@ internal abstract class CampaignLinkRecordStore<TEntity>(MarketingStoreContext c
     }
 
     protected override Task BeforeDeleteAsync(TEntity entity, CancellationToken cancellationToken) => EnsureOpenAsync(CampaignOf(entity), cancellationToken);
+
+    /// <summary>Çağıranın güncelleme kapsamı dışındaki kampanya, var olmayan kampanya ile aynı yanıtı alır.</summary>
+    private async Task EnsureCampaignInScopeAsync(Guid campaignId, CancellationToken cancellationToken)
+    {
+        if (await Context.Access.GetOwnersAsync(MarketingModule.Entities.Campaign, RecordScopeOperation.Update, cancellationToken) is not { } owners)
+        {
+            return;
+        }
+
+        var ids = owners.Select(o => (Guid?)o).ToList();
+        if (!await Context.Data.Set<Campaign>().AsNoTracking().AnyAsync(c => c.Id == campaignId && ids.Contains(c.OwnerId), cancellationToken))
+        {
+            throw new RecordValidationException([new RecordFieldError("campaignId", MarketingMessages.NotFound.Campaign)]);
+        }
+    }
 
     private async Task EnsureOpenAsync(Guid campaignId, CancellationToken cancellationToken)
     {

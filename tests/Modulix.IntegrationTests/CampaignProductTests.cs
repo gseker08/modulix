@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Tenancy;
@@ -202,7 +204,168 @@ public class CampaignProductTests(ModulixApiFactory factory) : IClassFixture<Mod
         }
     }
 
+    [Fact]
+    public async Task Own_scoped_writer_cannot_reach_links_of_another_users_campaign()
+    {
+        var (manager, tenant) = await ManagerAsync();
+        var world = await WorldAsync(manager);
+        var campaign = await CampaignAsync(manager, "baskasinin");
+        var product = await CreatedAsync<CampaignProductDto>(manager, Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: world.Product.Id));
+        var document = await CreatedAsync<CampaignDocumentDto>(manager, Documents, new SaveCampaignDocumentRequest(CampaignId: campaign.Id, SalesDocumentId: world.Document.Id));
+        var scoped = await OwnCampaignClientAsync(tenant);
+
+        // Olumlu denetim: kendi kampanyasında bağ ekleyebilir.
+        var own = await CampaignAsync(scoped, "kendi");
+        await CreatedAsync<CampaignProductDto>(scoped, Products, new SaveCampaignProductRequest(CampaignId: own.Id, ProductId: world.Product.Id));
+
+        var other = await CreatedAsync<ProductDto>(manager, "/api/crm/products", new SaveProductRequest("P-2", "İkinci", world.UnitId, Status: "Active"));
+        AssertCreateRejected(await scoped.PostAsJsonAsync(Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: other.Id)));
+        var otherDocument = await CreatedAsync<SalesDocumentDto>(manager, "/api/crm/sales-documents", new SaveSalesDocumentRequest("İkinci belge"));
+        AssertCreateRejected(await scoped.PostAsJsonAsync(Documents, new SaveCampaignDocumentRequest(CampaignId: campaign.Id, SalesDocumentId: otherDocument.Id)));
+        AssertDenied(await scoped.DeleteAsync($"{Products}/{product.Id}?version={product.Version}"));
+        AssertDenied(await scoped.DeleteAsync($"{Documents}/{document.Id}?version={document.Version}"));
+        AssertDenied(await scoped.GetAsync($"{Products}/{product.Id}"));
+        AssertDenied(await scoped.GetAsync($"{Campaigns}/{campaign.Id}/references"));
+        Assert.Empty((await scoped.GetFromJsonAsync<Page<CampaignProductDto>>($"{Products}?campaignId={campaign.Id}"))!.Items);
+        Assert.Empty((await scoped.GetFromJsonAsync<Page<CampaignDocumentDto>>($"{Documents}?campaignId={campaign.Id}"))!.Items);
+        var kept = await ReferencesAsync(manager, campaign.Id);
+        Assert.Equal((world.Product.Id, world.Document.Id), (Assert.Single(kept.Products).Id, Assert.Single(kept.Documents).Id));
+    }
+
+    [Fact]
+    public async Task Own_scoped_writer_cannot_learn_whether_a_product_is_linked_to_another_users_campaign()
+    {
+        var (manager, tenant) = await ManagerAsync();
+        var world = await WorldAsync(manager);
+        var campaign = await CampaignAsync(manager, "sizinti");
+        await CreatedAsync<CampaignProductDto>(manager, Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: world.Product.Id));
+        var unlinked = await CreatedAsync<ProductDto>(manager, "/api/crm/products", new SaveProductRequest("P-2", "Bağsız", world.UnitId, Status: "Active"));
+        var scoped = await OwnCampaignClientAsync(tenant);
+
+        var forLinked = await scoped.PostAsJsonAsync(Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: world.Product.Id));
+        var forUnlinked = await scoped.PostAsJsonAsync(Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: unlinked.Id));
+
+        Assert.True(forLinked.StatusCode == forUnlinked.StatusCode,
+            $"bağlı: {forLinked.StatusCode} {await forLinked.Content.ReadAsStringAsync()} | bağsız: {forUnlinked.StatusCode} {await forUnlinked.Content.ReadAsStringAsync()}");
+        AssertCreateRejected(forLinked);
+
+        // Belge bağı ve var olmayan kampanya da aynı yanıtı alır.
+        var world2 = await CreatedAsync<SalesDocumentDto>(manager, "/api/crm/sales-documents", new SaveSalesDocumentRequest("Bağsız belge"));
+        await CreatedAsync<CampaignDocumentDto>(manager, Documents, new SaveCampaignDocumentRequest(CampaignId: campaign.Id, SalesDocumentId: world.Document.Id));
+        var expected = await ErrorsAsync(forLinked);
+        Assert.Equal(expected, await ErrorsAsync(forUnlinked));
+        Assert.Equal(expected, await ErrorsAsync(await scoped.PostAsJsonAsync(Documents, new SaveCampaignDocumentRequest(CampaignId: campaign.Id, SalesDocumentId: world.Document.Id))));
+        Assert.Equal(expected, await ErrorsAsync(await scoped.PostAsJsonAsync(Documents, new SaveCampaignDocumentRequest(CampaignId: campaign.Id, SalesDocumentId: world2.Id))));
+        Assert.Equal(expected, await ErrorsAsync(await scoped.PostAsJsonAsync(Products, new SaveCampaignProductRequest(CampaignId: Guid.NewGuid(), ProductId: world.Product.Id))));
+
+        static async Task<string> ErrorsAsync(HttpResponseMessage response) =>
+            $"{(int)response.StatusCode} {(await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").GetRawText()}";
+    }
+
+    [Fact]
+    public async Task Another_tenant_cannot_list_read_or_remove_links()
+    {
+        var (a, _) = await ManagerAsync();
+        var (b, _) = await ManagerAsync();
+        var worldB = await WorldAsync(b);
+        var campaignB = await CampaignAsync(b, "b-bag");
+        var product = await CreatedAsync<CampaignProductDto>(b, Products, new SaveCampaignProductRequest(CampaignId: campaignB.Id, ProductId: worldB.Product.Id));
+        var document = await CreatedAsync<CampaignDocumentDto>(b, Documents, new SaveCampaignDocumentRequest(CampaignId: campaignB.Id, SalesDocumentId: worldB.Document.Id));
+
+        Assert.Empty((await a.GetFromJsonAsync<Page<CampaignProductDto>>($"{Products}?campaignId={campaignB.Id}"))!.Items);
+        Assert.Empty((await a.GetFromJsonAsync<Page<CampaignDocumentDto>>($"{Documents}?campaignId={campaignB.Id}"))!.Items);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"{Products}/{product.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.DeleteAsync($"{Products}/{product.Id}?version={product.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.DeleteAsync($"{Documents}/{document.Id}?version={document.Version}")).StatusCode);
+
+        // Sahibi belge bağını kaldırabilir; etiket listesi buna uyar.
+        Assert.Equal(HttpStatusCode.NoContent, (await b.DeleteAsync($"{Documents}/{document.Id}?version={document.Version}")).StatusCode);
+        var references = await ReferencesAsync(b, campaignB.Id);
+        Assert.Empty(references.Documents);
+        Assert.Single(references.Products);
+    }
+
+    [Fact]
+    public async Task The_101st_product_link_is_rejected()
+    {
+        var (client, tenant) = await ManagerAsync();
+        var world = await WorldAsync(client);
+        var campaign = await CampaignAsync(client, "sinir");
+
+        // 99 bağ doğrudan yazılır (hedef kimliklerine yabancı anahtar yoktur); 100. API'den eklenir.
+        await factory.ScalarAsync<int>(tenant.Id,
+            "INSERT INTO [marketing].[CampaignProducts] ([Id], [CampaignId], [ProductId], [TenantId], [CreatedAt], [UpdatedAt], [Version]) "
+            + "SELECT TOP (99) NEWID(), @c, NEWID(), @t, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET(), 1 FROM sys.all_objects; SELECT 1;",
+            ("@c", campaign.Id), ("@t", tenant.Id));
+        await CreatedAsync<CampaignProductDto>(client, Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: world.Product.Id));
+        var extra = await CreatedAsync<ProductDto>(client, "/api/crm/products", new SaveProductRequest("P-101", "Fazla", world.UnitId, Status: "Active"));
+
+        var response = await client.PostAsJsonAsync(Products, new SaveCampaignProductRequest(CampaignId: campaign.Id, ProductId: extra.Id));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(100, (await ReferencesAsync(client, campaign.Id)).Products.Count);
+    }
+
+    [Theory]
+    [InlineData("products")]
+    [InlineData("sales-documents")]
+    [InlineData("price-lists")]
+    public async Task Crm_ids_filter_returns_only_own_tenant_records_and_rejects_invalid_values(string resource)
+    {
+        var (a, _) = await ManagerAsync();
+        var (b, _) = await ManagerAsync();
+        var worldA = await WorldAsync(a);
+        var worldB = await WorldAsync(b);
+        Guid Id(World w) => resource switch { "products" => w.Product.Id, "sales-documents" => w.Document.Id, _ => w.PriceList.Id };
+
+        var page = await a.GetFromJsonAsync<Page<IdOnly>>($"/api/crm/{resource}?ids={Id(worldA)},{Id(worldB)}");
+
+        Assert.Equal(Id(worldA), Assert.Single(page!.Items).Id);
+        Assert.Equal(1, page.TotalCount);
+        foreach (var invalid in new[] { "abc", $"{Id(worldA)},abc", "," })
+        {
+            var response = await a.GetAsync($"/api/crm/{resource}?ids={invalid}");
+            Assert.True(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity, $"{invalid}: {response.StatusCode}");
+        }
+    }
+
     // ---- Yardımcılar ----
+
+    private sealed record IdOnly(Guid Id);
+
+    private sealed record Page<T>(List<T> Items, int TotalCount);
+
+    private static void AssertDenied(HttpResponseMessage response) =>
+        Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound,
+            $"{response.RequestMessage!.Method} {response.RequestMessage.RequestUri}: {response.StatusCode}");
+
+    /// <summary>Kapsam dışı kampanyaya oluşturma boru hattında 422 (sorumlu kapsam dışı) ile reddedilir.</summary>
+    private static void AssertCreateRejected(HttpResponseMessage response) =>
+        Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity,
+            $"{response.RequestMessage!.Method} {response.RequestMessage.RequestUri}: {response.StatusCode}");
+
+    /// <summary>Aynı izinler; kampanya veri kapsamı yalnız kendi kayıtları.</summary>
+    private async Task<HttpClient> OwnCampaignClientAsync(Modulix.Core.Platform.Tenant tenant)
+    {
+        var user = await factory.CreateUserAsync(tenant);
+        using (var scope = factory.OpenScope(tenant.Id))
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
+            var role = await roles.CreateAsync("Kendi kampanyası", [.. MarketingPermissions, .. CrmPermissions], CancellationToken.None,
+                scopeOverrides: new Dictionary<string, RecordScope> { [MarketingModule.Entities.Campaign] = RecordScope.Own });
+            Assert.True(await roles.SetMembershipRolesAsync(await factory.GetMembershipIdAsync(user.Id, tenant.Id), [role.Id], CancellationToken.None));
+        }
+
+        return await LoginAsync(user);
+    }
+
+    private async Task<HttpClient> LoginAsync(ModulixUser user)
+    {
+        var client = factory.CreateBrowserClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return client;
+    }
 
     private sealed record World(ProductDto Product, Guid UnitId, SalesDocumentDto Document, PriceListDto PriceList);
 
@@ -275,9 +438,6 @@ public class CampaignProductTests(ModulixApiFactory factory) : IClassFixture<Mod
     {
         var user = await factory.CreateUserAsync(tenant);
         await factory.CreateRoleAsync(tenant.Id, permissions, RecordScope.All, user);
-        var client = factory.CreateBrowserClient();
-        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return client;
+        return await LoginAsync(user);
     }
 }
