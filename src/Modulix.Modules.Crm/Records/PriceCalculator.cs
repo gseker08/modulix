@@ -108,7 +108,7 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         var chosen = lists.Single(l => l.Id == selection.List.ListId);
 
         // 3) İndirim: politikalar öncelik sırasıyla ardışık; elle indirim sona eklenir.
-        var policies = await LoadPoliciesAsync(request.DiscountPolicyIds, currency, day, cancellationToken);
+        var policies = await LoadPoliciesAsync(request.DiscountPolicyIds, request.CompanyId, currency, day, cancellationToken);
         var rules = policies.Select(p => new DiscountRule(p.Id, p.Name, p.Priority, p.Percent, p.Amount, p.Stackable)).ToList();
         if (request.ManualDiscountPercent is > 0)
         {
@@ -189,7 +189,7 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         return new VolumeResult(list.Id, list.Name, isPercent ? picked.Value : 0m, isPercent ? 0m : picked.Value, discounted);
     }
 
-    private async Task<List<DiscountPolicy>> LoadPoliciesAsync(IReadOnlyList<Guid>? ids, string currency, DateOnly day, CancellationToken cancellationToken)
+    private async Task<List<DiscountPolicy>> LoadPoliciesAsync(IReadOnlyList<Guid>? ids, Guid? companyId, string currency, DateOnly day, CancellationToken cancellationToken)
     {
         if (ids is not { Count: > 0 })
         {
@@ -198,12 +198,22 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
 
         var wanted = ids.Distinct().ToList();
         var found = await data.Set<DiscountPolicy>().AsNoTracking().Where(d => wanted.Contains(d.Id)).ToListAsync(cancellationToken);
+
+        // Firma seçiliyse gruplu politika yalnız grubu eşleşen firmaya uygulanır; firma yoksa grup denetlenmez.
+        var group = companyId is { } company && found.Any(d => d.CustomerGroup is not null)
+            ? await data.Set<Company>().AsNoTracking().Where(c => c.Id == company).Select(c => c.CustomerGroup).SingleOrDefaultAsync(cancellationToken)
+            : null;
         foreach (var id in wanted)
         {
             var policy = found.SingleOrDefault(d => d.Id == id);
             if (policy is null || !policy.IsActive || (policy.ValidFrom is { } from && day < from) || (policy.ValidTo is { } to && day > to))
             {
                 throw new PricingException(PriceCalculationErrors.InvalidRequest, "Seçilen indirim politikası bulunamadı ya da bu tarihte geçerli değil.");
+            }
+
+            if (companyId is not null && !QuotePolicyDiscount.MatchesGroup(policy.CustomerGroup, group))
+            {
+                throw new PricingException(PriceCalculationErrors.InvalidRequest, $"'{policy.Name}' indirimi bu firmanın müşteri grubuna uygulanamaz.");
             }
 
             if (policy.Amount is not null && policy.Currency != currency)

@@ -274,12 +274,23 @@ internal static class QuoteEndpoints
     }
 
     // Teklifte seçilebilecek politikaların dar listesi: onay eşiği ve azami yüzde verilmez (tam tanım crm.prices.read iznindedir).
-    private static async Task<IResult> DiscountPolicyOptionsAsync(string? currency, QuoteReader reader, TimeProvider time, CancellationToken ct)
+    // Firma kimliği istemciden alınmaz: teklif okuma izni ve veri kapsamıyla doğrulanır, müşteri grubunu sunucu okur.
+    private static async Task<IResult> DiscountPolicyOptionsAsync(
+        string? currency, Guid? quoteId, IRecordPipeline pipeline, QuoteReader reader, TimeProvider time, CancellationToken ct)
     {
+        if (quoteId is { } id)
+        {
+            var quote = await pipeline.GetAsync(new RecordRef(CrmModule.Entities.Quote, id), ct);
+            if (!quote.IsSuccess)
+            {
+                return RecordProblems.ToProblem(quote.Error!);
+            }
+        }
+
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        var policies = await reader.SelectableDiscountPoliciesAsync(currency?.Trim().ToUpperInvariant(), today, ct);
+        var policies = await reader.SelectableDiscountPoliciesAsync(currency?.Trim().ToUpperInvariant(), quoteId, today, ct);
         return Results.Ok(policies
-            .Select(p => new QuoteDiscountPolicyOptionDto(p.Id, p.Name, p.Percent, p.Amount, p.Currency, p.Priority, p.Stackable))
+            .Select(p => new QuoteDiscountPolicyOptionDto(p.Id, p.Name, p.Percent, p.Amount, p.Currency, p.Priority, p.Stackable, p.CustomerGroup))
             .ToList());
     }
 

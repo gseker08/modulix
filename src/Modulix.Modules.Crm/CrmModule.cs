@@ -1421,6 +1421,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             ["name"] = "Ad", ["percent"] = "Yüzde", ["amount"] = "Tutar", ["currency"] = "Para birimi", ["priority"] = "Öncelik", ["stackable"] = "Birleşebilir",
             ["maxTotalPercent"] = "Azami toplam %", ["approvalAbovePercent"] = "Onay eşiği %", ["validFrom"] = "Geçerlilik başı", ["validTo"] = "Geçerlilik sonu", ["isActive"] = "Aktif",
+            ["customerGroup"] = "Müşteri grubu", ["autoApply"] = "Kendiliğinden uygula",
         }, "name"),
         new(Entities.DiscountList, "İndirim listesi (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {

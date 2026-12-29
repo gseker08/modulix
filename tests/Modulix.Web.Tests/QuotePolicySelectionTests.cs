@@ -23,6 +23,18 @@ public class QuotePolicySelectionTests
     }
 
     [Fact]
+    public void Group_policies_are_listed_before_general_ones_and_empty_sections_are_omitted()
+    {
+        var copy = new QuoteDiscountPolicyDto(Guid.NewGuid(), "Bayi", 3m, null, null, 20, true, "Bayi", true);
+
+        var choices = QuotePolicySelection.Choices([copy], [Option("Genel", 10)]);
+        var sections = QuotePolicySelection.Sections(choices);
+
+        Assert.Equal(["Bayi", "Genel"], sections.Select(s => Assert.Single(s.Items).Name));
+        Assert.Single(QuotePolicySelection.Sections([Option("Yalnız genel", 1)]));
+    }
+
+    [Fact]
     public void An_exclusive_policy_cannot_be_combined_with_others()
     {
         QuoteDiscountPolicyOptionDto first = Option("A", 10), second = Option("B", 20), alone = Option("C", 30, stackable: false);

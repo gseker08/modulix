@@ -8,7 +8,7 @@
     <PageHeader Title="@Texts.Get("crm.discountPolicies.title")" Icon="zap">
         @if (Session.Can(CrmAccess.PricesWrite) && form is null)
         {
-            <button type="button" class="btn btn-primary" @onclick="() => form = new()">@Texts.Get("crm.discountPolicies.newButton")</button>
+            <button type="button" class="btn btn-primary" @onclick="New">@Texts.Get("crm.discountPolicies.newButton")</button>
         }
     </PageHeader>
 
@@ -24,7 +24,8 @@
         <RecordDialog Message="@message">
             <form class="record-form" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
                 <h2>@(form.Id is null ? Texts.Get("crm.discountPolicies.new") : Texts.Get("crm.discountPolicies.edit"))</h2>
-                <FormTabs Title="@Texts.Get("crm.discountPolicies.info")" Label="@Texts.Get("crm.discountPolicies.formSections")">
+                <TabBar Tabs="PolicyTabs" State="tabs" Label="@Texts.Get("crm.discountPolicies.formSections")" />
+                <TabPanel State="tabs" Key="politika-genel">
                 <div class="form-grid">
                     <div>
                         <label class="form-label" for="name">@Texts.Get("common.field.nameRequired")</label>
@@ -65,6 +66,31 @@
                         <FieldError Field="priority" Errors="errors" />
                     </div>
                     <div>
+                        <label class="form-label" for="customerGroup">@Texts.Get("crm.discountPolicies.field.customerGroup")</label>
+                        <select id="customerGroup" class="form-select" @bind:get="form.CustomerGroup" @bind:set="OnGroupChanged">
+                            <option value="">—</option>
+                            @foreach (var group in PricingLabels.CustomerGroups(Groups, [form.StoredGroup]))
+                            {
+                                <option value="@group.Key">@group.Label</option>
+                            }
+                        </select>
+                        <small class="form-text text-muted">@Texts.Get("crm.discountPolicies.groupHelp")</small>
+                        <FieldError Field="customerGroup" Errors="errors" />
+                    </div>
+                    <div>
+                        <span class="form-label d-block">@Texts.Get("crm.discountPolicies.field.autoApply")</span>
+                        <div class="form-check">
+                            <input id="autoApply" type="checkbox" class="form-check-input" @bind="form.AutoApply" disabled="@string.IsNullOrEmpty(form.CustomerGroup)" />
+                            <label class="form-check-label" for="autoApply">@Texts.Get("crm.discountPolicies.autoApplyLabel")</label>
+                        </div>
+                        <small class="form-text text-muted">@Texts.Get("crm.discountPolicies.autoApplyHelp")</small>
+                        <FieldError Field="autoApply" Errors="errors" />
+                    </div>
+                </div>
+                </TabPanel>
+                <TabPanel State="tabs" Key="politika-sinirlar">
+                <div class="form-grid">
+                    <div>
                         <label class="form-label" for="stackable">@Texts.Get("crm.discountPolicies.field.stackable")</label>
                         <select id="stackable" class="form-select" value="@(form.Stackable ? "True" : "False")" @onchange="e => form.Stackable = bool.Parse((string)e.Value!)">
                             <option value="True">@Texts.Get("common.yes")</option>
@@ -81,6 +107,10 @@
                         <input id="approval" class="form-control" type="number" step="any" min="0" max="100" @bind="form.ApprovalAbovePercent" />
                         <FieldError Field="approvalAbovePercent" Errors="errors" />
                     </div>
+                </div>
+                </TabPanel>
+                <TabPanel State="tabs" Key="politika-gecerlilik">
+                <div class="form-grid">
                     <div>
                         <label class="form-label" for="from">@Texts.Get("crm.priceLists.field.validFrom")</label>
                         <input id="from" class="form-control" type="date" @bind="form.ValidFrom" />
@@ -99,7 +129,7 @@
                         </select>
                     </div>
                 </div>
-                </FormTabs>
+                </TabPanel>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
                     <button type="button" class="btn btn-outline-secondary" @onclick="() => form = null">@Texts.Get("common.dismiss")</button>
@@ -123,13 +153,14 @@
     else
     {
         <table class="table record-table">
-            <thead><tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("crm.discountPolicies.col.discount")</th><th>@Texts.Get("crm.discountPolicies.col.priority")</th><th>@Texts.Get("crm.discountPolicies.col.limits")</th><th>@Texts.Get("common.field.status")</th><th></th></tr></thead>
+            <thead><tr><th>@Texts.Get("common.field.name")</th><th>@Texts.Get("crm.discountPolicies.col.discount")</th><th>@Texts.Get("crm.discountPolicies.field.customerGroup")</th><th>@Texts.Get("crm.discountPolicies.col.priority")</th><th>@Texts.Get("crm.discountPolicies.col.limits")</th><th>@Texts.Get("common.field.status")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var policy in policies)
                 {
                     <tr>
                         <td data-label="@Texts.Get("common.field.name")" class="primary">@policy.Name</td>
                         <td data-label="@Texts.Get("crm.discountPolicies.col.discount")">@(policy.Percent is { } p ? $"%{p}" : $"{policy.Amount} {policy.Currency}")</td>
+                        <td data-label="@Texts.Get("crm.discountPolicies.field.customerGroup")">@GroupText(policy)</td>
                         <td data-label="@Texts.Get("crm.discountPolicies.col.priority")">@policy.Priority@(policy.Stackable ? null : " · " + Texts.Get("crm.discountPolicies.notStackable"))</td>
                         <td data-label="@Texts.Get("crm.discountPolicies.col.limits")">@Limits(policy)</td>
                         <td data-label="@Texts.Get("common.field.status")">@(policy.IsActive ? Texts.Get("common.active") : Texts.Get("common.inactive"))</td>
@@ -154,12 +185,29 @@
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
     private bool busy;
+    private IReadOnlyList<ChoiceListDto> choiceLists = [];
+
+    // Hatalı alan içeren sekme "!" rozeti taşır, kayıt denemesinden sonra hatalı ilk sekme açılır.
+    private readonly TabState tabs = new("politika-genel");
+
+    private ChoiceListDto? Groups => choiceLists.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup);
+
+    private int ErrorCount(params string[] fields) => errors is null ? 0 : fields.Count(errors.ContainsKey);
+
+    private IReadOnlyList<TabItem> PolicyTabs =>
+    [
+        new("politika-genel", Texts.Get("crm.discountPolicies.info"),
+            Errors: ErrorCount("name", "percent", "amount", "currency", "priority", "customerGroup", "autoApply")),
+        new("politika-sinirlar", Texts.Get("crm.discountPolicies.tab.limits"), Errors: ErrorCount("stackable", "maxTotalPercent", "approvalAbovePercent")),
+        new("politika-gecerlilik", Texts.Get("crm.discountPolicies.tab.validity"), Errors: ErrorCount("validFrom", "validTo", "isActive")),
+    ];
 
     protected override async Task OnInitializedAsync()
     {
         await Session.EnsureLoadedAsync();
         if (Session.Can(CrmAccess.PricesRead))
         {
+            choiceLists = (await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists")).Value ?? [];
             await LoadAsync();
         }
     }
@@ -192,14 +240,45 @@
         return parts.Count == 0 ? "—" : string.Join(" · ", parts);
     }
 
+    // Liste hücresi: "Bayi · kendiliğinden"; grubu olmayan politika herkese açıktır.
+    private string GroupText(DiscountPolicyDto policy)
+    {
+        if (string.IsNullOrEmpty(policy.CustomerGroup))
+        {
+            return Texts.Get("crm.discountPolicies.allGroups");
+        }
+
+        string label = PricingLabels.CustomerGroupLabel(Groups, policy.CustomerGroup);
+        return policy.AutoApply ? $"{label} · {Texts.Get("crm.discountPolicies.auto")}" : label;
+    }
+
+    private void New()
+    {
+        tabs.Select("politika-genel");
+        form = new();
+        errors = null;
+        message = null;
+    }
+
+    private void OnGroupChanged(string? group)
+    {
+        form!.CustomerGroup = group;
+        if (string.IsNullOrEmpty(group))
+        {
+            form.AutoApply = false;
+        }
+    }
+
     private void Edit(DiscountPolicyDto policy)
     {
+        tabs.Select("politika-genel");
         form = new PolicyForm
         {
             Id = policy.Id, Version = policy.Version, Name = policy.Name, ByAmount = policy.Amount is not null, Percent = policy.Percent,
             Amount = policy.Amount, Currency = policy.Currency ?? "TRY", Priority = policy.Priority, Stackable = policy.Stackable,
             MaxTotalPercent = policy.MaxTotalPercent, ApprovalAbovePercent = policy.ApprovalAbovePercent,
             ValidFrom = policy.ValidFrom?.ToDateTime(TimeOnly.MinValue), ValidTo = policy.ValidTo?.ToDateTime(TimeOnly.MinValue), IsActive = policy.IsActive,
+            CustomerGroup = policy.CustomerGroup, StoredGroup = policy.CustomerGroup, AutoApply = policy.AutoApply,
         };
         errors = null;
         message = null;
@@ -212,7 +291,8 @@
         var request = new SaveDiscountPolicyRequest(
             f.Name, f.ByAmount ? null : f.Percent, f.ByAmount ? f.Amount : null, f.ByAmount ? f.Currency : null, f.Priority, f.Stackable,
             f.MaxTotalPercent, f.ApprovalAbovePercent, f.ValidFrom is { } from ? DateOnly.FromDateTime(from) : null,
-            f.ValidTo is { } to ? DateOnly.FromDateTime(to) : null, f.IsActive, f.Version);
+            f.ValidTo is { } to ? DateOnly.FromDateTime(to) : null, f.IsActive, f.Version,
+            string.IsNullOrEmpty(f.CustomerGroup) ? null : f.CustomerGroup, f.AutoApply);
         var result = f.Id is { } id
             ? await Api.PutAsync<DiscountPolicyDto>($"{Url}/{id}", request)
             : await Api.PostAsync<DiscountPolicyDto>(Url, request);
@@ -229,6 +309,7 @@
 
         errors = result.FieldErrors;
         message = result.Error;
+        tabs.RevealFirstFailing(PolicyTabs);
     }
 
     private async Task DeleteAsync()
@@ -273,5 +354,11 @@
         public DateTime? ValidTo { get; set; }
 
         public bool IsActive { get; set; } = true;
+
+        public string? CustomerGroup { get; set; }
+
+        public string? StoredGroup { get; init; }
+
+        public bool AutoApply { get; set; }
     }
 }

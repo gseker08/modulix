@@ -132,6 +132,8 @@ public static class QuoteLabels
         "ChangesRequested" => "Değişiklik istendi",
         "ApprovalInvalidated" => "Onay geçersizleşti",
         "DiscountPoliciesChanged" => "İndirim politikaları değişti",
+        "DiscountPoliciesAutoApplied" => "Müşteri grubunun indirimi kendiliğinden eklendi",
+        "DiscountPoliciesDropped" => "Firma değişince gruba uymayan indirim kaldırıldı",
         "Presented" => "Müşteriye sunuldu",
         "Accepted" => "Kabul kaydedildi",
         "Rejected" => "Ret kaydedildi",

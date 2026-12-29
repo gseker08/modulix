@@ -125,7 +125,9 @@ public sealed record DiscountPolicyDto(
     decimal? ApprovalAbovePercent,
     DateOnly? ValidFrom,
     DateOnly? ValidTo,
-    bool IsActive);
+    bool IsActive,
+    string? CustomerGroup = null,
+    bool AutoApply = false);
 
 public sealed record SaveDiscountPolicyRequest(
     string Name,
@@ -139,7 +141,9 @@ public sealed record SaveDiscountPolicyRequest(
     DateOnly? ValidFrom = null,
     DateOnly? ValidTo = null,
     bool IsActive = true,
-    long? Version = null);
+    long? Version = null,
+    string? CustomerGroup = null,
+    bool AutoApply = false);
 
 /// <summary>Fiyat hesabı isteği (POST /api/crm/pricing/calculate). Sunucu her seferinde baştan hesaplar; istemci toplamlarına güvenmez.</summary>
 public sealed record PriceCalculationRequestDto(
