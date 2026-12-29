@@ -62,7 +62,8 @@
     margin-top: 1rem;
 }
 
-.chart-grid > .today-panel {
+.chart-grid > .today-panel,
+.chart-grid.home-wide-row > .chart-card {
     margin: 0;
 }
 
@@ -179,6 +180,171 @@
     .chart-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+/* ---- Ana sayfa: kazanılan aşama çubuğu ve depo doluluğu kartı ---- */
+.bar-fill-won { background: var(--mx-success); }
+
+@media (min-width: 768px) {
+    .chart-grid.home-wide-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (min-width: 1200px) {
+    .chart-grid.home-wide-row {
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    }
+
+    .chart-grid.home-wide-row > :only-child {
+        grid-column: 1 / -1;
+    }
+}
+
+.wh-tile-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--mx-space-3);
+    margin-bottom: var(--mx-space-4);
+}
+
+    .wh-tile-head h2 {
+        margin: 0;
+    }
+
+.wh-tile-total {
+    margin-left: auto;
+    text-align: right;
+    font-size: var(--mx-fs-label);
+    color: var(--mx-text-secondary);
+}
+
+    .wh-tile-total strong {
+        display: block;
+        font-size: var(--mx-fs-kpi);
+        line-height: 1.1;
+        color: var(--mx-text-primary);
+    }
+
+.wh-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--mx-space-4);
+}
+
+.wh-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mx-space-2);
+    min-width: 0;
+    padding: var(--mx-space-3);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-card);
+    background: var(--mx-surface);
+    color: inherit;
+    text-align: center;
+    text-decoration: none;
+}
+
+    .wh-item:hover {
+        border-color: var(--mx-border-strong);
+        color: inherit;
+    }
+
+    .wh-item svg {
+        width: 100%;
+        max-width: 190px;
+        height: auto;
+    }
+
+.wh-shell {
+    fill: var(--mx-surface-muted);
+    stroke: var(--mx-border-strong);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.wh-line {
+    fill: none;
+    stroke: var(--mx-border-strong);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+}
+
+.wh-fill {
+    fill: var(--chart-c0);
+}
+
+    .wh-fill.high {
+        fill: var(--mx-warning);
+    }
+
+@media (prefers-reduced-motion: no-preference) {
+    .wh-fill {
+        transform-box: fill-box;
+        transform-origin: bottom;
+        animation: wh-rise 0.9s ease-out;
+    }
+}
+
+@keyframes wh-rise {
+    from { transform: scaleY(0); }
+}
+
+.wh-door {
+    fill: var(--mx-surface);
+    stroke: var(--mx-border-strong);
+    stroke-width: 1.5;
+}
+
+.wh-pct {
+    font-size: var(--mx-fs-kpi);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.wh-name {
+    font-size: var(--mx-fs-body);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.wh-sub {
+    font-size: var(--mx-fs-helper);
+    color: var(--mx-text-secondary);
+}
+
+.wh-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-4);
+    margin-top: var(--mx-space-4);
+    font-size: var(--mx-fs-helper);
+    color: var(--mx-text-secondary);
+}
+
+    .wh-foot i {
+        display: inline-block;
+        width: 0.7rem;
+        height: 0.7rem;
+        margin-right: 0.35rem;
+        border-radius: 3px;
+        vertical-align: -1px;
+    }
+
+    .wh-foot a {
+        margin-left: auto;
+        font-weight: 800;
+        color: var(--mx-text-primary);
+        text-decoration: none;
+    }
+
+.wh-legend-high {
+    background: var(--mx-warning);
 }
 
 /* ---- Rapor: dağılım satırları (BarList), dörtlü ızgara ve yığılmış çubuk ---- */

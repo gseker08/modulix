@@ -129,6 +129,11 @@
   "home.announcements.all": "Tüm duyurular",
   "home.announcements.new": "Yeni",
   "home.announcements.pinned": "Sabitlenmiş",
+  "home.warehouse.title": "Depo doluluğu",
+  "home.warehouse.facilities": "{0} tesis",
+  "home.warehouse.legend.occupied": "Dolu lokasyon",
+  "home.warehouse.legend.high": "%{0} ve üzeri",
+  "home.warehouse.dashboard": "Depo panosu",
 
   "nav.app.crm": "CRM",
   "nav.app.crm.contracts-hub": "Satış sözleşmeleri",

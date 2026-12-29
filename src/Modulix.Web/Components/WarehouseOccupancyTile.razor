@@ -1,0 +1,84 @@
+@* Ana sayfadaki "Depo doluluğu" kartı: depo panosunun doluluk bölümü (kapsam ve yetki sunucuda) tesis başına alttan dolan depo çizimiyle.
+   Doluluk verisi yoksa ya da alınamazsa kart çizilmez; çağıran OnUnavailable ile haberdar edilir. *@
+@using System.Globalization
+@inject ApiClient Api
+
+<section class="chart-card" aria-labelledby="home-warehouse-title">
+    <header class="wh-tile-head">
+        <div>
+            <h2 id="home-warehouse-title">@Texts.Get("home.warehouse.title")</h2>
+            @if (occupancy is not null)
+            {
+                <span class="today-panel-date">@Texts.Get("home.warehouse.facilities", occupancy.ByFacility.Count)</span>
+            }
+        </div>
+        @if (occupancy is not null)
+        {
+            <div class="wh-tile-total">
+                <strong>@WarehouseLabels.Percent(occupancy.Occupied, occupancy.Locations)</strong>
+                @Texts.Get("warehouse.dashboard.kpi.occupied", Count(occupancy.Occupied), Count(occupancy.Locations))
+            </div>
+        }
+    </header>
+
+    @if (occupancy is null)
+    {
+        <LoadingState Rows="4" />
+    }
+    else
+    {
+        <div class="wh-grid">
+            @* Sunucu doluluğa göre azalan sıralar; fazlası depo panosundadır. *@
+            @foreach (var facility in occupancy.ByFacility.Take(Shown))
+            {
+                var height = WarehouseLabels.FillHeight(facility.Occupied, facility.Locations, RackHeight);
+                <a class="wh-item" href="depo/pano?tesis=@facility.FacilityId">
+                    <svg viewBox="0 0 200 150" aria-hidden="true" focusable="false">
+                        <path class="wh-shell" d="M14 140V62L100 18l86 44v78z" />
+                        <rect class="wh-fill @(WarehouseLabels.IsHighOccupancy(facility.Occupied, facility.Locations) ? "high" : null)"
+                              x="20" width="160" y="@Number(140 - height)" height="@Number(height)" />
+                        <path class="wh-line" d="M20 68h160M20 92h160M20 116h160M60 68v72M100 68v72M140 68v72" />
+                        <path class="wh-line" d="M14 62 100 18l86 44" />
+                        <circle class="wh-door" cx="100" cy="46" r="7" />
+                    </svg>
+                    <span class="wh-pct">@WarehouseLabels.Percent(facility.Occupied, facility.Locations)</span>
+                    <span class="wh-name">@facility.Name</span>
+                    <span class="wh-sub">@facility.Code · @Texts.Get("warehouse.dashboard.kpi.occupied", Count(facility.Occupied), Count(facility.Locations))</span>
+                </a>
+            }
+        </div>
+        <div class="wh-foot">
+            <span><i class="chart-bg-c0" aria-hidden="true"></i>@Texts.Get("home.warehouse.legend.occupied")</span>
+            <span><i class="wh-legend-high" aria-hidden="true"></i>@Texts.Get("home.warehouse.legend.high", WarehouseLabels.HighOccupancy)</span>
+            <a href="depo/pano">@Texts.Get("home.warehouse.dashboard") <AppIcon Name="arrow-up-right" Size="14" /></a>
+        </div>
+    }
+</section>
+
+@code {
+    private const int Shown = 6;
+
+    /// <summary>Çizimdeki raf alanının yüksekliği; dolgu yüzdesi buna oranlanır.</summary>
+    private const decimal RackHeight = 72m;
+
+    private WarehouseOccupancyDto? occupancy;
+
+    [Parameter] public EventCallback OnUnavailable { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<WarehouseDashboardDto>("/api/warehouse/dashboard");
+        if (result.Value?.Occupancy is { ByFacility.Count: > 0 } loaded)
+        {
+            occupancy = loaded;
+        }
+        else
+        {
+            await OnUnavailable.InvokeAsync();
+        }
+    }
+
+    private static string Count(int value) => value.ToString("N0", Regional.Numbers);
+
+    private static string Number(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+}

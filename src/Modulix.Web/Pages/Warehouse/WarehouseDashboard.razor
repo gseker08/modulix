@@ -49,7 +49,7 @@
             }
             @if (d.Occupancy is { } o)
             {
-                <DashKpi Label="@Texts.Get("warehouse.dashboard.kpi.occupancy")" Icon="map-pin" Tone="teal" Value="@(o.Locations == 0 ? "—" : Percent(o.Occupied, o.Locations))"
+                <DashKpi Label="@Texts.Get("warehouse.dashboard.kpi.occupancy")" Icon="map-pin" Tone="teal" Value="@(o.Locations == 0 ? "—" : WarehouseLabels.Percent(o.Occupied, o.Locations))"
                          Detail="@(o.Locations == 0 ? Texts.Get("warehouse.dashboard.kpi.noLocations") : Texts.Get("warehouse.dashboard.kpi.occupied", Count(o.Occupied), Count(o.Locations)))" />
             }
             @if (d.StockItems is { } s)
@@ -167,9 +167,9 @@
                                         <small>@row.Code@(row.CustomsEnabled ? $" · {Texts.Get("warehouse.dashboard.occupancy.customs")}" : null) · @Texts.Get("warehouse.dashboard.occupancy.locations", Count(row.Occupied), Count(row.Locations))</small>
                                     </div>
                                     <div class="dash-meter" aria-hidden="true">
-                                        <i class="@(share >= HighOccupancy ? "chart-fill-2" : "chart-fill-0")" style="width:@share.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+                                        <i class="@(share >= WarehouseLabels.HighOccupancy ? "chart-fill-2" : "chart-fill-0")" style="width:@share.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
                                     </div>
-                                    <span class="dash-num">@Percent(row.Occupied, row.Locations)</span>
+                                    <span class="dash-num">@WarehouseLabels.Percent(row.Occupied, row.Locations)</span>
                                 </li>
                             }
                         </ul>
@@ -238,9 +238,12 @@
     private const string DraftCategory = "draft";
     private const string RegisteredCategory = "registered";
     private const string CancelledCategory = "cancelled";
-    private const decimal HighOccupancy = 85m;
 
     private static readonly int[] Periods = [7, 14, 30];
+
+    /// <summary>Ana sayfadaki tesis kartından gelen tesis süzgeci.</summary>
+    [SupplyParameterFromQuery(Name = "tesis")]
+    public Guid? FacilityQuery { get; set; }
 
     private sealed record FacilityOption(Guid Id, string Label);
 
@@ -264,6 +267,11 @@
 
         var list = await Api.GetAsync<RecordPageResponse>($"/api/records/{WarehouseAccess.FacilityEntityKey}?isActive=true&pageSize=200&sort=code");
         facilities = [.. (list.Value?.Items ?? []).Select(i => new FacilityOption(i.Id, $"{Text(i, "code")} · {Text(i, "name")}"))];
+        if (FacilityQuery is { } requested && facilities.Any(f => f.Id == requested))
+        {
+            facility = requested.ToString();
+        }
+
         await LoadAsync();
     }
 
@@ -300,9 +308,6 @@
         item.Values.TryGetPropertyValue(field, out var node) && node is not null ? node.ToString() : string.Empty;
 
     private static string Count(int value) => value.ToString("N0", Regional.Numbers);
-
-    private static string Percent(int part, int whole) =>
-        whole == 0 ? "—" : $"%{Math.Round(part / (decimal)whole * 100m).ToString("0", Regional.Numbers)}";
 
     private static int InCategory(WarehouseDeclarationSummaryDto declarations, string category) =>
         declarations.ByStatus.Where(s => s.Category == category).Sum(s => s.Count);
