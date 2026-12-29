@@ -87,5 +87,6 @@ public static class JourneyAutomation
                 AutomationSideEffect.Write,
                 SupportsDryRun: true)),
         ],
+        Templates = JourneyAutomationTemplates.All,
     };
 }

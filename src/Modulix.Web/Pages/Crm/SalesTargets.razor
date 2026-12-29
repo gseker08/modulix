@@ -59,7 +59,7 @@
                     </fieldset>
                 }
 
-                <div class="form-grid">
+                <div class="form-grid mb-3">
                     <div class="span-3">
                         <label class="form-label required" for="st-metric">@Texts.Get("crm.salesTargets.metric")</label>
                         <select id="st-metric" class="form-select" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.Metric" @bind:after="MetricChanged">
@@ -100,6 +100,27 @@
                             <FieldError Field="scopeUserId" Errors="errors" />
                         </div>
                     }
+                </div>
+                @* Dönem ayrı satırda, tutar ile para birimi onun altında birlikte durur (koşullu alanlar satırı kaydırmasın diye ayrı ızgara). *@
+                <div class="form-grid mb-3">
+                    <div class="span-3">
+                        <label class="form-label required" for="st-start">@Texts.Get("crm.salesTargets.periodStart")</label>
+                        <input id="st-start" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodStart" />
+                        <FieldError Field="periodStart" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label required" for="st-end">@Texts.Get("crm.salesTargets.periodEnd")</label>
+                        <input id="st-end" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodEnd" />
+                        <FieldError Field="periodEnd" Errors="errors" />
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label required" for="st-value">@(SalesTargetMetrics.IsAmount(form.Metric) ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
+                        <input id="st-value" class="form-control" type="number" min="0" step="@(SalesTargetMetrics.IsAmount(form.Metric) ? "any" : "1")" inputmode="@(SalesTargetMetrics.IsAmount(form.Metric) ? "decimal" : "numeric")"
+                               required aria-required="true" @bind="form.Value" />
+                        <FieldError Field="value" Errors="errors" />
+                    </div>
                     @if (SalesTargetMetrics.IsAmount(form.Metric))
                     {
                         <div class="span-3">
@@ -111,22 +132,6 @@
                             <FieldError Field="currency" Errors="errors" />
                         </div>
                     }
-                    <div class="span-3">
-                        <label class="form-label required" for="st-start">@Texts.Get("crm.salesTargets.periodStart")</label>
-                        <input id="st-start" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodStart" />
-                        <FieldError Field="periodStart" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="st-end">@Texts.Get("crm.salesTargets.periodEnd")</label>
-                        <input id="st-end" class="form-control" type="date" required aria-required="true" disabled="@(form.Id is not null)" @bind="form.PeriodEnd" />
-                        <FieldError Field="periodEnd" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label required" for="st-value">@(SalesTargetMetrics.IsAmount(form.Metric) ? Texts.Get("crm.salesTargets.valueAmount") : Texts.Get("crm.salesTargets.valueCount"))</label>
-                        <input id="st-value" class="form-control" type="number" min="0" step="@(SalesTargetMetrics.IsAmount(form.Metric) ? "any" : "1")" inputmode="@(SalesTargetMetrics.IsAmount(form.Metric) ? "decimal" : "numeric")"
-                               required aria-required="true" @bind="form.Value" />
-                        <FieldError Field="value" Errors="errors" />
-                    </div>
                     @if (form.Id is not null && ValueEdited)
                     {
                         <div class="span-12">

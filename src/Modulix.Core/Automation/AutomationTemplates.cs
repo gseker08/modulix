@@ -17,6 +17,12 @@ public sealed record AutomationTemplateView(
     bool Available,
     IReadOnlyList<AutomationIssue> Issues);
 
+/// <summary>Şablon kullanılırken koşula eklenecek eşitlik: kural tek bir kayda (ör. belirli bir sürece) bağlanır.</summary>
+public sealed record AutomationTemplateBinding(string? Field, string? Value);
+
+/// <summary>Şablon kullanımının isteğe bağlı ayarları: kural adı ve koşul bağı. İkisi de boşsa şablon olduğu gibi kopyalanır.</summary>
+public sealed record AutomationTemplateUse(string? Name, AutomationTemplateBinding? Binding);
+
 /// <summary>
 /// Modüllerin beyan ettiği başlangıç şablonları (ADR-0027, Dilim 3b). Şablon kullanmak <b>taslak</b> kural açar; taslak hiçbir
 /// koşulda çalışmaz, firma gözden geçirip kendisi yayınlar. Listeleme <c>core.automation.read</c>, kullanma <c>core.automation.manage</c>
@@ -31,7 +37,7 @@ public interface IAutomationTemplates
     /// Şablondan yeni taslak kural açar. Şablon bilinmiyorsa ya da modülü kapalıysa <c>null</c>; kullanıcı için kullanılamıyorsa
     /// (<see cref="AutomationTemplateView.Issues"/>) <see cref="AutomationRuleException"/>.
     /// </summary>
-    Task<AutomationRuleDetail?> UseAsync(string templateKey, CancellationToken cancellationToken);
+    Task<AutomationRuleDetail?> UseAsync(string templateKey, AutomationTemplateUse? use, CancellationToken cancellationToken);
 }
 
 public sealed class AutomationTemplateService(
@@ -40,6 +46,9 @@ public sealed class AutomationTemplateService(
     AutomationDefinitionValidator validator,
     IAutomationRuleService rules) : IAutomationTemplates
 {
+    /// <summary>Bağ değerinin (kimlik, kod) en çok uzunluğu.</summary>
+    public const int MaxBindingValueLength = 100;
+
     public async Task<IReadOnlyList<AutomationTemplateView>> ListAsync(CancellationToken cancellationToken)
     {
         var views = new List<AutomationTemplateView>();
@@ -54,7 +63,7 @@ public sealed class AutomationTemplateService(
         return views;
     }
 
-    public async Task<AutomationRuleDetail?> UseAsync(string templateKey, CancellationToken cancellationToken)
+    public async Task<AutomationRuleDetail?> UseAsync(string templateKey, AutomationTemplateUse? use, CancellationToken cancellationToken)
     {
         if (modules.FindAutomationTemplate(templateKey) is not { } found
             || await ViewAsync(found.ModuleKey, found.Template, cancellationToken) is not { } view)
@@ -68,14 +77,20 @@ public sealed class AutomationTemplateService(
         }
 
         var template = found.Template;
+        var definition = Clone(template.Definition);
+        if (use?.Binding is { } binding)
+        {
+            definition = Bind(template.EntityKey, definition, binding);
+        }
+
         var content = new AutomationVersionContent(
-            template.DisplayName,
+            string.IsNullOrWhiteSpace(use?.Name) ? template.DisplayName : use.Name.Trim(),
             template.Description,
             AutomationRuleVersion.DefaultPriority,
             StopProcessing: false,
             ActiveFrom: null,
             ActiveUntil: null,
-            Clone(template.Definition));
+            definition);
         return await rules.CreateAsync(found.ModuleKey, template.EntityKey, content, cancellationToken);
     }
 
@@ -117,6 +132,30 @@ public sealed class AutomationTemplateService(
         }
 
         return paths;
+    }
+
+    // Bağ yaprağı koşulun başına eklenir; şablonun "ve" grubu açılır ki düzenleyici koşulu düz liste olarak gösterebilsin.
+    private AutomationDefinition Bind(string entityKey, AutomationDefinition definition, AutomationTemplateBinding binding)
+    {
+        if (modules.AutomationFieldsOf(entityKey).FirstOrDefault(f => f.Key == binding.Field) is not { Type: AutomationFieldType.Text } field)
+        {
+            throw new AutomationRuleException("Bağlanacak alan bu şablonun kayıt türünde tanımlı bir metin alanı olmalı.");
+        }
+
+        var value = binding.Value?.Trim();
+        if (string.IsNullOrEmpty(value) || value.Length > MaxBindingValueLength)
+        {
+            throw new AutomationRuleException($"Bağlanacak değer 1-{MaxBindingValueLength} karakter olmalı.");
+        }
+
+        var leaf = new ConditionLeaf(field.Key, AutomationOperator.Eq, [value]);
+        ConditionNode condition = definition.Condition switch
+        {
+            null => leaf,
+            ConditionGroup { Logic: ConditionLogic.And } group => new ConditionGroup(ConditionLogic.And, [leaf, .. group.Items]),
+            { } other => new ConditionGroup(ConditionLogic.And, [leaf, other]),
+        };
+        return definition with { Condition = condition };
     }
 
     // Beyandaki JsonObject düğümleri paylaşılan sabittir; kurala kopyalanırken yeni ağaç kurulur.

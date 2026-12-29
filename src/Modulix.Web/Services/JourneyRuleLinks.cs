@@ -21,6 +21,30 @@ public static class JourneyRuleLinks
 
     public const string JourneyField = "marketing.journey-enrollment.journeyId";
 
+    public const string EnteredEvent = "marketing.journey.entered";
+
+    /// <summary>Yolculuğun Kurallar sekmesi; bu yolculuk için kural kuran ekranlar buraya döner.</summary>
+    public static string RulesPath(Guid journeyId) => $"pazarlama/yolculuklar/{journeyId}?sekme=kurallar";
+
+    /// <summary>Yeni kuralın ön dolu tanımı: "yolculuğa girildi" tetikleyicisi ve bu yolculuğa bağlayan koşul.</summary>
+    public static EditorDefinition NewDefinition(Guid journeyId) => new()
+    {
+        Trigger = new EditorTrigger { Type = EditorTrigger.DomainEvent, EventKey = EnteredEvent },
+        Condition = new EditorCondition { Leaves = [new EditorLeaf { Field = JourneyField, Values = [journeyId.ToString()] }] },
+    };
+
+    /// <summary>Şablonu bu yolculuğa bağlı kullanma isteği; yolculuk adı biliniyorsa kural adının başına yazılır.</summary>
+    public static UseAutomationTemplateRequest UseRequest(Guid journeyId, string? journeyName, string templateName)
+    {
+        var name = string.IsNullOrWhiteSpace(journeyName) ? templateName : $"{journeyName}: {templateName}";
+        return new UseAutomationTemplateRequest(
+            name.Length > MaxRuleNameLength ? name[..MaxRuleNameLength] : name,
+            new AutomationTemplateBindingDto(JourneyField, journeyId.ToString()));
+    }
+
+    // Sunucudaki kural adı sınırıyla aynıdır.
+    private const int MaxRuleNameLength = 200;
+
     /// <summary>Kural türü yolculuk kaydı mı? Yalnızca öyle kurallar yolculuğa bağlanabilir.</summary>
     public static bool IsJourneyRule(AutomationRuleSummaryDto rule) => rule.EntityKey == EntityKey;
 
