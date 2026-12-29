@@ -46,7 +46,10 @@ internal sealed class CrmCampaignResponders(IRecordPipeline pipeline, IModuleDat
         var visible = await pipeline.QueryAsync(query, cancellationToken);
         if (!visible.IsSuccess)
         {
-            return new HashSet<Guid>();
+            // CRM okuma izni ya da lisansı yoksa ortak kayıt denetimi geçerlidir; beklenmeyen başka hatada kayıtlar gizli sayılır.
+            return visible.Error!.Code is RecordErrorCode.PermissionDenied or RecordErrorCode.FeatureNotLicensed or RecordErrorCode.UnknownEntity
+                ? new HashSet<Guid>()
+                : hidden;
         }
 
         foreach (var item in visible.Value!.Items)
