@@ -49,7 +49,15 @@ public sealed record QuoteDto(
     DateTimeOffset? DecidedAt,
     string? CustomerNameSnapshot,
     List<QuoteScopeItemDto>? ServiceScopeSnapshot = null,
-    JsonObject? Custom = null);
+    JsonObject? Custom = null,
+    List<QuoteDiscountPolicyDto>? DiscountPolicies = null,
+    decimal PolicyDiscountTotal = 0m,
+    bool PolicyCapApplied = false,
+    decimal PolicyAmountShortfall = 0m);
+
+/// <summary>Teklife kopyalanmış indirim politikası (yüzde ya da tutar). Onay eşiği ve azami toplam yüzdesi yanıtta yer almaz.</summary>
+public sealed record QuoteDiscountPolicyDto(
+    Guid PolicyId, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable);
 
 /// <summary>Teklifin sunum anında sabitlenen hizmet kapsamı öğesi: faaliyet kodu ve o andaki adı (ADR-0029 Dilim F3).</summary>
 public sealed record QuoteScopeItemDto(string Code, string Name);
@@ -76,7 +84,8 @@ public sealed record SaveQuoteRequest(
     string? CommercialTerms = null,
     string? InternalNotes = null,
     long? Version = null,
-    JsonObject? Custom = null);
+    JsonObject? Custom = null,
+    IReadOnlyList<Guid>? DiscountPolicyIds = null);
 
 public sealed record QuoteLineDto(
     Guid Id,
@@ -120,7 +129,8 @@ public sealed record QuoteLineDto(
     string? VolumeDiscountListName = null,
     decimal VolumeDiscountPercent = 0m,
     decimal VolumeDiscountUnitAmount = 0m,
-    decimal VolumeDiscount = 0m);
+    decimal VolumeDiscount = 0m,
+    decimal PolicyDiscount = 0m);
 
 /// <summary>UnitPrice boşsa ürün satırında fiyat listeden sunucuca hesaplanır; dolu ve listeden farklıysa elle fiyat izni gerekir.</summary>
 public sealed record SaveQuoteLineRequest(

@@ -57,7 +57,8 @@ public sealed record QuoteLineResult(
     decimal Net,
     decimal Tax,
     decimal Gross,
-    string? RecurringPeriod);
+    string? RecurringPeriod,
+    decimal SystemDocumentShare = 0m);
 
 public sealed record QuoteTaxGroup(decimal RatePercent, decimal Net, decimal Tax, decimal Gross);
 
@@ -76,7 +77,8 @@ public sealed record QuoteCalculation(
     decimal ListTotal,
     decimal LineDiscountTotal,
     decimal DocumentDiscountTotal,
-    decimal OptionalNet);
+    decimal OptionalNet,
+    decimal SystemDocumentDiscountTotal = 0m);
 
 public static class QuoteErrors
 {
@@ -90,7 +92,8 @@ public static class QuoteErrors
 
 /// <summary>
 /// Teklif hesabının tek kaynağı (istemci toplamları doğru kabul edilmez). Sıra: satır tutarı (miktar × birim fiyat, yuvarlanır) →
-/// sistem (hacim) indirimi → elle satır indirimi → teklif geneli indirimi (satırlara indirim sonrası tutarla orantılı dağıtılır; yuvarlama farkı en büyük satıra,
+/// sistem (hacim ve yüzdeli politika) indirimi → elle satır indirimi → sistem belge indirimi (tutarlı politika; yalnız tek seferlik satırlar) →
+/// elle teklif geneli indirimi (satırlara indirim sonrası tutarla orantılı dağıtılır; yuvarlama farkı en büyük satıra,
 /// eşitte ilkine eklenir) → vergi (satır başına, oran gruplarına göre özetlenir). Vergi dahil modda tutar brüttür; net, brütten
 /// çıkarılır. Dahil edilenler: standart satırlar ve seçili opsiyonel/alternatifler; paket bileşenleri hiçbir zaman toplanmaz.
 /// Oranlar çağıran tarafından verilir; mevzuat sabiti yoktur.
@@ -99,7 +102,7 @@ public static class QuoteCalculator
 {
     public static QuoteCalculation Calculate(
         IReadOnlyList<QuoteLineInput> lines, QuotePolicy policy, QuoteDiscountKind documentDiscountKind = QuoteDiscountKind.None,
-        decimal documentDiscountValue = 0m)
+        decimal documentDiscountValue = 0m, decimal systemDocumentDiscount = 0m)
     {
         Validate(lines);
 
@@ -117,9 +120,16 @@ public static class QuoteCalculator
         var included = lines.Where(IsIncluded).ToList();
         // Genel indirim yalnızca indirime konu satırlara dağıtılır; hariç tutulan satır (ek ücret) toplama girer ama indirim almaz.
         var discountable = included.Where(l => !l.ExcludedFromDocumentDiscount).ToList();
-        decimal eligible = discountable.Sum(l => afterLine[l.Id].After);
+        // Sistem belge indirimi (tutarlı politika) yalnız tek seferlik satırlara dağıtılır ve kalan tutarı aşamaz; elle indirim kalan üzerinden hesaplanır.
+        var oneTime = discountable.Where(l => l.RecurringPeriod is null).ToList();
+        decimal oneTimeTotal = oneTime.Sum(l => afterLine[l.Id].After);
+        decimal systemDiscountTotal = MoneyRounding.Round(Math.Clamp(systemDocumentDiscount, 0m, oneTimeTotal));
+        var systemShares = Allocate(oneTime, afterLine, oneTimeTotal, systemDiscountTotal);
+        var remaining = discountable.ToDictionary(
+            l => l.Id, l => (afterLine[l.Id].List, afterLine[l.Id].Discount, After: afterLine[l.Id].After - systemShares.GetValueOrDefault(l.Id)));
+        decimal eligible = remaining.Values.Sum(a => a.After);
         decimal docDiscount = DocumentDiscountAmount(documentDiscountKind, documentDiscountValue, eligible);
-        var shares = Allocate(discountable, afterLine, eligible, docDiscount);
+        var shares = Allocate(discountable, remaining, eligible, docDiscount);
 
         var results = new List<QuoteLineResult>();
         foreach (QuoteLineInput line in lines)
@@ -136,8 +146,10 @@ public static class QuoteCalculator
             }
 
             decimal share = shares.GetValueOrDefault(line.Id);
-            LineAmounts amounts = LineTotals.Calculate(after - share, line.TaxRatePercent, policy.PriceIncludesTax);
-            results.Add(new QuoteLineResult(line.Id, true, list, discount, share, amounts.Net, amounts.Tax, amounts.Gross, line.RecurringPeriod));
+            decimal systemShare = systemShares.GetValueOrDefault(line.Id);
+            LineAmounts amounts = LineTotals.Calculate(after - systemShare - share, line.TaxRatePercent, policy.PriceIncludesTax);
+            results.Add(new QuoteLineResult(
+                line.Id, true, list, discount, systemShare + share, amounts.Net, amounts.Tax, amounts.Gross, line.RecurringPeriod, systemShare));
         }
 
         var includedResults = results.Where(r => r.Included).ToList();
@@ -161,7 +173,8 @@ public static class QuoteCalculator
 
         return new QuoteCalculation(
             results, taxGroups, Total(null), recurring,
-            included.Sum(l => afterLine[l.Id].List), included.Sum(l => afterLine[l.Id].Discount), docDiscount, optionalNet);
+            included.Sum(l => afterLine[l.Id].List), included.Sum(l => afterLine[l.Id].Discount), systemDiscountTotal + docDiscount, optionalNet,
+            systemDiscountTotal);
     }
 
     private static bool IsIncluded(QuoteLineInput line) => line.Role switch

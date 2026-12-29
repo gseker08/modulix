@@ -131,6 +131,7 @@ public static class QuoteLabels
         "ApprovalRejected" => "Onay reddedildi",
         "ChangesRequested" => "Değişiklik istendi",
         "ApprovalInvalidated" => "Onay geçersizleşti",
+        "DiscountPoliciesChanged" => "İndirim politikaları değişti",
         "Presented" => "Müşteriye sunuldu",
         "Accepted" => "Kabul kaydedildi",
         "Rejected" => "Ret kaydedildi",

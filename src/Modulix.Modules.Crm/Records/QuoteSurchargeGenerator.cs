@@ -79,8 +79,10 @@ internal static class QuoteSurchargeGenerator
         var manual = lines.Where(l => l.SourceRuleId is null).ToList();
         var existing = lines.Where(l => l.SourceRuleId is not null).ToList();
 
+        // Yüzdeli ek ücret tabanı hacim ve yüzdeli politika indirimi sonrasıdır; tutarlı politika tabana girmez.
+        var policyDiscount = QuotePolicyDiscount.Evaluate(QuotePolicyDiscount.Read(quote.DiscountPolicies), manual);
         var pass = QuoteCalculator.Calculate(
-            [.. manual.Select(QuoteTotals.ToInput)], new QuotePolicy(quote.PriceIncludesTax, quote.CalculationPolicyVersion));
+            [.. manual.Select(l => QuotePolicyDiscount.ToInput(l, policyDiscount))], new QuotePolicy(quote.PriceIncludesTax, quote.CalculationPolicyVersion));
         foreach (var line in manual)
         {
             var result = pass.Lines.Single(r => r.Id == line.StableKey);

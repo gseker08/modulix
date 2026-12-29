@@ -13153,6 +13153,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(5,2)")
                         .HasComputedColumnSql("CAST(CASE WHEN [ListTotal] <= 0 OR [DiscountTotal] <= 0 THEN 0 WHEN [DiscountTotal] >= [ListTotal] THEN 100 ELSE ROUND([DiscountTotal] * 100 / [ListTotal], 2) END AS decimal(5, 2))", false);
 
+                    b.Property<string>("DiscountPolicies")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal>("DiscountTotal")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -13208,6 +13211,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<string>("PaymentTerms")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
+
+                    b.Property<decimal>("PolicyDiscountTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTimeOffset?>("PresentedAt")
                         .HasColumnType("datetimeoffset");
@@ -13714,6 +13721,10 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("ParentStableKey")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("PolicyDiscount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("Position")
                         .HasColumnType("int");
