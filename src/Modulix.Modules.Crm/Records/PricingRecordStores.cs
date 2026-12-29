@@ -167,6 +167,19 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         {
             errors.Add(new RecordFieldError("segment", CrmMessages.Pricing.SegmentRequired));
         }
+        else if (entity.Scope == PricingRules.ScopeSegment && !string.Equals(stored?.Segment, entity.Segment, StringComparison.Ordinal))
+        {
+            // Yalnız yeni yazılan değer müşteri grubu listesinden denetlenir; kayıtta duran eski serbest metin korunur.
+            var choice = (await Context.ChoiceLists.GetAsync(CrmModule.Lists.CustomerGroup, cancellationToken)).Find(entity.Segment!);
+            if (choice is null || !choice.Active)
+            {
+                errors.Add(new RecordFieldError("segment", choice is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired));
+            }
+            else
+            {
+                entity.Segment = choice.Key;
+            }
+        }
 
         if (entity.Scope != PricingRules.ScopeCustomer)
         {

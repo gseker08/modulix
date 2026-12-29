@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Modulix.Modules.Crm;
 using static Modulix.Api.Development.Demo.BoyssCrmData;
 
 namespace Modulix.Api.Development.Demo;
@@ -59,7 +60,8 @@ internal sealed partial class CrmDemoRun
         }
 
         // Kış kampanyası: liste fiyatının %95'i, kampanya segmentindeki müşterilere.
-        Guid campaign = await CreateListAsync(api, "Kış Dönemi Kampanya Fiyatları (USD)", "USD", "Segment", segment: "kampanya", from: yearStart);
+        string campaignGroup = await OperationsDemoHelper.EnsureChoiceAsync(context.Api, CrmModule.Lists.CustomerGroup, "Kampanya", null, ct);
+        Guid campaign = await CreateListAsync(api, "Kış Dönemi Kampanya Fiyatları (USD)", "USD", "Segment", segment: campaignGroup, from: yearStart);
         foreach (string code in new[] { Lldpe, PpHomo, Hdpe, Dotp, TiO2, KarbonSiyahi })
         {
             await CreateAsync(api, "crm.price-list-item", new JsonObject

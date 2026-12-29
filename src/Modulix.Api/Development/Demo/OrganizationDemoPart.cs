@@ -545,6 +545,7 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
         {
             "acme" => Acme,
             "boyss" => Boyss,
+            "seker" => Seker,
             _ => Beta,
         };
 
@@ -570,6 +571,20 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
             ],
             "Sürücü Koordinatörü (salt okuma)", ["logistics.shipments", "logistics.trips", "logistics.drivers"], ["karayolu-tasimaciligi"],
             ["kara-tasimaciligi"], "Yıllık sevkiyat adedi (tahmini)", "Lojistik fuarı (LogiTrans)");
+
+        // Şeker Lojistik: Acme'nin kuruluş düzeni (ekip üyeleri yerine geçen üyelerle çözülür); unvan, vergi numarası, adres ve telefon uydurmadır.
+        private static readonly Setup Seker = Acme with
+        {
+            LegalName = "Şeker Lojistik ve Depolama Hizmetleri A.Ş.",
+            TaxOffice = "Gebze",
+            TaxNumber = "1750066914",
+            Address = "Pelitli Mah. Nakliyeciler Cad. No: 18\nGebze / Kocaeli",
+            Phone = "0262 555 80 80",
+            Email = "info@sekerlojistik.demo",
+            Logo = (71, 85, 105),
+            Branches = ["Gebze Merkez", "Dilovası Antrepo", "İzmir Liman Ofisi"],
+            FieldMembers = ["ridvan"],
+        };
 
         // Boyss Petrokimya: merkez ofis Ümraniye'de, stok Tuzla ve Çayırova'daki depolarda (firmanın web sitesindeki genel bilgi);
         // vergi numarası, telefon ve e-posta uydurmadır (vergi numarası rastgele üretildi, yalnızca denetim hanesi geçerlidir; firmanın gerçek numarası değildir).

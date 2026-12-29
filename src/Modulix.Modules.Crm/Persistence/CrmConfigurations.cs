@@ -39,6 +39,9 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.Property(c => c.Industry).HasMaxLength(Company.IndustryMaxLength);
         builder.Property(c => c.Status).HasMaxLength(ChoiceValueKeys.MaxLength).IsRequired();
         builder.Property(c => c.Source).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.CustomerGroup).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.SalesChannel).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.SizeBand).HasMaxLength(ChoiceValueKeys.MaxLength);
         builder.Property(c => c.Tags).HasMaxLength(Company.TagsMaxLength);
         builder.Property(c => c.Notes).HasMaxLength(Company.NotesMaxLength);
         builder.HasIndex(c => new { c.TenantId, c.OwnerId });

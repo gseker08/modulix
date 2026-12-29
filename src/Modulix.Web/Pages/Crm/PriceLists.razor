@@ -77,7 +77,13 @@
                     {
                         <div>
                             <label class="form-label" for="segment">@Texts.Get("crm.priceLists.field.segment")</label>
-                            <input id="segment" class="form-control" maxlength="100" @bind="form.Segment" />
+                            <select id="segment" class="form-select" @bind="form.Segment">
+                                <option value="">—</option>
+                                @foreach (var group in PricingLabels.CustomerGroups(customerGroups, [form.StoredSegment]))
+                                {
+                                    <option value="@group.Key">@group.Label</option>
+                                }
+                            </select>
                             <FieldError Field="segment" Errors="errors" />
                         </div>
                     }
@@ -408,6 +414,7 @@
     private string? search;
     private CrmPage<PriceListDto>? page;
     private List<CompanyDto> companies = [];
+    private ChoiceListDto? customerGroups;
     private List<ProductDto> products = [];
     private List<DiscountListDto> discountLists = [];
     private PriceListDto? opened;
@@ -445,6 +452,8 @@
         if (Session.Can(CrmAccess.PricesRead))
         {
             await views.LoadAsync();
+            var choiceLists = await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists");
+            customerGroups = choiceLists.Value?.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup);
             await LoadAsync(1);
         }
     }
@@ -525,7 +534,7 @@
     {
         "name" => @<text>@list.Name</text>,
         "status" => @<span class="badge status-@PricingLabels.ListBadge(list.Status)">@PricingLabels.Label(PricingLabels.ListStatuses, list.Status)</span>,
-        "scope" => @<text>@PricingLabels.Label(PricingLabels.Scopes, list.Scope)@(list.Segment is null ? null : $" · {list.Segment}")@(CompanyName(list.CompanyId))</text>,
+        "scope" => @<text>@PricingLabels.Label(PricingLabels.Scopes, list.Scope)@(list.Segment is null ? null : $" · {PricingLabels.CustomerGroupLabel(customerGroups, list.Segment)}")@(CompanyName(list.CompanyId))</text>,
         "currency" => @<text>@list.Currency</text>,
         "period" => @<text>@Period(list)</text>,
         "validTo" => @<text>@(list.ValidTo is { } to ? to.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—")</text>,
@@ -600,7 +609,7 @@
         form = new ListForm
         {
             Id = list.Id, Version = list.Version, Name = list.Name, Currency = list.Currency, Scope = list.Scope, CompanyId = list.CompanyId,
-            Segment = list.Segment, TierMethod = list.TierMethod, Status = list.Status,
+            Segment = list.Segment, StoredSegment = list.Segment, TierMethod = list.TierMethod, Status = list.Status,
             ValidFrom = list.ValidFrom?.LocalDateTime, ValidTo = list.ValidTo?.LocalDateTime,
         };
         tabs.Select("form-genel");
@@ -872,6 +881,9 @@
         public Guid? CompanyId { get; set; }
 
         public string? Segment { get; set; }
+
+        // Kayıtta duran değer: listede olmasa da seçeneklerde kalır.
+        public string? StoredSegment { get; init; }
 
         public string TierMethod { get; set; } = "Volume";
 

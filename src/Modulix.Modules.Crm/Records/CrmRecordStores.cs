@@ -49,6 +49,9 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         Field.ReadOnly<Company>("legacyIndustry", c => c.Industry),
         Field.ListChoice<Company>("status", CrmModule.Lists.CompanyStatus, c => c.Status, (c, v) => c.Status = v!),
         Field.ListChoice<Company>("source", CrmModule.Lists.CompanySource, c => c.Source, (c, v) => c.Source = v, required: false),
+        Field.ListChoice<Company>("customerGroup", CrmModule.Lists.CustomerGroup, c => c.CustomerGroup, (c, v) => c.CustomerGroup = v, required: false),
+        Field.ListChoice<Company>("salesChannel", CrmModule.Lists.SalesChannel, c => c.SalesChannel, (c, v) => c.SalesChannel = v, required: false),
+        Field.ListChoice<Company>("sizeBand", CrmModule.Lists.CompanySize, c => c.SizeBand, (c, v) => c.SizeBand = v, required: false),
         Field.Text<Company>("tags", Company.TagsMaxLength, c => c.Tags, (c, v) => c.Tags = v),
         Field.Owner<Company>(OwnerField, c => c.OwnerId, (c, v) => c.OwnerId = v),
         Field.Text<Company>("notes", Company.NotesMaxLength, c => c.Notes, (c, v) => c.Notes = v),
@@ -86,6 +89,12 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         {
             ["status"] = async (q, v, ctx, ct) =>
                 await FilterValue.ChoiceAsync(v, CrmModule.Lists.CompanyStatus, ctx, ct) is { } status ? q.Where(c => c.Status == status) : null,
+            ["customerGroup"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.CustomerGroup, ctx, ct) is { } group ? q.Where(c => c.CustomerGroup == group) : null,
+            ["salesChannel"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.SalesChannel, ctx, ct) is { } channel ? q.Where(c => c.SalesChannel == channel) : null,
+            ["sizeBand"] = async (q, v, ctx, ct) =>
+                await FilterValue.ChoiceAsync(v, CrmModule.Lists.CompanySize, ctx, ct) is { } size ? q.Where(c => c.SizeBand == size) : null,
         };
 
     protected override IQueryable<Company> Load(IQueryable<Company> source) => source.Include(c => c.Party).ThenInclude(p => p.Industry);
