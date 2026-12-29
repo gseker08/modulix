@@ -16,7 +16,7 @@ public sealed record ReportMeta(DateOnly From, DateOnly To, string Granularity, 
 
 public sealed record CountItem(string Key, int Count, string DrillDown);
 
-public sealed record VolumePoint(DateOnly Bucket, int Created);
+public sealed record VolumePoint(DateOnly Bucket, int Created, string DrillDown);
 
 public sealed record VolumeSection(int Total, IReadOnlyList<VolumePoint> Series, IReadOnlyList<CountItem> ByStatus, IReadOnlyList<CountItem> ByType, IReadOnlyList<CountItem> ByChannel, IReadOnlyList<CountItem> ByPriority, string DrillDown);
 
@@ -34,8 +34,12 @@ public sealed record ReopenSection(int Resolved, int Reopened, double? RatePerce
 
 public sealed record CsatSection(int Sent, int NotSent, int Answered, double? ResponseRatePercent, double? AverageRating, IReadOnlyList<CountItem> Distribution, int Low, bool SmallSample, string DrillDown);
 
+/// <summary>Seçilen dönemle aynı uzunlukta, hemen önceki dönemin değerleri. Süreler takvim dakikasıdır; o dönemde veri yoksa değer boştur.</summary>
+public sealed record ReportComparison(
+    DateOnly PreviousFrom, DateOnly PreviousTo, int Created, double? FirstResponseMedianMinutes, double? ResolutionMedianMinutes, double? ResolutionCompliancePercent, double? AverageRating);
+
 public sealed record ReportOverview(
-    ReportMeta Meta, VolumeSection Volume, BacklogSection Backlog, TimesSection Times, IReadOnlyList<SlaSection> Sla, ReopenSection Reopen, CsatSection Csat);
+    ReportMeta Meta, VolumeSection Volume, BacklogSection Backlog, TimesSection Times, IReadOnlyList<SlaSection> Sla, ReopenSection Reopen, CsatSection Csat, ReportComparison? Comparison = null);
 
 public sealed record RecurringCause(string Cause, int Count, DateTimeOffset FirstAt, DateTimeOffset LastAt, IReadOnlyList<CountItem> Categories, IReadOnlyList<Guid> TicketIds, string DrillDown);
 
@@ -97,20 +101,30 @@ internal sealed class SupportReports(IRecordPipeline pipeline, SupportStoreConte
             return RecordResult<ReportOverview>.Fail(open.Error.Code, open.Error.Message, open.Error.FieldErrors);
         }
 
+        // Önceki dönem: aynı uzunlukta, hemen önceki günler; aynı boru hattı okuması (izin, kapsam ve süzgeçler).
+        var previousTo = from.AddDays(-1);
+        var previousFrom = previousTo.AddDays(from.DayNumber - to.DayNumber);
+        var previous = await FetchAsync(Merge(passthrough, ("createdFrom", Day(previousFrom)), ("createdTo", Day(previousTo))), cancellationToken);
+        if (previous.Error is not null)
+        {
+            return RecordResult<ReportOverview>.Fail(previous.Error.Code, previous.Error.Message, previous.Error.FieldErrors);
+        }
+
         var rows = cohort.Rows;
         var ids = rows.Select(r => r.Id).ToList();
         var instances = await InstancesAsync(ids, cancellationToken);
         var surveys = await SurveysAsync(ids, cancellationToken);
 
-        var meta = new ReportMeta(from, to, granularity, rows.Count, cohort.Truncated || open.Truncated, "Europe/Istanbul", now);
+        var meta = new ReportMeta(from, to, granularity, rows.Count, cohort.Truncated || open.Truncated || previous.Truncated, "Europe/Istanbul", now);
         var overview = new ReportOverview(
             meta,
-            Volume(rows, from, to, granularity, baseFilter),
+            Volume(rows, from, to, granularity, baseFilter, passthrough),
             Backlog(open.Rows, now, passthrough),
             Times(rows, instances),
             [Sla(SlaMetric.FirstResponse, instances, baseFilter), Sla(SlaMetric.Resolution, instances, baseFilter)],
             Reopen(rows, baseFilter),
-            Csat(surveys, baseFilter));
+            Csat(surveys, baseFilter),
+            await CompareAsync(previous.Rows, previousFrom, previousTo, cancellationToken));
         return RecordResult<ReportOverview>.Ok(overview);
     }
 
@@ -195,13 +209,29 @@ internal sealed class SupportReports(IRecordPipeline pipeline, SupportStoreConte
 
     // ---- Bölümler
 
-    private static VolumeSection Volume(List<Row> rows, DateOnly from, DateOnly to, string granularity, string baseFilter)
+    /// <summary>Önceki dönemin değerleri, güncel dönemle aynı hesaplardan geçer.</summary>
+    private async Task<ReportComparison> CompareAsync(List<Row> rows, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var ids = rows.Select(r => r.Id).ToList();
+        var instances = await InstancesAsync(ids, cancellationToken);
+        var times = Times(rows, instances);
+        return new ReportComparison(
+            from, to, rows.Count, times.FirstResponseCalendar.Median, times.ResolutionCalendar.Median,
+            Sla(SlaMetric.Resolution, instances, string.Empty).CompliancePercent,
+            Csat(await SurveysAsync(ids, cancellationToken), string.Empty).AverageRating);
+    }
+
+    private static VolumeSection Volume(
+        List<Row> rows, DateOnly from, DateOnly to, string granularity, string baseFilter, IReadOnlyDictionary<string, string> passthrough)
     {
         var counts = rows.GroupBy(r => ReportPeriod.Bucket(ReportPeriod.LocalDate(r.CreatedAt), granularity)).ToDictionary(g => g.Key, g => g.Count());
         var series = new List<VolumePoint>();
         for (var bucket = ReportPeriod.Bucket(from, granularity); bucket <= to; bucket = Next(bucket, granularity))
         {
-            series.Add(new VolumePoint(bucket, counts.GetValueOrDefault(bucket)));
+            // Kırılım, dilimin rapor dönemi içinde kalan günleridir (ilk ve son hafta/ay kırpılır).
+            var first = bucket < from ? from : bucket;
+            var last = Next(bucket, granularity).AddDays(-1);
+            series.Add(new VolumePoint(bucket, counts.GetValueOrDefault(bucket), BaseDrill(first, last > to ? to : last, passthrough)));
         }
 
         IReadOnlyList<CountItem> By(Func<Row, string> key, string filterName) =>

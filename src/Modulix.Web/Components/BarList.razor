@@ -1,0 +1,44 @@
+@using System.Globalization
+@* Dağılım çubuk satırları (docs/design-system/component-catalog.md → BarList): etiket, çubuk, sayı ve toplam içindeki yüzde.
+   Href verilen satır bağlantıdır (aynı sayıyı veren listeyi açar). *@
+@{
+    var max = Items.Count == 0 ? 0 : Items.Max(i => i.Count);
+}
+<ul class="bar-list" aria-label="@Title">
+    @foreach (var item in Items)
+    {
+        <li>
+            @if (item.Href is { } href)
+            {
+                <a class="bar-row" href="@href" title="@item.Label">@Row(item, max)</a>
+            }
+            else
+            {
+                <div class="bar-row" title="@item.Label">@Row(item, max)</div>
+            }
+        </li>
+    }
+</ul>
+
+@code {
+    public sealed record Item(string Label, int Count, string? Href = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Yüzdenin paydası.</summary>
+    [Parameter, EditorRequired] public int Total { get; set; }
+
+    private RenderFragment Row(Item item, int max)
+    {
+        // Değeri olan çubuk görünür kalsın diye en az %2; sıfır değer çubuksuz kalır.
+        var width = max > 0 && item.Count > 0 ? Math.Max(2d, item.Count * 100d / max) : 0d;
+        var share = Total > 0 ? Math.Round(item.Count * 100d / Total, MidpointRounding.AwayFromZero) : 0d;
+        return @<text>
+            <span class="bar-label">@item.Label</span>
+            <span class="bar-track" aria-hidden="true"><span class="bar-fill chart-bg-c0" style="width:@width.ToString("0.#", CultureInfo.InvariantCulture)%"></span></span>
+            <span class="bar-value"><strong>@item.Count</strong> <small>@Texts.Get("support.percent", share)</small></span>
+        </text>;
+    }
+}
