@@ -57,7 +57,7 @@
             </div>
             <div>
                 <label class="form-label" for="company">@Texts.Get("crm.priceCalculator.field.company")</label>
-                <select id="company" class="form-select" @bind="form.CompanyId">
+                <select id="company" class="form-select" @bind:get="form.CompanyId" @bind:set="OnCompanyChanged">
                     <option value="">—</option>
                     @foreach (var company in companies)
                     {
@@ -69,11 +69,16 @@
                 <label class="form-label" for="segment">@Texts.Get("crm.priceCalculator.field.segment")</label>
                 <select id="segment" class="form-select" @bind="form.Segment">
                     <option value="">—</option>
-                    @foreach (var group in PricingLabels.CustomerGroups(customerGroups, lists.Select(l => l.Segment)))
+                    @* Firmanın grubu başta: seçeneğin değeri firmadaki anahtarla birebir aynı olsun. *@
+                    @foreach (var group in PricingLabels.CustomerGroups(customerGroups, lists.Select(l => l.Segment).Prepend(GroupOf(form.CompanyId))))
                     {
                         <option value="@group.Key">@group.Label</option>
                     }
                 </select>
+                @if (form.Segment is not null && form.Segment == GroupOf(form.CompanyId))
+                {
+                    <small class="form-text text-muted">@Texts.Get("crm.priceCalculator.segmentFromCompany")</small>
+                }
             </div>
             <div>
                 <label class="form-label" for="manual">@Texts.Get("crm.priceCalculator.field.manual")</label>
@@ -230,6 +235,20 @@
         lastProductId = form.ProductId;
         form.UnitId = null;
         ClearResult();
+    }
+
+    private string? GroupOf(Guid? companyId) => companies.FirstOrDefault(c => c.Id == companyId)?.CustomerGroup;
+
+    // Firma değişince grubu gelir; önceki firmadan gelmiş değer temizlenir, elle seçilmiş değer grupsuz firmada korunur.
+    private void OnCompanyChanged(Guid? companyId)
+    {
+        bool fromCompany = form.Segment is not null && form.Segment == GroupOf(form.CompanyId);
+        form.CompanyId = companyId;
+        string? group = GroupOf(companyId);
+        if (group is not null || fromCompany)
+        {
+            form.Segment = group;
+        }
     }
 
     private void Reset()

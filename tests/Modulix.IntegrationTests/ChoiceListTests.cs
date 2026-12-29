@@ -31,7 +31,7 @@ public class ChoiceListTests(ModulixApiFactory factory) : IClassFixture<ModulixA
         var lists = (await adminClient.GetFromJsonAsync<List<ChoiceListDto>>("/api/customization/lists"))!;
         // Core listeleri (belge türü: ADR-0038 K3; yer türü: ADR-0045 K1) her firmada vardır ve önce gelir; ardından CRM listeleri.
         Assert.Equal(
-            ["core.credential-type", "core.place-kind", CrmLists.OpportunityStage, CrmLists.OpportunityType, CrmLists.OpportunityLossReason, CrmLists.CompanyStatus, CrmLists.CompanySource, CrmLists.CustomerGroup, CrmLists.ActivityType, CrmLeadLists.Source, CrmLeadLists.DisqualificationReason],
+            ["core.credential-type", "core.place-kind", CrmLists.OpportunityStage, CrmLists.OpportunityType, CrmLists.OpportunityLossReason, CrmLists.CompanyStatus, CrmLists.CompanySource, CrmLists.CustomerGroup, CrmLists.SalesChannel, CrmLists.CompanySize, CrmLists.ActivityType, CrmLeadLists.Source, CrmLeadLists.DisqualificationReason],
             lists.Select(l => l.Key));
         var stages = lists.Single(l => l.Key == CrmLists.OpportunityStage);
         Assert.False(stages.Customized);

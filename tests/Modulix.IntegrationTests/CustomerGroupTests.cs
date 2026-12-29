@@ -17,6 +17,7 @@ namespace Modulix.IntegrationTests;
 public class CustomerGroupTests(ModulixApiFactory factory) : IClassFixture<ModulixApiFactory>
 {
     private const string Lists = "/api/crm/price-lists";
+    private const string Companies = "/api/crm/companies";
 
     [Fact]
     public async Task Group_price_applies_for_the_selected_group()
@@ -135,6 +136,83 @@ public class CustomerGroupTests(ModulixApiFactory factory) : IClassFixture<Modul
         using var reader = await LoginAsync(s.Reader);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await CreateAsync(reader, "İzinsiz", "Bayi")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Company_group_is_used_when_the_request_has_no_group()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await NewProductAsync(admin);
+        await PublishWithPriceAsync(admin, await NewListAsync(admin, "Bayi listesi", "Bayi"), product.Id, 80m);
+        await PublishWithPriceAsync(admin, await NewListAsync(admin, "Kurumsal listesi", "Kurumsal"), product.Id, 60m);
+        var company = await PostAsync<CompanyDto>(admin, Companies, new SaveCompanyRequest(
+            "Bayi A.Ş.", CustomerGroup: "Bayi", SalesChannel: "ETicaret", SizeBand: "Orta"));
+        Assert.Equal(("Bayi", "ETicaret", "Orta"), (company.CustomerGroup, company.SalesChannel, company.SizeBand));
+
+        var price = await CalculateAsync(admin, new PriceCalculationRequestDto(product.Id, 1m, "TRY", CompanyId: company.Id));
+        Assert.Equal(80m, price.ListTotal);
+
+        // İstekteki grup firmanınkinden önce gelir.
+        var chosen = await CalculateAsync(admin, new PriceCalculationRequestDto(product.Id, 1m, "TRY", CompanyId: company.Id, Segment: "Kurumsal"));
+        Assert.Equal(60m, chosen.ListTotal);
+
+        // Liste seçilmemiş teklif satırı da firmanın grubuyla fiyatlanır.
+        var quote = await PostAsync<QuoteDto>(admin, "/api/crm/quotes", new SaveQuoteRequest("Teklif", company.Id));
+        var line = await PostAsync<QuoteLineDto>(admin, "/api/crm/quote-lines", new SaveQuoteLineRequest(quote.Id, ProductId: product.Id, Quantity: 1m));
+        Assert.Equal(80m, line.UnitPrice);
+
+        var filtered = await admin.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?customerGroup=Bayi&salesChannel=ETicaret&sizeBand=Orta");
+        Assert.Equal(company.Id, Assert.Single(filtered!.Items).Id);
+    }
+
+    [Fact]
+    public async Task Company_segmentation_rejects_unlisted_values_and_can_be_cleared()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+
+        foreach (var invalid in new[]
+        {
+            new SaveCompanyRequest("A", CustomerGroup: "hediye"),
+            new SaveCompanyRequest("B", SalesChannel: "Bayi"),
+            new SaveCompanyRequest("C", SizeBand: "Dev"),
+        })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync(Companies, invalid)).StatusCode);
+        }
+
+        var company = await PostAsync<CompanyDto>(admin, Companies, new SaveCompanyRequest("D", CustomerGroup: "Kurumsal"));
+        await RetireAsync(admin, "Kurumsal");
+
+        // Pasif değer taşıyan kayıtta korunur, yeni kayda atanamaz; boş gönderilince temizlenir.
+        var kept = await admin.PutAsJsonAsync($"{Companies}/{company.Id}", new SaveCompanyRequest("D2", CustomerGroup: "Kurumsal", Version: company.Version));
+        Assert.True(kept.StatusCode == HttpStatusCode.OK, await kept.Content.ReadAsStringAsync());
+        var current = (await kept.Content.ReadFromJsonAsync<CompanyDto>())!;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync(Companies, new SaveCompanyRequest("E", CustomerGroup: "Kurumsal"))).StatusCode);
+
+        var cleared = await admin.PutAsJsonAsync($"{Companies}/{company.Id}", new SaveCompanyRequest("D2", Version: current.Version));
+        Assert.True(cleared.StatusCode == HttpStatusCode.OK, await cleared.Content.ReadAsStringAsync());
+        Assert.Null((await cleared.Content.ReadFromJsonAsync<CompanyDto>())!.CustomerGroup);
+    }
+
+    [Fact]
+    public async Task Another_tenants_company_group_has_no_effect_and_writing_needs_permission()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        var company = await PostAsync<CompanyDto>(adminA, Companies, new SaveCompanyRequest("A firması", CustomerGroup: "Bayi"));
+
+        var product = await NewProductAsync(adminB);
+        await PublishWithPriceAsync(adminB, await NewListAsync(adminB, "B bayi listesi", "Bayi"), product.Id, 50m);
+        var response = await adminB.PostAsJsonAsync("/api/crm/pricing/calculate", new PriceCalculationRequestDto(product.Id, 1m, "TRY", CompanyId: company.Id));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Companies}/{company.Id}")).StatusCode);
+
+        using var reader = await LoginAsync(a.Reader);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Companies, new SaveCompanyRequest("İzinsiz", CustomerGroup: "Bayi"))).StatusCode);
     }
 
     private static async Task RetireAsync(HttpClient client, string key)

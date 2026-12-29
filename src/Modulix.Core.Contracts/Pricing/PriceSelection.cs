@@ -220,7 +220,7 @@ public static class PriceSelector
     {
         PriceListScope.Explicit => "açıkça seçilen liste",
         PriceListScope.Customer => "müşteriye özel liste",
-        PriceListScope.SegmentOrChannel => "segment/kanal listesi",
+        PriceListScope.SegmentOrChannel => "müşteri grubu listesi",
         _ => "tenant varsayılan listesi",
     };
 }

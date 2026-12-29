@@ -61,6 +61,13 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
 
         // 2) Fiyat seçimi: yalnızca yayımlanmış, para birimi uyumlu ve kapsamı eşleşen listeler.
         var segment = string.IsNullOrWhiteSpace(request.Segment) ? null : request.Segment.Trim();
+
+        // İstekte grup yoksa firmanın müşteri grubu kullanılır (tenant süzgeci sorguda geçerlidir). Açık liste seçiliyken gerekmez.
+        if (segment is null && request.PriceListId is null && request.CompanyId is { } companyId)
+        {
+            segment = await data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId).Select(c => c.CustomerGroup).SingleOrDefaultAsync(cancellationToken);
+        }
+
         var lists = await data.Set<PriceList>().AsNoTracking()
             .Where(l => l.Status == PricingRules.ListPublished && l.Currency == currency
                 && (l.Id == request.PriceListId

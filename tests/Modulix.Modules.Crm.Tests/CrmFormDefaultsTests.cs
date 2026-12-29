@@ -34,6 +34,14 @@ public class CrmFormDefaultsTests
     }
 
     [Fact]
+    public void Company_segmentation_section_sits_on_the_first_tab_after_basics()
+    {
+        var company = CrmForms.All.Single(f => f.EntityKey == CrmModule.Entities.Company);
+        Assert.Equal(["temel", "segmentasyon"], company.Sections.Where(s => s.Tab == company.Tabs[0].Key).Select(s => s.Key));
+        Assert.Equal(["industry", "customerGroup", "salesChannel", "sizeBand"], company.Fields.Where(f => f.Section == "segmentasyon").Select(f => f.Key));
+    }
+
+    [Fact]
     public void Required_and_fixed_identity_fields_stay_on_the_first_tab()
     {
         // Zorunlu kimlik alanları ilk sekmede olmalı: kullanıcı kayda başlarken eksik alanı gizli sekmede aramaz.
