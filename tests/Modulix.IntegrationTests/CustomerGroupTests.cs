@@ -322,7 +322,11 @@ public class CustomerGroupTests(ModulixApiFactory factory) : IClassFixture<Modul
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await adminA.GetAsync($"{Companies}?customerGroup=hediye")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await adminA.GetAsync($"{Companies}?salesChannel=Bayi")).StatusCode);
-        Assert.Empty((await adminB.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?customerGroup=Bayi"))!.Items);
+        // Tenant izolasyonu: B kendi bayisini görür, A'nınkini görmez (süzgeçte de sıralamada da).
+        await PostAsync<CompanyDto>(adminB, Companies, new SaveCompanyRequest("Bayi B Ltd.", CustomerGroup: "Bayi", SalesChannel: "BayiKanali"));
+        Assert.Equal("Bayi B Ltd.", Assert.Single((await adminB.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?customerGroup=Bayi"))!.Items).Name);
+        Assert.Equal("Bayi B Ltd.", Assert.Single((await adminB.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?sort=customerGroup"))!.Items).Name);
+        Assert.Equal("Bayi A.Ş.", Assert.Single((await adminA.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?customerGroup=Bayi"))!.Items).Name);
 
         using var reader = await LoginAsync(a.Reader);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"{Companies}?customerGroup=Bayi")).StatusCode);
