@@ -45,6 +45,7 @@ internal static class QuotePolicyDiscount
     public static List<Guid>? ParseIds(JsonArray array)
     {
         var ids = new List<Guid>();
+        var seen = new HashSet<Guid>();
         foreach (JsonNode? node in array)
         {
             if (node is not JsonValue value || value.GetValueKind() != JsonValueKind.String || !Guid.TryParse(value.GetValue<string>(), out Guid id))
@@ -52,7 +53,7 @@ internal static class QuotePolicyDiscount
                 return null;
             }
 
-            if (!ids.Contains(id))
+            if (seen.Add(id))
             {
                 ids.Add(id);
             }

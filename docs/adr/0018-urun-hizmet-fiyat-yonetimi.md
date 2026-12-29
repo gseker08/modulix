@@ -164,5 +164,5 @@ Yukarıdaki analiz tablosu ve "Yapılmayanlar" bölümü ilk dilim anındaki dur
 - Politika teklif başlığında seçilir ve teklife kopyalanır (`crm.Quotes.DiscountPolicies` JSON; migration `CrmQuoteDiscountPolicies`, yalnız kolon ekler). Fırsatta politika yoktur; politika koşullarının denetimi kapsam dışıdır.
 - Yüzdeliler hacim indirimi sonrası satır tutarına ardışık, tutarlılar tek seferlik satırlara paylaştırılarak uygulanır. Azami toplam yüzdesi (seçilenlerin en küçüğü) yalnız politika indirimlerini kırpar. Tutarlı politika tutarı elle genel indirimden önce düşüldüğü için elle tutar indirimi kalanı aşarsa istek 422 alır.
 - Onay eşiği (seçilenlerin en küçüğü) toplam indirim yüzdesiyle aşılırsa mevcut iç onay akışı işler; eşik değeri teklif yanıtına ve gerekçe metnine yazılmaz.
-- Politika indirimi satır indirimi alanlarında taşındığı için sipariş ve sözleşme tutarları değişmeden aktarılır. **Dikkat:** sözleşme onay kuralı en yüksek satır indirim yüzdesine baktığından, teklifteki politika indirimi sözleşme onayını da tetikleyebilir.
+- Sipariş ve sözleşme satırı tekliften net birim fiyatla (`Net / Quantity`) açıldığı için politika indirimi fiyata gömülü taşınır; tutarlar değişmeden aktarılır. Sözleşme satırı indirim yüzdesi almadığından teklifteki politika indirimi sözleşmenin "en yüksek satır indirimi" onay kuralını tetiklemez.
 
