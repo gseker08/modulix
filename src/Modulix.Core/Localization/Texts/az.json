@@ -19399,6 +19399,7 @@
   "crm.volume.otherDiscounts": "Digər endirimlər",
   "crm.quoteDetail.policy.add": "+ Siyasət əlavə et",
   "crm.quoteDetail.policy.remove": "{0} siyasətini sil",
+  "crm.quoteDetail.policy.removeConfirm": "Siyasət təklifdən silinsin?",
   "crm.quoteDetail.policy.column": "Siyasət endirimi",
   "crm.quoteDetail.policy.hint": "Bu gün qüvvədə olan və bu təklifin valyutasında ({0}) istifadə edilə bilən siyasətlər. Seçilənlər təklifə köçürülür; siyasət sonradan dəyişsə də bu təklif dəyişmir.",
   "crm.quoteDetail.policy.priority": "Prioritet {0}",

@@ -19399,6 +19399,7 @@
   "crm.volume.otherDiscounts": "Diğer indirimler",
   "crm.quoteDetail.policy.add": "+ Politika ekle",
   "crm.quoteDetail.policy.remove": "{0} politikasını kaldır",
+  "crm.quoteDetail.policy.removeConfirm": "Politika tekliften kaldırılsın mı?",
   "crm.quoteDetail.policy.column": "Politika indirimi",
   "crm.quoteDetail.policy.hint": "Bugün geçerli ve bu teklifin para biriminde ({0}) kullanılabilen politikalar. Seçilenler teklife kopyalanır; politika sonradan değişse de bu teklif değişmez.",
   "crm.quoteDetail.policy.priority": "Öncelik {0}",

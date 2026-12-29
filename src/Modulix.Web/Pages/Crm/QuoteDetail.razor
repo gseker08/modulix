@@ -526,13 +526,12 @@
                             <span class="form-label mb-0">@Texts.Get("crm.discountPolicies.title")</span>
                             @foreach (var policy in quote.DiscountPolicies ?? [])
                             {
-                                <span class="tag-chip" @key="policy.PolicyId">
-                                    @policy.Name @QuotePolicySelection.Value(policy.Percent, policy.Amount, policy.Currency)
+                                <span class="d-inline-flex align-items-center gap-1" @key="policy.PolicyId">
+                                    <span class="tag-chip">@policy.Name @QuotePolicySelection.Value(policy.Percent, policy.Amount, policy.Currency)</span>
                                     @if (CanEditPolicies)
                                     {
-                                        <button type="button" disabled="@busy" aria-label="@Texts.Get("crm.quoteDetail.policy.remove", policy.Name)" title="@Texts.Get("crm.quoteDetail.policy.remove", policy.Name)" @onclick="() => RemovePolicyAsync(policy.PolicyId)">
-                                            <AppIcon Name="x" Size="14" />
-                                        </button>
+                                        <ConfirmAction Icon="x" Disabled="@busy" AriaLabel="@Texts.Get("crm.quoteDetail.policy.remove", policy.Name)"
+                                                       Question="@Texts.Get("crm.quoteDetail.policy.removeConfirm")" OnConfirm="() => RemovePolicyAsync(policy.PolicyId)">@Texts.Get("crm.opp.remove")</ConfirmAction>
                                     }
                                 </span>
                             }
@@ -1125,7 +1124,8 @@
         }
     }
 
-    // Başlıkta kaydedilmemiş değişiklikler sunucuya gitmez ve ekranda korunur. Başarıda null, aksi halde gösterilecek ileti döner.
+    // Başlıkta kaydedilmemiş değişiklikler sunucuya gitmez; başarıda ekranda korunur, çakışmada sunucudaki güncel değerler yüklenir
+    // (eski form yeni sürümle kaydedilip başkasının değişikliğini ezmesin). Başarıda null, aksi halde gösterilecek ileti döner.
     private async Task<string?> SavePoliciesAsync(IReadOnlyList<Guid> ids)
     {
         if (busy || quote is not { } current) { return null; }
@@ -1134,7 +1134,7 @@
         bool conflict = result.Status == System.Net.HttpStatusCode.Conflict;
         if (result.IsSuccess || conflict)
         {
-            QuoteForm? unsaved = dirty ? form : null;
+            QuoteForm? unsaved = dirty && !conflict ? form : null;
             await LoadAsync(current.Id);
             if (unsaved is not null)
             {
@@ -1153,7 +1153,7 @@
 
         if (conflict)
         {
-            return Texts.Get("crm.quoteDetail.conflictRetry", result.Error);
+            return Texts.Get("crm.quoteDetail.conflictReloaded", result.Error);
         }
 
         return result.FieldErrors.TryGetValue("discountPolicyIds", out string[]? messages) ? string.Join(" ", messages) : result.Error;

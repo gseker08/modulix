@@ -19399,6 +19399,7 @@
   "crm.volume.otherDiscounts": "Other discounts",
   "crm.quoteDetail.policy.add": "+ Add policy",
   "crm.quoteDetail.policy.remove": "Remove policy {0}",
+  "crm.quoteDetail.policy.removeConfirm": "Remove the policy from the quote?",
   "crm.quoteDetail.policy.column": "Policy discount",
   "crm.quoteDetail.policy.hint": "Policies valid today and usable in this quote's currency ({0}). Selected policies are copied to the quote; later changes to a policy do not change this quote.",
   "crm.quoteDetail.policy.priority": "Priority {0}",

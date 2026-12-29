@@ -26,6 +26,7 @@ internal static class QuotePolicyDiscount
     public const int MaxPolicies = 10;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly System.Globalization.NumberFormatInfo Numbers = new() { NumberDecimalSeparator = "," };
 
     /// <param name="PercentShares">Satırın kararlı anahtarına göre yüzdeli politika indirimi.</param>
     /// <param name="RequestedAmount">Tutarlı politikaların toplamı.</param>
@@ -110,8 +111,6 @@ internal static class QuotePolicyDiscount
     /// İç onay gerekçesi: kopyalardaki en küçük onay eşiği toplam indirim yüzdesiyle aşılmışsa politika adlarıyla metin, aşılmamışsa (eşitlik dahil)
     /// null. Eşik değeri metne yazılmaz; teklifi okuyan herkese açılmaz.
     /// </summary>
-    private static readonly System.Globalization.NumberFormatInfo Numbers = new() { NumberDecimalSeparator = "," };
-
     public static string? ApprovalReason(QuoteDiscountState state, decimal discountPercent)
     {
         if (state.Items.Min(i => i.ApprovalAbovePercent) is not { } limit || discountPercent <= limit)
