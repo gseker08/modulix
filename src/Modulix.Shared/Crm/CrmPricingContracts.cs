@@ -21,7 +21,8 @@ public sealed record PriceListDto(
     DateTimeOffset? ValidTo,
     string Status,
     string TierMethod,
-    DateTimeOffset? PublishedAt);
+    DateTimeOffset? PublishedAt,
+    string? SegmentField = null);
 
 public sealed record SavePriceListRequest(
     string Name,

@@ -39,6 +39,7 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.Property(c => c.Industry).HasMaxLength(Company.IndustryMaxLength);
         builder.Property(c => c.Status).HasMaxLength(ChoiceValueKeys.MaxLength).IsRequired();
         builder.Property(c => c.Source).HasMaxLength(ChoiceValueKeys.MaxLength);
+        builder.Property(c => c.CustomerClass).HasMaxLength(ChoiceValueKeys.MaxLength);
         builder.Property(c => c.CustomerGroup).HasMaxLength(ChoiceValueKeys.MaxLength);
         builder.Property(c => c.SalesChannel).HasMaxLength(ChoiceValueKeys.MaxLength);
         builder.Property(c => c.SizeBand).HasMaxLength(ChoiceValueKeys.MaxLength);
@@ -53,6 +54,19 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
             .HasPrincipalKey(p => new { p.TenantId, p.Id })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(c => new { c.TenantId, c.PartyId }).IsUnique();
+    }
+}
+
+internal sealed class SegmentationPolicyConfiguration : IEntityTypeConfiguration<SegmentationPolicy>
+{
+    public void Configure(EntityTypeBuilder<SegmentationPolicy> builder)
+    {
+        CrmTables.ConfigureCommon(builder, "SegmentationPolicies");
+        builder.Property(p => p.PricingField).HasMaxLength(20).IsRequired();
+        builder.Property(p => p.ClassMethod).HasMaxLength(20).IsRequired();
+        builder.Property(p => p.UnclassifiedMode).HasMaxLength(20).IsRequired();
+        builder.Property(p => p.ClassesJson).IsRequired();
+        builder.HasIndex(p => p.TenantId).IsUnique();
     }
 }
 

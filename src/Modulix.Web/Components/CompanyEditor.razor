@@ -143,6 +143,17 @@
                             </select>
                             <FieldError Field="customerGroup" Errors="errors" />
                             break;
+                        case "customerClass":
+                            <label class="@f.LabelClass()" for="customerClass">@f.Label</label>
+                            <select id="customerClass" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CustomerClass">
+                                <option value="">—</option>
+                                @foreach (var value in Lookups.Choices(CrmLookups.CustomerClassList, source?.CustomerClass))
+                                {
+                                    <option value="@value.Key">@value.Label</option>
+                                }
+                            </select>
+                            <FieldError Field="customerClass" Errors="errors" />
+                            break;
                         case "salesChannel":
                             <label class="@f.LabelClass()" for="salesChannel">@f.Label</label>
                             <select id="salesChannel" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.SalesChannel">
@@ -388,7 +399,7 @@
                 {
                     Id = c.Id, Version = c.Version, Name = c.Name, Kind = c.Kind ?? "Organization", TaxOffice = c.TaxOffice, TaxNumber = c.TaxNumber, Phone = c.Phone, Email = c.Email,
                     Website = c.Website, City = c.City, Address = c.Address, Industry = c.Industry, Status = c.Status,
-                    Source = c.Source, CustomerGroup = c.CustomerGroup, SalesChannel = c.SalesChannel, SizeBand = c.SizeBand, Tags = c.Tags, OwnerId = c.OwnerId, Notes = c.Notes, PreferredLanguage = c.PreferredLanguage,
+                    Source = c.Source, CustomerClass = c.CustomerClass, CustomerGroup = c.CustomerGroup, SalesChannel = c.SalesChannel, SizeBand = c.SizeBand, Tags = c.Tags, OwnerId = c.OwnerId, Notes = c.Notes, PreferredLanguage = c.PreferredLanguage,
                     Custom = c.Custom?.DeepClone().AsObject() ?? [],
                 }
                 : new CompanyForm { Status = Lookups.DefaultOf(CrmLists.CompanyStatus) ?? CompanyStatus.Prospect };
@@ -407,6 +418,7 @@
     {
         "address" or "phone" or "email" or "city" => Company is null,
         "addresses" or "contactPoints" or "locations" => Company is not null,
+        "customerClass" => Lookups.ValuesOf(CrmLookups.CustomerClassList).Count > 0,
         _ => true,
     };
 
@@ -426,6 +438,7 @@
             form.Address, form.Industry, form.Status, string.IsNullOrEmpty(form.Source) ? null : form.Source, form.Tags, form.OwnerId, CustomFieldText.ForSave(CustomFields, form.Custom),
             Kind: form.Kind, TaxOffice: form.TaxOffice, PartyId: form.Id is null ? usePartyId : null,
             PreferredLanguage: string.IsNullOrEmpty(form.PreferredLanguage) ? null : form.PreferredLanguage,
+            CustomerClass: string.IsNullOrEmpty(form.CustomerClass) ? null : form.CustomerClass,
             CustomerGroup: string.IsNullOrEmpty(form.CustomerGroup) ? null : form.CustomerGroup,
             SalesChannel: string.IsNullOrEmpty(form.SalesChannel) ? null : form.SalesChannel,
             SizeBand: string.IsNullOrEmpty(form.SizeBand) ? null : form.SizeBand);
@@ -496,6 +509,8 @@
         public string Status { get; set; } = CompanyStatus.Prospect;
 
         public string? Source { get; set; }
+
+        public string? CustomerClass { get; set; }
 
         public string? CustomerGroup { get; set; }
 

@@ -54,7 +54,7 @@
                         <select id="scope" class="form-select" @bind="form.Scope">
                             @foreach (var scope in PricingLabels.Scopes)
                             {
-                                <option value="@scope.Key">@scope.Label</option>
+                                <option value="@scope.Key">@(scope.Key == "Segment" ? PricingLabels.FieldLabel(PricingField) : scope.Label)</option>
                             }
                         </select>
                         <FieldError Field="scope" Errors="errors" />
@@ -76,14 +76,18 @@
                     @if (form.Scope == "Segment")
                     {
                         <div>
-                            <label class="form-label" for="segment">@Texts.Get("crm.priceLists.field.segment")</label>
+                            <label class="form-label" for="segment">@Texts.Get("crm.priceLists.field.segment", PricingLabels.FieldLabel(PricingField))</label>
                             <select id="segment" class="form-select" @bind="form.Segment">
                                 <option value="">—</option>
-                                @foreach (var group in PricingLabels.CustomerGroups(customerGroups, [form.StoredSegment]))
+                                @foreach (var group in PricingLabels.CustomerGroups(ValuesOf(PricingField), [form.StoredField == PricingField ? form.StoredSegment : null]))
                                 {
                                     <option value="@group.Key">@group.Label</option>
                                 }
                             </select>
+                            @if (form.StoredSegment is not null && form.StoredField != PricingField)
+                            {
+                                <small class="form-text text-muted">@Texts.Get("crm.priceLists.segmentOtherField", PricingLabels.FieldLabel(form.StoredField), PricingLabels.FieldLabel(PricingField))</small>
+                            }
                             <FieldError Field="segment" Errors="errors" />
                         </div>
                     }
@@ -414,7 +418,12 @@
     private string? search;
     private CrmPage<PriceListDto>? page;
     private List<CompanyDto> companies = [];
-    private ChoiceListDto? customerGroups;
+    private IReadOnlyList<ChoiceListDto> choiceLists = [];
+    private SegmentationOptionsDto? segmentation;
+
+    private string PricingField => segmentation?.PricingField ?? SegmentationFields.CustomerGroup;
+
+    private ChoiceListDto? ValuesOf(string field) => PricingLabels.FieldValues(field, choiceLists, segmentation?.Classes ?? []);
     private List<ProductDto> products = [];
     private List<DiscountListDto> discountLists = [];
     private PriceListDto? opened;
@@ -452,8 +461,8 @@
         if (Session.Can(CrmAccess.PricesRead))
         {
             await views.LoadAsync();
-            var choiceLists = await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists");
-            customerGroups = choiceLists.Value?.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup);
+            choiceLists = (await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists")).Value ?? [];
+            segmentation = (await Api.GetAsync<SegmentationOptionsDto>("/api/crm/segmentation/options")).Value;
             await LoadAsync(1);
         }
     }
@@ -534,7 +543,7 @@
     {
         "name" => @<text>@list.Name</text>,
         "status" => @<span class="badge status-@PricingLabels.ListBadge(list.Status)">@PricingLabels.Label(PricingLabels.ListStatuses, list.Status)</span>,
-        "scope" => @<text>@PricingLabels.Label(PricingLabels.Scopes, list.Scope)@(list.Segment is null ? null : $" · {PricingLabels.CustomerGroupLabel(customerGroups, list.Segment)}")@(CompanyName(list.CompanyId))</text>,
+        "scope" => @<text>@(SegmentText(list) ?? PricingLabels.Label(PricingLabels.Scopes, list.Scope))@(CompanyName(list.CompanyId))</text>,
         "currency" => @<text>@list.Currency</text>,
         "period" => @<text>@Period(list)</text>,
         "validTo" => @<text>@(list.ValidTo is { } to ? to.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—")</text>,
@@ -588,6 +597,19 @@
 
     private string DiscountListName(Guid id) => discountLists.FirstOrDefault(d => d.Id == id)?.Name ?? "—";
 
+    // Başka fiyat alanına ait liste silinmez ama uygulanmaz; satırda belirtilir.
+    private string? SegmentText(PriceListDto list)
+    {
+        if (list.Segment is null)
+        {
+            return null;
+        }
+
+        var field = list.SegmentField ?? SegmentationFields.CustomerGroup;
+        var text = $"{PricingLabels.FieldLabel(field)}: {PricingLabels.CustomerGroupLabel(ValuesOf(field), list.Segment)}";
+        return field == PricingField ? text : $"{text} ({Texts.Get("crm.segmentation.inactiveList")})";
+    }
+
     private string CompanyName(Guid? id) => id is { } value && companies.FirstOrDefault(c => c.Id == value) is { } company ? $" · {company.Name}" : string.Empty;
 
     private static string Period(PriceListDto list) => list.ValidFrom is null && list.ValidTo is null
@@ -609,7 +631,8 @@
         form = new ListForm
         {
             Id = list.Id, Version = list.Version, Name = list.Name, Currency = list.Currency, Scope = list.Scope, CompanyId = list.CompanyId,
-            Segment = list.Segment, StoredSegment = list.Segment, TierMethod = list.TierMethod, Status = list.Status,
+            Segment = list.Status == "Draft" && list.Segment is not null && (list.SegmentField ?? SegmentationFields.CustomerGroup) != PricingField ? null : list.Segment,
+            StoredSegment = list.Segment, StoredField = list.SegmentField ?? SegmentationFields.CustomerGroup, TierMethod = list.TierMethod, Status = list.Status,
             ValidFrom = list.ValidFrom?.LocalDateTime, ValidTo = list.ValidTo?.LocalDateTime,
         };
         tabs.Select("form-genel");
@@ -884,6 +907,8 @@
 
         // Kayıtta duran değer: listede olmasa da seçeneklerde kalır.
         public string? StoredSegment { get; init; }
+
+        public string StoredField { get; init; } = SegmentationFields.CustomerGroup;
 
         public string TierMethod { get; set; } = "Volume";
 

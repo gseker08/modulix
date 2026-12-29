@@ -101,6 +101,7 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         Field.Choice<PriceList>("scope", PricingRules.Scopes, l => l.Scope, (l, v) => l.Scope = v),
         Field.Reference<PriceList, Company>("companyId", "Firma bulunamadı.", l => l.CompanyId, (l, v) => l.CompanyId = v),
         Field.Text<PriceList>("segment", 100, l => l.Segment, (l, v) => l.Segment = v),
+        Field.ReadOnly<PriceList>("segmentField", l => l.SegmentField),
         Field.Time<PriceList>("validFrom", l => l.ValidFrom, (l, v) => l.ValidFrom = v),
         Field.Time<PriceList>("validTo", l => l.ValidTo, (l, v) => l.ValidTo = v),
         Field.Choice<PriceList>("status", PricingRules.ListStatuses, l => l.Status, (l, v) => l.Status = v),
@@ -167,18 +168,12 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         {
             errors.Add(new RecordFieldError("segment", CrmMessages.Pricing.SegmentRequired));
         }
-        else if (entity.Scope == PricingRules.ScopeSegment && !string.Equals(stored?.Segment, entity.Segment, StringComparison.Ordinal))
+        else if (entity.Scope == PricingRules.ScopeSegment
+            && (!string.Equals(stored?.Segment, entity.Segment, StringComparison.Ordinal) || await IsOutdatedDraftAsync(stored!, entity, cancellationToken)))
         {
-            // Yalnız yeni yazılan değer müşteri grubu listesinden denetlenir; kayıtta duran eski serbest metin korunur.
-            var choice = (await Context.ChoiceLists.GetAsync(CrmModule.Lists.CustomerGroup, cancellationToken)).Find(entity.Segment!);
-            if (choice is null || !choice.Active)
-            {
-                errors.Add(new RecordFieldError("segment", choice is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired));
-            }
-            else
-            {
-                entity.Segment = choice.Key;
-            }
+            // Yeni yazılan değer ve alanı eskimiş taslak geçerli fiyat alanının listesinden denetlenir ve o alana bağlanır. Aksi
+            // halde değer ve alanı korunur (kayıtta duran eski serbest metin dahil).
+            await AssignSegmentAsync(entity, errors, cancellationToken);
         }
 
         if (entity.Scope != PricingRules.ScopeCustomer)
@@ -189,6 +184,7 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         if (entity.Scope != PricingRules.ScopeSegment)
         {
             entity.Segment = null;
+            entity.SegmentField = null;
         }
 
         if (entity.ValidFrom is { } from && entity.ValidTo is { } to && from >= to)
@@ -206,6 +202,39 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
         {
             throw new RecordValidationException(errors);
         }
+    }
+
+    // Taslağın alanı geçerli fiyat alanından farklı mı? Arşive alma alanı değiştirmez.
+    private async Task<bool> IsOutdatedDraftAsync(PriceList stored, PriceList entity, CancellationToken cancellationToken) =>
+        stored.Status == PricingRules.ListDraft && entity.Status != PricingRules.ListArchived
+        && (stored.SegmentField ?? SegmentationRules.FieldCustomerGroup)
+            != (await SegmentationReader.ReadAsync(Context.Data, cancellationToken)).PricingField;
+
+    private async Task AssignSegmentAsync(PriceList entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
+    {
+        var segmentation = await SegmentationReader.ReadAsync(Context.Data, cancellationToken);
+        string? key;
+        bool? active;
+        if (segmentation.PricingField == SegmentationRules.FieldCustomerClass)
+        {
+            var found = segmentation.FindClass(entity.Segment!);
+            (key, active) = (found?.Key, found?.Active);
+        }
+        else
+        {
+            var listKey = segmentation.PricingField == SegmentationRules.FieldSalesChannel ? CrmModule.Lists.SalesChannel : CrmModule.Lists.CustomerGroup;
+            var found = (await Context.ChoiceLists.GetAsync(listKey, cancellationToken)).Find(entity.Segment!);
+            (key, active) = (found?.Key, found?.Active);
+        }
+
+        if (key is null || active != true)
+        {
+            errors.Add(new RecordFieldError("segment", key is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired));
+            return;
+        }
+
+        entity.Segment = key;
+        entity.SegmentField = segmentation.PricingField;
     }
 
     private static bool Changed(PriceList stored, PriceList entity) =>

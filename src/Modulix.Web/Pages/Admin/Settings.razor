@@ -105,6 +105,13 @@
             </TabPanel>
         }
 
+        @if (ShowsSegmentation)
+        {
+            <TabPanel State="tabs" Key="@SegmentationTabKey">
+                <CrmSegmentationSettings />
+            </TabPanel>
+        }
+
         @if (ModuleKey is null)
         {
             <TabPanel State="tabs" Key="@LogoTabKey">
@@ -202,6 +209,11 @@
                 items.Add(new TabItem(GroupTabKey(index), group.Key, group.Count(), group.Count(HasError), IsChanged(group)));
             }
 
+            if (ShowsSegmentation)
+            {
+                items.Add(new TabItem(SegmentationTabKey, Texts.Get("crm.segmentation.tab")));
+            }
+
             if (ModuleKey is null)
             {
                 items.Add(new TabItem(LogoTabKey, Texts.Get("admin.settings.logo")));
@@ -210,6 +222,11 @@
             return items;
         }
     }
+
+    private const string SegmentationTabKey = "segmentation";
+
+    // Segmentasyon sekmesi ayar tanımlarından değil kendi uçlarından beslenir.
+    private bool ShowsSegmentation => ModuleKey == CrmAccess.ModuleKey && Session.Can(CoreAccess.ManageSettings);
 
     private bool HasError(SettingDto setting) => errors is not null && errors.TryGetValue(setting.Key, out string[]? messages) && messages.Length > 0;
 
