@@ -71,6 +71,15 @@ public sealed class Company : CrmEntity, IOwnedEntity
     /// <summary>Müşterinin bize nereden geldiği.</summary>
     public string? Source { get; internal set; }
 
+    /// <summary>Müşteri grubu (<c>crm.customer-group</c>): fiyat hesabında segment verilmezse kullanılır.</summary>
+    public string? CustomerGroup { get; internal set; }
+
+    /// <summary>Satış kanalı (<c>crm.sales-channel</c>); fiyata etkisi yoktur.</summary>
+    public string? SalesChannel { get; internal set; }
+
+    /// <summary>Büyüklük (<c>crm.company-size</c>); fiyata etkisi yoktur.</summary>
+    public string? SizeBand { get; internal set; }
+
     /// <summary>Virgülle ayrılmış etiketler (ör. "öncelikli, ihracat").</summary>
     public string? Tags { get; internal set; }
 

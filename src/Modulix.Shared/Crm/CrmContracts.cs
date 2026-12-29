@@ -150,6 +150,8 @@ public static class CrmLists
     public const string CompanyStatus = "crm.company-status";
     public const string CompanySource = "crm.company-source";
     public const string CustomerGroup = "crm.customer-group";
+    public const string SalesChannel = "crm.sales-channel";
+    public const string CompanySize = "crm.company-size";
     public const string ActivityType = "crm.activity-type";
     public const string OpportunityType = "crm.opportunity-type";
     public const string OpportunityLossReason = "crm.opportunity-loss-reason";
@@ -227,7 +229,10 @@ public sealed record CompanyDto(
     string? TaxOffice = null,
     string? IndustryName = null,
     string? LegacyIndustry = null,
-    string? PreferredLanguage = null);
+    string? PreferredLanguage = null,
+    string? CustomerGroup = null,
+    string? SalesChannel = null,
+    string? SizeBand = null);
 
 /// <summary>
 /// Sorumlu boş bırakılırsa kaydı oluşturan kullanıcı atanır. Liste alanları (durum, aşama, tip) boş bırakılırsa yeni
@@ -253,7 +258,10 @@ public sealed record SaveCompanyRequest(
     Guid? PartyId = null,
     string? Kind = null,
     string? TaxOffice = null,
-    string? PreferredLanguage = null);
+    string? PreferredLanguage = null,
+    string? CustomerGroup = null,
+    string? SalesChannel = null,
+    string? SizeBand = null);
 
 public sealed record ContactDto(
     Guid Id,

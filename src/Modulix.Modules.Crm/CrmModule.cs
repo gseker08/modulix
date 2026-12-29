@@ -268,6 +268,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string CompanyStatus = "crm.company-status";
         public const string CompanySource = "crm.company-source";
         public const string CustomerGroup = "crm.customer-group";
+        public const string SalesChannel = "crm.sales-channel";
+        public const string CompanySize = "crm.company-size";
         public const string ActivityType = "crm.activity-type";
         public const string LeadSource = "crm.lead-source";
         public const string LeadDisqualificationReason = "crm.lead-disqualification-reason";
@@ -713,11 +715,27 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         new(
             Lists.CustomerGroup,
             "Müşteri grubu",
-            Entities.PriceList,
-            "segment",
+            Entities.Company,
+            "customerGroup",
             Required: false,
             [],
             [new("Bayi", "Bayi"), new("Distributor", "Distribütör"), new("SonKullanici", "Son kullanıcı"), new("Kurumsal", "Kurumsal")]),
+        new(
+            Lists.SalesChannel,
+            "Satış kanalı",
+            Entities.Company,
+            "salesChannel",
+            Required: false,
+            [],
+            [new("Dogrudan", "Doğrudan"), new("BayiKanali", "Bayi kanalı"), new("ETicaret", "E-ticaret"), new("Ihracat", "İhracat")]),
+        new(
+            Lists.CompanySize,
+            "Büyüklük",
+            Entities.Company,
+            "sizeBand",
+            Required: false,
+            [],
+            [new("Mikro", "Mikro (1–9 çalışan)"), new("Kucuk", "Küçük (10–49)"), new("Orta", "Orta (50–249)"), new("Buyuk", "Büyük (250+)")]),
         new(
             Lists.ActivityType,
             "Aktivite tipi",
@@ -1027,6 +1045,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             ["name"] = "Ad", ["kind"] = "Tür", ["taxOffice"] = "Vergi dairesi", ["taxNumber"] = "Vergi no", ["phone"] = "Telefon", ["email"] = "E-posta", ["website"] = "Web sitesi",
             ["city"] = "Şehir", ["address"] = "Adres", ["industry"] = "Sektör", ["status"] = "Durum", ["source"] = "Kaynak",
+            ["customerGroup"] = "Müşteri grubu", ["salesChannel"] = "Satış kanalı", ["sizeBand"] = "Büyüklük",
             ["tags"] = "Etiketler", ["ownerId"] = "Sorumlu", ["notes"] = "Notlar", ["partyId"] = "Ortak firma kaydı", ["preferredLanguage"] = "Yazışma dili",
         }, "name")
         {

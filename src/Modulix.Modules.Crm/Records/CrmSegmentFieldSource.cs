@@ -41,6 +41,18 @@ internal sealed class CrmSegmentFieldSource(IModuleData data) : ISegmentFieldSou
             Hint = "Firmanın durum listesindeki anahtar (ör. Customer).",
         },
         new("crm.company.source", "Kaynak", "Firma", SegmentTarget.Company, SegmentFieldType.Text, CrmModule.Entities.Company),
+        new("crm.company.customerGroup", "Müşteri grubu", "Firma", SegmentTarget.Company, SegmentFieldType.Choice, CrmModule.Entities.Company)
+        {
+            Hint = "Müşteri grubu listesindeki anahtar (ör. Bayi).",
+        },
+        new("crm.company.salesChannel", "Satış kanalı", "Firma", SegmentTarget.Company, SegmentFieldType.Choice, CrmModule.Entities.Company)
+        {
+            Hint = "Satış kanalı listesindeki anahtar (ör. ETicaret).",
+        },
+        new("crm.company.sizeBand", "Büyüklük", "Firma", SegmentTarget.Company, SegmentFieldType.Choice, CrmModule.Entities.Company)
+        {
+            Hint = "Büyüklük listesindeki anahtar (ör. Orta).",
+        },
         new("crm.company.tags", "Etiket", "Firma", SegmentTarget.Company, SegmentFieldType.Text, CrmModule.Entities.Company)
         {
             Hint = "Etiketler virgülle ayrılmış tek metindir; 'içerir' operatörünü kullanın.",
@@ -110,6 +122,9 @@ internal sealed class CrmSegmentFieldSource(IModuleData data) : ISegmentFieldSou
             "crm.company.status" => Predicates.Text(companies, c => c.Status, leaf),
             "crm.company.source" => Predicates.Text(companies, c => c.Source, leaf),
             "crm.company.tags" => Predicates.Text(companies, c => c.Tags, leaf),
+            "crm.company.customerGroup" => Predicates.Text(companies, c => c.CustomerGroup, leaf),
+            "crm.company.salesChannel" => Predicates.Text(companies, c => c.SalesChannel, leaf),
+            "crm.company.sizeBand" => Predicates.Text(companies, c => c.SizeBand, leaf),
             "crm.company.owner" => Predicates.Id(companies, c => c.OwnerId, leaf),
             "crm.company.createdAt" => Predicates.Date(companies, c => (DateTimeOffset?)c.CreatedAt, leaf, context),
             "crm.company.contacts" => Exists(companies, leaf, c => data.Set<Contact>().Any(k => k.CompanyId == c.Id)),
