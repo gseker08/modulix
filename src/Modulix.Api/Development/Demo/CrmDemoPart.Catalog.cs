@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Modulix.Modules.Crm;
 using static Modulix.Api.Development.Demo.CrmDemoData;
 
 namespace Modulix.Api.Development.Demo;
@@ -247,7 +248,9 @@ internal sealed partial class CrmDemoRun
         await AddPriceAsync(api, anka, PaletElleclemeGirisCikis, 85m);
         await PublishAsync(api, anka);
 
-        Guid segment = await CreateListAsync(api, ETicaretSegmentFiyatlari, "TRY", "Segment", segment: "e-ticaret", from: yearStart, tierMethod: "Graduated");
+        // Müşteri grubu listesine örnek verinin kendi değeri eklenir; liste düzenleme yönetici yetkisi ister.
+        string eCommerce = await OperationsDemoHelper.EnsureChoiceAsync(context.Api, CrmModule.Lists.CustomerGroup, "E-ticaret", null, ct);
+        Guid segment = await CreateListAsync(api, ETicaretSegmentFiyatlari, "TRY", "Segment", segment: eCommerce, from: yearStart, tierMethod: "Graduated");
         await AddPriceAsync(api, segment, SiparisToplamaPaketleme, 11.50m, 0m, 5_000m);
         await AddPriceAsync(api, segment, SiparisToplamaPaketleme, 10.25m, 5_000m, 20_000m);
         await AddPriceAsync(api, segment, SiparisToplamaPaketleme, 9.40m, 20_000m);

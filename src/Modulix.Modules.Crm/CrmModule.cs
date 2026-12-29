@@ -267,6 +267,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string OpportunityLossReason = "crm.opportunity-loss-reason";
         public const string CompanyStatus = "crm.company-status";
         public const string CompanySource = "crm.company-source";
+        public const string CustomerGroup = "crm.customer-group";
         public const string ActivityType = "crm.activity-type";
         public const string LeadSource = "crm.lead-source";
         public const string LeadDisqualificationReason = "crm.lead-disqualification-reason";
@@ -709,6 +710,14 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
                 new("Referral", "Tavsiye"), new("Website", "Web sitesi"), new("Event", "Etkinlik / fuar"),
                 new("Advertising", "Reklam"), new("ColdCall", "Soğuk arama"), new("Other", "Diğer"),
             ]),
+        new(
+            Lists.CustomerGroup,
+            "Müşteri grubu",
+            Entities.PriceList,
+            "segment",
+            Required: false,
+            [],
+            [new("Bayi", "Bayi"), new("Distributor", "Distribütör"), new("SonKullanici", "Son kullanıcı"), new("Kurumsal", "Kurumsal")]),
         new(
             Lists.ActivityType,
             "Aktivite tipi",
@@ -1313,7 +1322,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "name"),
         new(Entities.PriceList, "Fiyat listesi (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
-            ["name"] = "Ad", ["currency"] = "Para birimi", ["scope"] = "Kapsam", ["companyId"] = "Firma", ["segment"] = "Segment", ["validFrom"] = "Geçerlilik başı",
+            ["name"] = "Ad", ["currency"] = "Para birimi", ["scope"] = "Kapsam", ["companyId"] = "Firma", ["segment"] = "Müşteri grubu", ["validFrom"] = "Geçerlilik başı",
             ["validTo"] = "Geçerlilik sonu", ["status"] = "Durum", ["tierMethod"] = "Kademe yöntemi", ["publishedAt"] = "Yayım zamanı",
         }, "name")
         {
