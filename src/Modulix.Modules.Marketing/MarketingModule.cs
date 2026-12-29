@@ -421,7 +421,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
                     ["Interested"] = "İlgilendi", ["Question"] = "Soru", ["MeetingRequest"] = "Görüşme talebi", ["NotInterested"] = "İlgilenmiyor", ["OptOut"] = "İletişim istemiyor",
                     ["Complaint"] = "Şikâyet", ["Other"] = "Diğer",
                 },
-                ["status"] = new Dictionary<string, string> { ["New"] = "Yeni", ["InProgress"] = "İşlemde", ["Converted"] = "Müşteri adayına dönüştü", ["Closed"] = "Kapalı" },
+                ["status"] = new Dictionary<string, string> { ["New"] = "Yeni", ["InProgress"] = "İşlemde", ["Converted"] = "Dönüştürüldü", ["Closed"] = "Kapalı" },
                 ["responderKind"] = new Dictionary<string, string> { ["Company"] = "Firma", ["Person"] = "Kişi", ["Lead"] = "Müşteri adayı", ["New"] = "Yeni kişi" },
                 ["channel"] = new Dictionary<string, string> { ["Phone"] = "Telefon", ["Appointment"] = "Randevu", ["Letter"] = "Mektup", ["Email"] = "E-posta", ["Other"] = "Diğer" },
             },

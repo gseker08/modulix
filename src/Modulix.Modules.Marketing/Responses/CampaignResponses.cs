@@ -28,15 +28,17 @@ public interface ICampaignResponses
 
     /// <summary>
     /// Yanıt eylemi (<see cref="ResponseActions"/>). Dış etki (lead, aktivite, çıkış kaydı) ile durum değişikliği tek işlemde yapılır; aynı yanıt için eşzamanlı eylemler
-    /// kilitle sıralanır, bu yüzden ikinci lead açılmaz. Lead ve aktivite çağıranın CRM yetkisiyle açılır.
+    /// kilitle sıralanır, bu yüzden ikinci lead ya da fırsat açılmaz. Lead, fırsat ve aktivite çağıranın CRM yetkisiyle açılır.
+    /// <paramref name="companyPartyId"/> yalnızca kişi yanıtından fırsat açarken kullanılır (ve zorunludur).
     /// </summary>
-    Task<RecordResult<RecordData>> ActAsync(Guid responseId, string action, string? reason, long? expectedVersion, CancellationToken cancellationToken);
+    Task<RecordResult<RecordData>> ActAsync(Guid responseId, string action, string? reason, long? expectedVersion, Guid? companyPartyId, CancellationToken cancellationToken);
 }
 
 internal sealed class CampaignResponses(
     IRecordPipeline pipeline,
     IEnumerable<IAddressLookup> lookups,
     IEnumerable<ICampaignLeads> leads,
+    IEnumerable<ICampaignOpportunities> opportunities,
     IFollowUpActivities followUps,
     IOptOutRecorder optOuts,
     ITransactionLock locks,
@@ -213,7 +215,7 @@ internal sealed class CampaignResponses(
         List<Guid> Targets(string kind) => [.. items.Where(i => i.ResponderKind == kind).Select(i => i.TargetId).Distinct()];
     }
 
-    public async Task<RecordResult<RecordData>> ActAsync(Guid responseId, string action, string? reason, long? expectedVersion, CancellationToken cancellationToken)
+    public async Task<RecordResult<RecordData>> ActAsync(Guid responseId, string action, string? reason, long? expectedVersion, Guid? companyPartyId, CancellationToken cancellationToken)
     {
         if (!ResponseActions.All.Contains(action))
         {
@@ -279,9 +281,9 @@ internal sealed class CampaignResponses(
 
                 case ResponseActions.ConvertToLead:
                 {
-                    if (response.LeadId is not null || response.OpportunityId is not null)
+                    if (ResponseTransitions.IsConverted(response.LeadId, response.OpportunityId))
                     {
-                        return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.AlreadyLead);
+                        return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.AlreadyConverted);
                     }
 
                     var lead = await ConvertAsync(response, ct);
@@ -291,6 +293,23 @@ internal sealed class CampaignResponses(
                     }
 
                     values["leadId"] = lead.LeadId!.Value.ToString();
+                    break;
+                }
+
+                case ResponseActions.ConvertToOpportunity:
+                {
+                    if (ResponseTransitions.IsConverted(response.LeadId, response.OpportunityId))
+                    {
+                        return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.AlreadyConverted);
+                    }
+
+                    var opportunity = await OpportunityAsync(response, companyPartyId, ct);
+                    if (opportunity.Failure is { } failure)
+                    {
+                        return failure;
+                    }
+
+                    values["opportunityId"] = opportunity.OpportunityId!.Value.ToString();
                     break;
                 }
 
@@ -411,6 +430,60 @@ internal sealed class CampaignResponses(
         return (null, Fail<RecordData>(
             result.Forbidden ? RecordErrorCode.PermissionDenied : RecordErrorCode.Conflict,
             result.Unavailable ? MarketingMessages.ResponseService.LeadModuleClosed : result.Error is { } leadError ? (ServerMessage)leadError : MarketingMessages.ResponseService.LeadOpenFailed));
+    }
+
+    /// <summary>Firma yanıtında fırsat o firmaya, kişi yanıtında seçilen firmaya açılır; lead ve kayıtsız kişi yanıtında fırsat açılmaz (önce lead yolu).</summary>
+    private async Task<(Guid? OpportunityId, RecordResult<RecordData>? Failure)> OpportunityAsync(ResponseState response, Guid? companyPartyId, CancellationToken cancellationToken)
+    {
+        var context = await ContextAsync(response, cancellationToken);
+        if (context.Failure is { } contextFailure)
+        {
+            return (null, contextFailure);
+        }
+
+        // İletiye bağlı yanıtta yanıt verenin türü kampanyanın hedef türüdür.
+        var campaign = context.Campaign!;
+        var target = context.Delivery is null
+            ? response.ResponderKind switch { ResponderKinds.Company => SegmentTarget.Company, ResponderKinds.Person => SegmentTarget.Person, _ => (SegmentTarget?)null }
+            : campaign.Target;
+        if (target is not (SegmentTarget.Company or SegmentTarget.Person))
+        {
+            return (null, Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.OpportunityNeedsCompany));
+        }
+
+        var responderId = context.Delivery?.TargetId ?? response.TargetId;
+        var isCompany = target == SegmentTarget.Company;
+        if ((isCompany ? responderId : companyPartyId) is not { } company)
+        {
+            return (null, Fail<RecordData>(RecordErrorCode.ValidationFailed, MarketingMessages.ResponseService.Invalid, ("companyPartyId", MarketingMessages.ResponseService.CompanyRequired)));
+        }
+
+        if (opportunities.FirstOrDefault() is not { } creator)
+        {
+            return (null, Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.OpportunityModuleMissing));
+        }
+
+        var label = (await labels.LabelsAsync(target.Value, [responderId], cancellationToken)).GetValueOrDefault(responderId);
+        var result = await creator.CreateAsync(new CampaignOpportunityRequest(
+            label is null ? campaign.Name : $"{campaign.Name}: {label}",
+            response.Note,
+            company,
+            isCompany ? response.PersonId : responderId,
+            response.OwnerId,
+            campaign.Id), cancellationToken);
+        if (result.IsCreated)
+        {
+            return (result.OpportunityId, null);
+        }
+
+        if (result.CompanyNotFound)
+        {
+            return (null, Fail<RecordData>(RecordErrorCode.ValidationFailed, MarketingMessages.ResponseService.Invalid, ("companyPartyId", MarketingMessages.ResponseService.CompanyNotFound)));
+        }
+
+        return (null, Fail<RecordData>(
+            result.Forbidden ? RecordErrorCode.PermissionDenied : RecordErrorCode.Conflict,
+            result.Unavailable ? MarketingMessages.ResponseService.OpportunityModuleClosed : result.Error is { } opportunityError ? (ServerMessage)opportunityError : MarketingMessages.ResponseService.OpportunityOpenFailed));
     }
 
     private async Task<(Guid? ActivityId, RecordResult<RecordData>? Failure)> ActivityAsync(ResponseState response, CancellationToken cancellationToken)
@@ -615,6 +688,7 @@ internal sealed class CampaignResponses(
     {
         ResponseActions.ConvertToLead when !ResponseTransitions.CanBecomeLead(response.Kind) => "Bu yanıt türü müşteri adayına dönüştürülemez (yalnızca ilgi, soru ve görüşme talebi).",
         ResponseActions.ApplyOptOut when response.Kind != ResponseKinds.OptOut => "Çıkış yalnızca 'iletişim istemiyorum' türündeki yanıttan uygulanır.",
+        ResponseActions.ConvertToOpportunity when !ResponseTransitions.CanBecomeLead(response.Kind) => "Bu yanıt türü fırsata dönüştürülemez (yalnızca ilgi, soru ve görüşme talebi).",
         _ => $"'{StatusText(response.Status)}' durumundaki yanıtta bu işlem yapılamaz.",
     };
 
@@ -622,7 +696,7 @@ internal sealed class CampaignResponses(
     {
         ResponseStatuses.New => "yeni",
         ResponseStatuses.InProgress => "işlemde",
-        ResponseStatuses.Converted => "Müşteri adayına dönüştürüldü",
+        ResponseStatuses.Converted => "Dönüştürüldü",
         _ => "kapalı",
     };
 
@@ -636,6 +710,8 @@ internal sealed class CampaignResponses(
         public string? ResponderKind { get; init; }
 
         public Guid? OpportunityId { get; init; }
+
+        public Guid? PersonId { get; init; }
 
         public string? GuestFirstName { get; init; }
 
@@ -664,6 +740,7 @@ internal sealed class CampaignResponses(
             {
                 TargetId = Guid.Parse(v["targetId"]!.GetValue<string>()),
                 ResponderKind = Text(v["responderKind"]),
+                PersonId = GuidOrNull(v["personId"]),
                 OpportunityId = GuidOrNull(v["opportunityId"]),
                 GuestFirstName = Text(v["guestFirstName"]),
                 GuestLastName = Text(v["guestLastName"]),

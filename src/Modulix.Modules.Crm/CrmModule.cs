@@ -1991,6 +1991,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, ActivityParticipantRecordStore>();
         services.AddScoped<Modulix.Modules.Marketing.Contracts.ISegmentFieldSource, CrmSegmentFieldSource>();
         services.AddScoped<Modulix.Modules.Marketing.Contracts.ICampaignLeads, CrmCampaignLeads>();
+        services.AddScoped<Modulix.Modules.Marketing.Contracts.ICampaignOpportunities, CrmCampaignOpportunities>();
         services.AddScoped<Modulix.Modules.Marketing.Contracts.IRecipientResolver, CrmRecipientResolver>();
         services.AddScoped<Modulix.Modules.Marketing.Contracts.IAddressLookup>(sp => (CrmRecipientResolver)sp.GetRequiredService<Modulix.Modules.Marketing.Contracts.IRecipientResolver>());
         services.AddScoped<IActivityLinkTarget, CompanyLinkTarget>();

@@ -1,7 +1,7 @@
 namespace Modulix.Shared.Marketing;
 
 // Kampanya yanıtı (ADR-0025, dilim 7). Tür: Interested, Question, MeetingRequest, NotInterested, OptOut, Complaint, Other.
-// Durum: New, InProgress, Converted (lead'e dönüştü), Closed. Yanıt gönderilmiş bir iletiye (teslimat satırı) bağlanır ya da elle eklenir (DeliveryId boş GUID).
+// Durum: New, InProgress, Converted (lead'e ya da fırsata dönüştü), Closed. Yanıt gönderilmiş bir iletiye (teslimat satırı) bağlanır ya da elle eklenir (DeliveryId boş GUID).
 // Yanıt veren türü (elle): Company, Person, Lead, New. Kanal: Phone, Appointment, Letter, Email, Other.
 
 public sealed record CampaignResponseDto(
@@ -56,5 +56,8 @@ public sealed record RegisterCampaignResponseRequest(
     string? PromotionCode = null,
     Guid? SourceActivityId = null);
 
-/// <summary>Eylem isteği. Kapatma ve yeniden açmada gerekçe zorunludur.</summary>
-public sealed record ResponseActionRequest(long? Version = null, string? Reason = null);
+/// <summary>
+/// Eylem isteği. Kapatma ve yeniden açmada gerekçe zorunludur. <paramref name="CompanyPartyId"/> yalnızca <c>convert-to-opportunity</c> içindir: kişi yanıtında
+/// zorunludur, firma yanıtında yok sayılır.
+/// </summary>
+public sealed record ResponseActionRequest(long? Version = null, string? Reason = null, Guid? CompanyPartyId = null);

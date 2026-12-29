@@ -473,8 +473,26 @@ internal static class MarketingMessages
         public static ServerMessage NotFound =>
             ServerMessage.Of("marketing.server.response-service.not-found", "Yanıt bulunamadı.");
 
-        public static ServerMessage AlreadyLead =>
-            ServerMessage.Of("marketing.server.response-service.already-lead", "Bu yanıt zaten bir müşteri adayına bağlı.");
+        public static ServerMessage AlreadyConverted =>
+            ServerMessage.Of("marketing.server.response-service.already-converted", "Bu yanıt daha önce dönüştürüldü.");
+
+        public static ServerMessage OpportunityNeedsCompany =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-needs-company", "Fırsat yalnızca firma ya da kişi yanıtından açılır; önce müşteri adayına dönüştürün.");
+
+        public static ServerMessage CompanyRequired =>
+            ServerMessage.Of("marketing.server.response-service.company-required", "Fırsat için firma seçin.");
+
+        public static ServerMessage CompanyNotFound =>
+            ServerMessage.Of("marketing.server.response-service.company-not-found", "Firma bulunamadı ya da görme yetkiniz yok.");
+
+        public static ServerMessage OpportunityModuleMissing =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-module-missing", "Fırsat açılamıyor: bu firmada fırsat modülü kurulu değil.");
+
+        public static ServerMessage OpportunityModuleClosed =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-module-closed", "Fırsat açılamıyor: bu firmada fırsat modülü kapalı ya da salt okunur.");
+
+        public static ServerMessage OpportunityOpenFailed =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-open-failed", "Fırsat açılamadı.");
 
         public static ServerMessage ActivityExists =>
             ServerMessage.Of("marketing.server.response-service.activity-exists", "Bu yanıt için zaten bir aktivite açıldı.");

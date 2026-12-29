@@ -11,7 +11,7 @@ namespace Modulix.Modules.Marketing.Endpoints;
 
 /// <summary>
 /// Kampanya yanıtı uç noktaları (ADR-0025, dilim 7). Yanıt kaydı ve durum değişikliği yalnızca bu uçlardan yapılır (genel PUT/DELETE yoktur): her eylem durum makinesinden geçer,
-/// lead ve aktivite çağıranın CRM yetkisiyle açılır, "iletişim istemiyorum" yanıtının çıkışı çekirdeğin tercih kaydına yazılır. Okuma yanıtın sorumlusuna bağlı veri kapsamından geçer.
+/// lead, fırsat ve aktivite çağıranın CRM yetkisiyle açılır, "iletişim istemiyorum" yanıtının çıkışı çekirdeğin tercih kaydına yazılır. Okuma yanıtın sorumlusuna bağlı veri kapsamından geçer.
 /// </summary>
 internal static class ResponseEndpoints
 {
@@ -45,7 +45,7 @@ internal static class ResponseEndpoints
         {
             responses.MapPost($"/{{id:guid}}/{action}", async (Guid id, ResponseActionRequest? r, ICampaignResponses service, CancellationToken ct) =>
             {
-                var result = await service.ActAsync(id, action, r?.Reason, r?.Version, ct);
+                var result = await service.ActAsync(id, action, r?.Reason, r?.Version, r?.CompanyPartyId, ct);
                 return result.IsSuccess ? Results.Ok(await NamedAsync(service, result.Value!, ct)) : RecordProblems.ToProblem(result.Error!);
             }).RequirePermission(MarketingModule.Permissions.ResponsesWrite);
         }
