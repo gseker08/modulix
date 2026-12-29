@@ -209,6 +209,12 @@ internal sealed class VolumeCloner(IReadOnlyDictionary<string, VolumeTable> tabl
         }
 
         // Bir dizini çözen değişiklik bir öncekini bozmuş olabilir.
+        if (!VolumeRules.IsValid(table, row))
+        {
+            Blocked[table] = "kendine başvuru";
+            return false;
+        }
+
         if (table.Uniques.FirstOrDefault(u => Collides(u, row)) is { } broken)
         {
             Blocked[table] = string.Join(" + ", broken.Columns.Select(c => table.Columns[c].Name)) + " (çözüm başka dizini bozdu)";
@@ -221,7 +227,7 @@ internal sealed class VolumeCloner(IReadOnlyDictionary<string, VolumeTable> tabl
     private static bool Collides(VolumeUnique unique, object?[] row) => unique.Applies(row) && unique.Seen.Contains(unique.KeyOf(row));
 
     private bool Free(VolumeTable table, VolumeUnique unique, object?[] row) =>
-        !Collides(unique, row) && table.Uniques.All(u => !Collides(u, row));
+        !Collides(unique, row) && table.Uniques.All(u => !Collides(u, row)) && VolumeRules.IsValid(table, row);
 
     private bool Resolve(VolumeTable table, VolumeUnique unique, object?[] source, object?[] row, int generation, bool ownFieldsOnly)
     {
@@ -420,7 +426,7 @@ internal static class VolumeRules
         "core.NumberCounters", "core.JobStates", "core.RuleAdaptations", "meta.FormLayouts", "meta.ImportDesigns", "meta.LookupSettings",
     };
 
-    private static readonly string[] DisplayNames = ["Name", "Title", "Subject", "DisplayName", "LegalName", "FullName", "NormalizedName", "LastName"];
+    private static readonly string[] DisplayNames = ["Name", "Title", "Subject", "DisplayName", "LegalName", "FullName", "NormalizedName", "NameKey", "LastName"];
 
     private static readonly string[] MutableSuffixes =
     [
@@ -466,12 +472,14 @@ internal static class VolumeRules
         ["core.WebhookEndpoints"] = ("IsEnabled", false),
         ["contracts.ContractApprovalDelegations"] = ("IsActive", false),
         ["contracts.ContractApprovalRules"] = ("IsActive", false),
+        ["crm.BulkDeleteJobs"] = ("Status", "Cancelled"),
         ["crm.DiscountPolicies"] = ("IsActive", false),
         ["crm.LeadAssignmentRules"] = ("IsActive", false),
         ["crm.LeadForms"] = ("IsActive", false),
         ["crm.LeadScoreRules"] = ("IsActive", false),
         ["crm.QuoteApprovalDelegations"] = ("IsActive", false),
         ["crm.QuoteApprovalRules"] = ("IsActive", false),
+        ["crm.SalesSequences"] = ("Status", "Inactive"),
         ["crm.SurchargeRules"] = ("IsActive", false),
         ["crm.TaxRates"] = ("IsActive", false),
         ["marketing.Journeys"] = ("Status", "Draft"),
@@ -498,6 +506,20 @@ internal static class VolumeRules
 
     /// <summary>Kurala uyan ama sahiplik olmayan bağlar ("tablo.sütun").</summary>
     public static readonly HashSet<string> NotOwners = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>"Kayıt kendine bağlanamaz" denetimi olan sütun çiftleri (yönetici kendisi olamaz, ürün kendisiyle ilişkilenemez).</summary>
+    private static readonly Dictionary<string, (string Left, string Right)> Different = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["core.MembershipManagers"] = ("MembershipId", "ManagerMembershipId"),
+        ["crm.ProductRelationships"] = ("ProductId", "RelatedProductId"),
+        ["crm.CompanyRelations"] = ("ParentCompanyId", "ChildCompanyId"),
+        ["orders.OperationJobDependencies"] = ("JobId", "DependsOnJobId"),
+    };
+
+    public static bool IsValid(VolumeTable table, object?[] row) =>
+        !Different.TryGetValue(table.FullName, out (string Left, string Right) pair)
+        || !table.Index.TryGetValue(pair.Left, out int left) || !table.Index.TryGetValue(pair.Right, out int right)
+        || !Equals(row[left], row[right]);
 
     public static string Suffix(string text, string suffix, int maxLength)
     {
