@@ -262,4 +262,84 @@ public sealed class ReportSpecValidatorTests
         Assert.Equal("count", ReportSpecValidator.MeasureId(new ReportMeasure(null, Aggregation.Count)));
         Assert.Equal("sum:amount", ReportSpecValidator.MeasureId(new ReportMeasure("amount", Aggregation.Sum)));
     }
+
+    // ---- Koşul grupları ve göreli tarih
+
+    private static ReportFilter Group(FilterOperator op, params ReportFilter[] items) => new(string.Empty, op, Items: items);
+
+    private static ReportFilter Title(string value = "a") => new("title", FilterOperator.Contains, value);
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(21, false)]
+    public void The_leaf_limit_counts_conditions_across_all_groups(int count, bool valid)
+    {
+        var leaves = Enumerable.Range(0, count).Select(i => Title($"a{i}")).ToArray();
+
+        var issues = Validate(Spec(filters: [Group(FilterOperator.AnyOf, leaves[..10]), Group(FilterOperator.AllOf, leaves[10..])]));
+
+        Assert.Equal(valid, issues.Count == 0);
+        if (!valid)
+        {
+            Assert.Equal(ReportIssueCode.TooMany, Assert.Single(issues).Code);
+        }
+    }
+
+    [Fact]
+    public void Groups_may_nest_to_depth_three_counting_the_implicit_root_but_not_four()
+    {
+        var three = Group(FilterOperator.AnyOf, Group(FilterOperator.AllOf, Title()), Title());
+
+        Assert.Empty(Validate(Spec(filters: [three])));
+        Assert.Equal(ReportIssueCode.TooMany, Assert.Single(Validate(Spec(filters: [Group(FilterOperator.AllOf, three)]))).Code);
+    }
+
+    [Fact]
+    public void Empty_or_malformed_groups_are_invalid()
+    {
+        ReportFilter[] broken =
+        [
+            Group(FilterOperator.AnyOf),
+            new(string.Empty, FilterOperator.AllOf),
+            new("title", FilterOperator.AnyOf, Items: [Title()]),
+            new(string.Empty, FilterOperator.AnyOf, "x", Items: [Title()]),
+            new("title", FilterOperator.Contains, "a", Items: []),
+            new(string.Empty, (FilterOperator)99, Items: [Title()]),
+        ];
+
+        foreach (var filter in broken)
+        {
+            Assert.NotEmpty(Validate(Spec(filters: [filter])));
+        }
+    }
+
+    [Fact]
+    public void A_hidden_column_in_any_branch_of_a_group_is_not_permitted()
+    {
+        var columns = Columns(hidden: ["amount"]);
+        var spec = Spec(filters:
+        [
+            Group(FilterOperator.AnyOf, Title(), Group(FilterOperator.AllOf, new ReportFilter("amount", FilterOperator.Greater, "1"))),
+        ]);
+
+        var issue = Assert.Single(Validate(spec, columns));
+
+        Assert.Equal((ReportIssueCode.NotPermitted, "amount"), (issue.Code, issue.Field));
+    }
+
+    [Theory]
+    [InlineData("closeDate", "today", true)]
+    [InlineData("seenAt", "lastDays:365", true)]
+    [InlineData("closeDate", "nextDays:1", true)]
+    [InlineData("closeDate", "nextDays:0", false)]
+    [InlineData("closeDate", "lastDays:366", false)]
+    [InlineData("closeDate", "lastDays:-3", false)]
+    [InlineData("closeDate", "thisDecade", false)]
+    [InlineData("closeDate", null, false)]
+    [InlineData("score", "today", false)]
+    [InlineData("title", "today", false)]
+    public void Relative_dates_are_accepted_only_on_date_columns_with_a_known_expression(string field, string? value, bool valid)
+    {
+        Assert.Equal(valid, Validate(Spec(filters: [new(field, FilterOperator.Relative, value)])).Count == 0);
+    }
 }

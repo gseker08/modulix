@@ -9,9 +9,7 @@
 
 <AuthGate Module="@CrmAccess.ModuleKey" Permission="@SalesAccess.ReportsRead">
     <a class="back-link" href="crm/satis-analizi">← @Texts.Get("crm.salesAnalysis.title")</a>
-    <PageHeader Title="@Texts.Get("crm.salesTeam.title")" Icon="users" Subtitle="@($"{Texts.Get("crm.salesTeam.intro1")} {Texts.Get("crm.salesTeam.intro2")}")">
-        <a class="btn btn-outline-secondary" href="crm/veri-kalitesi">@Texts.Get("crm.dataQuality.title")</a>
-    </PageHeader>
+    <PageHeader Title="@Texts.Get("crm.salesTeam.title")" Icon="users" Subtitle="@($"{Texts.Get("crm.salesTeam.intro1")} {Texts.Get("crm.salesTeam.intro2")}")" />
 
     <div class="filters" role="group" aria-label="@Texts.Get("crm.sales.periodKind")">
         <div class="segmented">
@@ -78,22 +76,22 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
+                <div class="table-frame">
                     <table class="table record-table">
                         <caption class="visually-hidden">@Texts.Get("crm.salesTeam.caption", r.PeriodLabel)</caption>
                         <thead>
                             <tr>
                                 <th scope="col" aria-sort="@AriaSort("name")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("name")'>@Texts.Get("crm.salesTeam.col.user")@(Arrow("name"))</button></th>
-                                <th scope="col" aria-sort="@AriaSort("realized")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("realized")'>@Texts.Get("crm.sales-card.realized")@(Arrow("realized"))</button></th>
+                                <th scope="col" class="text-end" aria-sort="@AriaSort("realized")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("realized")'>@Texts.Get("crm.sales-card.realized")@(Arrow("realized"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("won")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("won")'>@Texts.Get("crm.opportunityReport.won")@(Arrow("won"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("lost")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("lost")'>@Texts.Get("crm.opportunityReport.lost")@(Arrow("lost"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("winrate")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("winrate")'>@Texts.Get("crm.opportunityReport.winRate")@(Arrow("winrate"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("open")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("open")'>@Texts.Get("crm.salesTeam.col.open")@(Arrow("open"))</button></th>
-                                <th scope="col" aria-sort="@AriaSort("pipeline")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("pipeline")'>@Texts.Get("crm.sales-card.openpipeline")@(Arrow("pipeline"))</button></th>
-                                <th scope="col" aria-sort="@AriaSort("weighted")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("weighted")'>@Texts.Get("crm.opportunityReport.col.weighted")@(Arrow("weighted"))</button></th>
+                                <th scope="col" class="text-end" aria-sort="@AriaSort("pipeline")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("pipeline")'>@Texts.Get("crm.sales-card.openpipeline")@(Arrow("pipeline"))</button></th>
+                                <th scope="col" class="text-end" aria-sort="@AriaSort("weighted")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("weighted")'>@Texts.Get("crm.opportunityReport.col.weighted")@(Arrow("weighted"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("overdue")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("overdue")'>@Texts.Get("crm.salesTeam.col.overdue")@(Arrow("overdue"))</button></th>
                                 <th scope="col" aria-sort="@AriaSort("cycle")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("cycle")'>@Texts.Get("crm.salesTeam.col.cycle")@(Arrow("cycle"))</button></th>
-                                <th scope="col" aria-sort="@AriaSort("attainment")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("attainment")'>@Texts.Get("crm.salesTeam.col.target")@(Arrow("attainment"))</button></th>
+                                <th scope="col" class="text-end" aria-sort="@AriaSort("attainment")"><button type="button" class="btn btn-link p-0" @onclick='() => SortBy("attainment")'>@Texts.Get("crm.salesTeam.col.target")@(Arrow("attainment"))</button></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -102,7 +100,7 @@
                                 var p = row.Performance;
                                 <tr>
                                     <td data-label="@Texts.Get("crm.salesTeam.col.user")" class="primary">@SalesAnalysisLabels.Owner(Lookups, p.OwnerId)</td>
-                                    <td data-label="@Texts.Get("crm.sales-card.realized")">
+                                    <td data-label="@Texts.Get("crm.sales-card.realized")" class="text-end">
                                         @Money(p.Realized, r)
                                         @if (r.AmountsVisible && p.Realized.IsPartial)
                                         {
@@ -114,14 +112,14 @@
                                     <td data-label="@Texts.Get("crm.opportunityReport.lost")">@SalesLabels.Count(p.LostCount)</td>
                                     <td data-label="@Texts.Get("crm.opportunityReport.winRate")">@SalesAnalysisLabels.Rate(p.WinRatePercent)</td>
                                     <td data-label="@Texts.Get("crm.salesTeam.col.open")">@SalesLabels.Count(p.OpenCount)</td>
-                                    <td data-label="@Texts.Get("crm.sales-card.openpipeline")">
+                                    <td data-label="@Texts.Get("crm.sales-card.openpipeline")" class="text-end">
                                         @Money(p.OpenPipeline, r)
                                         @if (r.AmountsVisible && p.OpenPipeline.IsPartial)
                                         {
                                             <br /><span class="badge stage-onhold">@Texts.Get("crm.sales.partial")</span>
                                         }
                                     </td>
-                                    <td data-label="@Texts.Get("crm.opportunityReport.col.weighted")">
+                                    <td data-label="@Texts.Get("crm.opportunityReport.col.weighted")" class="text-end">
                                         @Money(p.WeightedOpen, r)
                                         @if (r.AmountsVisible && p.WeightedOpen.IsPartial)
                                         {
@@ -146,7 +144,7 @@
                                             }
                                         </small>
                                     </td>
-                                    <td data-label="@Texts.Get("crm.salesTeam.col.target")">@TargetCell(row, r)</td>
+                                    <td data-label="@Texts.Get("crm.salesTeam.col.target")" class="text-end">@TargetCell(row, r)</td>
                                 </tr>
                             }
                         </tbody>

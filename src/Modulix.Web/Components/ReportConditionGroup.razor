@@ -1,0 +1,248 @@
+@* Rapor oluşturucunun koşul ağacı (VE/VEYA grupları, göreli tarih): grup ve koşul satırları; özyinelemelidir. Yalnızca veri kümesinin
+   süzülebilir sütunları seçilir. Doğrulama sunucudadır (ReportSpecValidator). *@
+<div class="cond-group @(Level > 0 ? "cond-nested" : null)" role="group" aria-label="@CombinatorText(Node.Combinator)">
+    <div class="cond-head">
+        <label class="visually-hidden" for="rb-c@(Node.Id)">@Texts.Get("reports.builder.cond.groupType")</label>
+        <select id="rb-c@(Node.Id)" class="form-select form-select-sm filter-select" value="@Node.Combinator" @onchange="e => SetCombinatorAsync(e.Value?.ToString())">
+            <option value="@ReportConditionNode.AllOf">@CombinatorText(ReportConditionNode.AllOf)</option>
+            <option value="@ReportConditionNode.AnyOf" disabled="@(Level == 0 && Node.Combinator != ReportConditionNode.AnyOf && Node.Height >= ReportConditionNode.MaxDepth)">@CombinatorText(ReportConditionNode.AnyOf)</option>
+        </select>
+        @if (Remove.HasDelegate)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Remove.InvokeAsync()">@Texts.Get("reports.builder.cond.removeGroup")</button>
+        }
+    </div>
+
+    @for (var i = 0; i < Node.Items.Count; i++)
+    {
+        var item = Node.Items[i];
+        var path = Path.Length == 0 ? $"{i + 1}" : $"{Path}.{i + 1}";
+        @if (item.IsGroup)
+        {
+            <ReportConditionGroup @key="item" Node="item" Columns="Columns" Path="@path" Level="Level + 1" Depth="Depth + 1" LeafCount="LeafCount"
+                                  Errors="Errors" Changed="Changed" Remove="@(EventCallback.Factory.Create(this, () => RemoveAsync(item)))" />
+        }
+        else
+        {
+            var column = Column(item.Field);
+            <div @key="item" class="cond-leaf" role="group" aria-label="@Texts.Get("reports.builder.filter", path)">
+                <label class="visually-hidden" for="rb-c@(item.Id)-field">@Texts.Get("reports.builder.filterField", path)</label>
+                <select id="rb-c@(item.Id)-field" class="form-select form-select-sm" value="@item.Field" @onchange="e => SetFieldAsync(item, e.Value?.ToString())">
+                    <option value="">@Texts.Get("marketing.conditionEditor.chooseField")</option>
+                    @foreach (var c in Columns)
+                    {
+                        <option value="@c.Field">@c.Label</option>
+                    }
+                    @if (item.Field.Length > 0 && column is null)
+                    {
+                        <option value="@item.Field">@Texts.Get("reports.builder.removedField", item.Field)</option>
+                    }
+                </select>
+                <label class="visually-hidden" for="rb-c@(item.Id)-op">@Texts.Get("reports.builder.filterOperator", path)</label>
+                <select id="rb-c@(item.Id)-op" class="form-select form-select-sm" value="@item.Operator" disabled="@(column is null)" @onchange="e => SetOperatorAsync(item, e.Value?.ToString())">
+                    @foreach (var op in ReportCenterLabels.OperatorsFor(column?.Kind ?? "text"))
+                    {
+                        <option value="@op">@ReportCenterLabels.Operator(op)</option>
+                    }
+                </select>
+                @ValueInput(item, column, path)
+                <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="@Texts.Get("reports.builder.filterDeleteAria", path)" @onclick="() => RemoveAsync(item)">@Texts.Get("common.delete")</button>
+                @if (column is { Kind: "lookup" } && ReportCenterLabels.NeedsValue(item.Operator))
+                {
+                    <small class="text-muted cond-hint">@Texts.Get("reports.builder.lookupHint")</small>
+                }
+                @if (item.Field.Length > 0)
+                {
+                    <div class="cond-hint"><FieldError Field="@item.Field" Errors="Errors" /></div>
+                }
+            </div>
+        }
+    }
+
+    <div class="cond-actions">
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(LeafCount() >= ReportConditionNode.MaxLeaves)" @onclick="AddLeafAsync">
+            <AppIcon Name="plus" Size="14" /> @Texts.Get("reports.builder.addFilter")
+        </button>
+        @if (Depth < ReportConditionNode.MaxDepth)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(LeafCount() >= ReportConditionNode.MaxLeaves)" @onclick="AddGroupAsync">
+                <AppIcon Name="plus" Size="14" /> @Texts.Get("reports.builder.cond.addGroup")
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReportConditionNode Node { get; set; } = default!;
+
+    /// <summary>Süzgeçte kullanılabilen sütunlar.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ReportColumnInfoDto> Columns { get; set; } = [];
+
+    /// <summary>Ağaçtaki toplam koşul sayısı (sınır denetimi kökten sayılır).</summary>
+    [Parameter, EditorRequired] public Func<int> LeafCount { get; set; } = default!;
+
+    /// <summary>Ekrandaki iç içelik (kök 0).</summary>
+    [Parameter] public int Level { get; set; }
+
+    /// <summary>Sunucudaki derinlik (düz liste 1; kök VEYA bir seviye harcar).</summary>
+    [Parameter] public int Depth { get; set; } = 1;
+
+    /// <summary>Grubun numarası ("2", "2.1"); kökte boş.</summary>
+    [Parameter] public string Path { get; set; } = string.Empty;
+
+    [Parameter] public IReadOnlyDictionary<string, string[]> Errors { get; set; } = new Dictionary<string, string[]>();
+
+    /// <summary>Ağaç değişince oluşturucu yeniden çizilir (sınırlar ve uyarılar).</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    [Parameter] public EventCallback Remove { get; set; }
+
+    private static string CombinatorText(string combinator) =>
+        Texts.Get(combinator == ReportConditionNode.AnyOf ? "reports.builder.cond.any" : "reports.builder.cond.all");
+
+    private ReportColumnInfoDto? Column(string field) => field.Length == 0 ? null : Columns.FirstOrDefault(c => c.Field == field);
+
+    private Task SetCombinatorAsync(string? value)
+    {
+        Node.Combinator = value == ReportConditionNode.AnyOf ? ReportConditionNode.AnyOf : ReportConditionNode.AllOf;
+        return Changed.InvokeAsync();
+    }
+
+    private Task AddLeafAsync()
+    {
+        Node.Items.Add(ReportConditionNode.NewLeaf());
+        return Changed.InvokeAsync();
+    }
+
+    private Task AddGroupAsync()
+    {
+        // Yeni grup, üstündekinin tersi bağlaçla ve bir koşulla açılır (aynı bağlaçlı iç grubun anlamı yoktur).
+        var group = ReportConditionNode.NewGroup(Node.Combinator == ReportConditionNode.AnyOf ? ReportConditionNode.AllOf : ReportConditionNode.AnyOf);
+        group.Items.Add(ReportConditionNode.NewLeaf());
+        Node.Items.Add(group);
+        return Changed.InvokeAsync();
+    }
+
+    private Task RemoveAsync(ReportConditionNode item)
+    {
+        Node.Items.Remove(item);
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetFieldAsync(ReportConditionNode item, string? field)
+    {
+        item.SetField(field ?? string.Empty, ReportCenterLabels.OperatorsFor(Column(field ?? string.Empty)?.Kind ?? "text"));
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetOperatorAsync(ReportConditionNode item, string? op)
+    {
+        item.SetOperator(op ?? "equals");
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetValueAsync(ReportConditionNode item, string? value)
+    {
+        item.Value = value ?? string.Empty;
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetInTextAsync(ReportConditionNode item, string? text)
+    {
+        item.InText = text ?? string.Empty;
+        item.InValues = [.. item.InText.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().Take(50)];
+        return Changed.InvokeAsync();
+    }
+
+    private Task ToggleInValueAsync(ReportConditionNode item, string key, bool selected)
+    {
+        if (selected && !item.InValues.Contains(key))
+        {
+            item.InValues.Add(key);
+        }
+        else if (!selected)
+        {
+            item.InValues.Remove(key);
+        }
+
+        return Changed.InvokeAsync();
+    }
+
+    private RenderFragment ValueInput(ReportConditionNode item, ReportColumnInfoDto? column, string path) => @<span class="cond-values">
+        @{
+            var kind = column?.Kind ?? "text";
+            var options = column?.Options is { Count: > 0 } o ? o : null;
+            var inputId = $"rb-c{item.Id}-value";
+        }
+        @if (column is null || !ReportCenterLabels.NeedsValue(item.Operator))
+        {
+        }
+        else if (item.Operator == ReportConditionNode.Relative)
+        {
+            <select id="@inputId" class="form-select form-select-sm" aria-label="@Texts.Get("reports.builder.filterPeriod", path)" value="@item.Period"
+                    @onchange="e => { item.SetPeriod(e.Value?.ToString() ?? string.Empty); return Changed.InvokeAsync(); }">
+                @foreach (var (key, label) in ReportCenterLabels.Periods)
+                {
+                    <option value="@key">@label</option>
+                }
+            </select>
+            @if (item.NeedsDays)
+            {
+                <input class="form-control form-control-sm @(item.HasValidDays ? null : "is-invalid")" type="number" min="1" max="@ReportConditionNode.MaxDays" step="1" inputmode="numeric"
+                       aria-label="@Texts.Get("reports.builder.filterDays", path)" value="@item.Days" @onchange="e => { item.SetDays(e.Value?.ToString() ?? string.Empty); return Changed.InvokeAsync(); }" />
+            }
+        }
+        else if (item.Operator == "in" && kind is "choice" or "user" or "businessUnit" or "team" && options is not null)
+        {
+            <span class="report-choice-list" role="group" aria-label="@Texts.Get("reports.builder.filterValues", path)">
+                @foreach (var option in options)
+                {
+                    var key = option.Key;
+                    <label class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" checked="@item.InValues.Contains(key)" @onchange="e => ToggleInValueAsync(item, key, e.Value is true)" />
+                        <span class="form-check-label">@option.Label</span>
+                    </label>
+                }
+            </span>
+        }
+        else if (item.Operator == "in")
+        {
+            <textarea id="@inputId" class="form-control form-control-sm" rows="3" aria-label="@Texts.Get("reports.builder.filterValuesLines", path)" placeholder="@Texts.Get("reports.builder.valuesPlaceholder")"
+                      @onchange="e => SetInTextAsync(item, e.Value?.ToString())">@item.InText</textarea>
+        }
+        else if (kind is "choice" or "user" or "businessUnit" or "team" && options is not null)
+        {
+            <select id="@inputId" class="form-select form-select-sm" aria-label="@Texts.Get("reports.builder.filterValue", path)" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString())">
+                <option value="">@Texts.Get("support.choose")</option>
+                @foreach (var option in options)
+                {
+                    <option value="@option.Key">@option.Label</option>
+                }
+            </select>
+        }
+        else if (kind == "flag")
+        {
+            <select id="@inputId" class="form-select form-select-sm" aria-label="@Texts.Get("reports.builder.filterValue", path)" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString())">
+                <option value="">@Texts.Get("support.choose")</option>
+                <option value="true">@Texts.Get("common.yes")</option>
+                <option value="false">@Texts.Get("common.no")</option>
+            </select>
+        }
+        else if (ReportCenterLabels.IsDate(kind))
+        {
+            <input id="@inputId" class="form-control form-control-sm" type="date" aria-label="@Texts.Get("reports.builder.filterDate", path)" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString())" />
+        }
+        else if (kind is "number" or "money")
+        {
+            <input id="@inputId" class="form-control form-control-sm" type="number" step="any" inputmode="decimal" aria-label="@Texts.Get("reports.builder.filterNumber", path)" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString())" />
+        }
+        else if (kind == "lookup")
+        {
+            <input id="@inputId" class="form-control form-control-sm" aria-label="@Texts.Get("reports.builder.filterRecordId", path)" placeholder="@Texts.Get("reports.builder.recordIdPlaceholder")" maxlength="36" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString()?.Trim())" />
+        }
+        else
+        {
+            <input id="@inputId" class="form-control form-control-sm" maxlength="200" aria-label="@Texts.Get("reports.builder.filterValue", path)" value="@item.Value" @onchange="e => SetValueAsync(item, e.Value?.ToString())" />
+        }
+    </span>;
+}

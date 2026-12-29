@@ -239,6 +239,7 @@ public static class AppCatalog
         new("crm.sales-analysis", Crm, "Satış analizi", "percent", "crm/satis-analizi", 40, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Tone: AppTone.Teal, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
         new("crm.sales-team", Crm, "Ekip performansı", "users", "crm/ekip-performansi", 50, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
         new("crm.sales-data-quality", Crm, "Veri kalitesi", "shield", "crm/veri-kalitesi", 55, CrmAccess.ModuleKey, SalesAccess.ReportsRead, Tone: AppTone.Teal, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
+        new("crm.my-reports", Crm, "Raporlarım", "file-text", ReportRoutes.CrmMine, 60, CrmAccess.ModuleKey, ReportAccess.Read, Group: CrmReportsGroup, MenuParentId: "crm.sales-reports"),
 
         // CRM Ayarları: CRM'e özgü kurallar ve tanımlar (yönetici işi; raporlar ve günlük kullanılan ekranlar burada değil).
         new("crm.settings", Crm, "Genel CRM ayarları", "wrench", ModuleSettingsRoute(CrmAccess.ModuleKey), 5, CrmAccess.ModuleKey, CoreAccess.ManageSettings, Group: CrmSettingsGroup, MenuParentId: "crm.module-settings"),

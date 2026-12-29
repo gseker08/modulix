@@ -101,7 +101,12 @@ public static class ReportLimits
     /// <summary>Bir çalıştırmada kayıt boru hattından en fazla okunan kayıt; aşılırsa sonuç "kesildi" olarak işaretlenir.</summary>
     public const int MaxRowsRead = 5000;
 
-    public const int MaxFilters = 10;
+    /// <summary>Koşul ağacındaki toplam yaprak koşul sınırı (grup düğümleri sayılmaz).</summary>
+    public const int MaxFilters = 20;
+
+    /// <summary>En büyük grup derinliği; örtük kök (süzgeç listesi) 1 sayılır.</summary>
+    public const int MaxFilterDepth = 3;
+
     public const int MaxGroups = 2;
     public const int MaxMeasures = 5;
     public const int MaxColumns = 20;
