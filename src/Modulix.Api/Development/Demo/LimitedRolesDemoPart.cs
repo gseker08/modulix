@@ -26,6 +26,9 @@ public sealed class LimitedRolesDemoPart : IDemoSeedPart
 
     public int Order => 13;
 
+    // Ekip ve rol tanımları Beta'nın üye anahtarlarıyla yazılıdır.
+    public bool AppliesTo(DemoSeedContext context) => context.Tenant.Slug == "beta";
+
     public async Task<bool> IsSeededAsync(DemoSeedContext context, CancellationToken cancellationToken)
     {
         if (context.AllUsers.All(u => !u.Limited))
