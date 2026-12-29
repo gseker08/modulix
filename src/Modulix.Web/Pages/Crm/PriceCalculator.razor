@@ -94,16 +94,16 @@
                 <label class="form-label" for="display">@Texts.Get("crm.priceCalculator.field.display")</label>
                 <input id="display" class="form-control" maxlength="3" @bind="form.Display" />
             </div>
-            @if (policies.Count > 0)
+            @if (VisiblePolicies.Any())
             {
                 <div class="span-all">
                     <span class="form-label d-block">@Texts.Get("crm.discountPolicies.title")</span>
                     <div class="check-list">
-                        @foreach (var policy in policies)
+                        @foreach (var policy in VisiblePolicies)
                         {
-                            <div class="form-check">
+                            <div class="form-check" @key="policy.Id">
                                 <input id="policy-@policy.Id" type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(policy.Id)" @onchange="e => TogglePolicy(policy.Id, e)" />
-                                <label class="form-check-label" for="policy-@policy.Id">@policy.Name (@(policy.Percent is { } p ? $"%{p}" : $"{policy.Amount} {policy.Currency}"))</label>
+                                <label class="form-check-label" for="policy-@policy.Id">@policy.Name (@(policy.Percent is { } p ? $"%{p}" : $"{policy.Amount} {policy.Currency}"))@(policy.CustomerGroup is { } policyGroup ? $" · {GroupLabel(policyGroup)}" : null)</label>
                             </div>
                         }
                     </div>
@@ -222,6 +222,15 @@
         }
     }
 
+    // Firma seçiliyse yalnız geneller ve firmanın grubununkiler; firma seçilmemişse hepsi. Kesin denetim sunucudadır.
+    private IEnumerable<DiscountPolicyDto> VisiblePolicies => form.CompanyId is not { } companyId
+        ? policies
+        : policies.Where(p => string.IsNullOrEmpty(p.CustomerGroup)
+            || string.Equals(p.CustomerGroup, companies.FirstOrDefault(c => c.Id == companyId)?.CustomerGroup, StringComparison.OrdinalIgnoreCase));
+
+    private string GroupLabel(string group) =>
+        PricingLabels.CustomerGroupLabel(choiceLists.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup), group);
+
     private void TogglePolicy(Guid id, ChangeEventArgs e)
     {
         if (e.Value is true)
@@ -267,6 +276,9 @@
         {
             form.Segment = group;
         }
+
+        // Yeni firmaya uymayan işaretler kalkar.
+        selectedPolicies.IntersectWith(VisiblePolicies.Select(p => p.Id));
     }
 
     private void Reset()

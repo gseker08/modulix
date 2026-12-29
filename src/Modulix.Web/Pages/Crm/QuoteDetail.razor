@@ -546,6 +546,7 @@
                     {
                         <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.discountPolicies.title")" Subtitle="@quote.QuoteNumber" OnClose="ClosePolicyPicker">
                             <ChildContent>
+                                @if (policyContext is not null) { <p class="small text-muted mb-1">@policyContext</p> }
                                 <p class="small text-muted">@Texts.Get("crm.quoteDetail.policy.hint", quote.Currency)</p>
                                 @if (policyError is not null) { <div class="invalid-feedback d-block mb-2" role="alert">@policyError</div> }
                                 @if (policyChoices is null)
@@ -559,18 +560,27 @@
                                 else
                                 {
                                     <div class="check-list d-block">
-                                        @foreach (var choice in policyChoices)
+                                        @foreach (var bucket in QuotePolicySelection.Sections(policyChoices))
                                         {
-                                            bool blocked = QuotePolicySelection.Blocked(choice, policyChoices, selectedPolicies);
-                                            <div class="form-check py-1" @key="choice.Id">
-                                                <input id="quote-policy-@choice.Id" type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(choice.Id)" disabled="@(blocked || busy)" @onchange="e => TogglePolicy(choice.Id, e)" />
-                                                <label class="form-check-label" for="quote-policy-@choice.Id">
-                                                    @choice.Name <strong>@QuotePolicySelection.Value(choice.Percent, choice.Amount, choice.Currency)</strong>
-                                                    <span class="d-block small text-muted">@QuotePolicySelection.Note(choice, blocked)</span>
-                                                </label>
-                                            </div>
+                                            <span class="form-label d-block mt-2" @key="bucket.Title">@bucket.Title</span>
+                                            @foreach (var choice in bucket.Items)
+                                            {
+                                                bool blocked = QuotePolicySelection.Blocked(choice, policyChoices, selectedPolicies);
+                                                <div class="form-check py-1" @key="choice.Id">
+                                                    <input id="quote-policy-@choice.Id" type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(choice.Id)" disabled="@(blocked || busy)" @onchange="e => TogglePolicy(choice.Id, e)" />
+                                                    <label class="form-check-label" for="quote-policy-@choice.Id">
+                                                        @choice.Name <strong>@QuotePolicySelection.Value(choice.Percent, choice.Amount, choice.Currency)</strong>
+                                                        @if (quote.DiscountPolicies?.Any(p => p.PolicyId == choice.Id && p.AutoApplied) == true)
+                                                        {
+                                                            <span class="badge">@Texts.Get("crm.quoteDetail.policy.autoBadge")</span>
+                                                        }
+                                                        <span class="d-block small text-muted">@QuotePolicySelection.Note(choice, blocked)</span>
+                                                    </label>
+                                                </div>
+                                            }
                                         }
                                     </div>
+                                    <p class="small text-muted mt-2">@Texts.Get("crm.quoteDetail.policy.otherGroupsNote")</p>
                                 }
                             </ChildContent>
                             <Footer>
@@ -1008,6 +1018,7 @@
     {
         if (busy) { return; }
         busy = true;
+        QuoteDto? before = quote;
         SaveQuoteRequest request = HeaderRequest(form);
         var result = quote is { } current
             ? await Api.PutAsync<QuoteDto>($"/api/crm/quotes/{current.Id}", request)
@@ -1025,11 +1036,13 @@
         dirty = false;
         if (quote is null)
         {
+            ShowPolicyNotice(QuotePolicySelection.AutoAppliedNotice(result.Value!));
             Navigation.NavigateTo($"crm/teklifler/{result.Value!.Id}");
             return;
         }
 
         quote = result.Value;
+        ShowPolicyNotice(QuotePolicySelection.DroppedNotice(before!, quote!));
         Notify(Texts.Get("crm.quoteDetail.draftSaved"));
         await LoadAsync(quote!.Id);
     }
@@ -1054,6 +1067,7 @@
     private bool policiesForbidden;
     private string? policyError;
     private IReadOnlyList<QuoteDiscountPolicyOptionDto>? policyChoices;
+    private string? policyContext;
     private HashSet<Guid> selectedPolicies = [];
 
     private async Task OpenPolicyPickerAsync()
@@ -1063,7 +1077,9 @@
         policyError = null;
         policyChoices = null;
         selectedPolicies = [.. (current.DiscountPolicies ?? []).Select(p => p.PolicyId)];
-        var result = await Api.GetAsync<List<QuoteDiscountPolicyOptionDto>>($"/api/crm/quotes/discount-policy-options?currency={Uri.EscapeDataString(current.Currency)}");
+        policyContext = null;
+        var result = await Api.GetAsync<List<QuoteDiscountPolicyOptionDto>>(
+            $"/api/crm/quotes/discount-policy-options?currency={Uri.EscapeDataString(current.Currency)}&quoteId={current.Id}");
         if (result.Status == System.Net.HttpStatusCode.Forbidden)
         {
             policiesForbidden = true;
@@ -1077,7 +1093,26 @@
             return;
         }
 
+        policyContext = await PolicyContextAsync(current);
         policyChoices = QuotePolicySelection.Choices(current.DiscountPolicies ?? [], result.Value ?? []);
+    }
+
+    // Pencerenin üst satırı: firma, müşteri grubu, para birimi. Firma okuma izni yoksa gösterilmez.
+    private async Task<string?> PolicyContextAsync(QuoteDto current)
+    {
+        if (!Session.Can(CrmAccess.CompaniesRead) || (await Api.GetAsync<CompanyDto>($"/api/crm/companies/{current.CompanyId}")).Value is not { } company)
+        {
+            return null;
+        }
+
+        string group = "—";
+        if (!string.IsNullOrEmpty(company.CustomerGroup))
+        {
+            var lists = (await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists")).Value ?? [];
+            group = PricingLabels.CustomerGroupLabel(lists.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup), company.CustomerGroup);
+        }
+
+        return Texts.Get("crm.quoteDetail.policy.context", company.Name, group, current.Currency);
     }
 
     private void ClosePolicyPicker()
@@ -1501,6 +1536,7 @@
         busy = false;
         if (result.IsSuccess)
         {
+            ShowPolicyNotice(QuotePolicySelection.AutoAppliedNotice(result.Value!));
             Navigation.NavigateTo($"crm/teklifler/{result.Value!.Id}");
             return;
         }
@@ -1529,6 +1565,14 @@
         <div><dt>@Texts.Get("crm.quoteDetail.totals.net")</dt><dd>@QuoteLabels.Money(total.Net, quote.Currency)</dd></div>
         <div><dt>@Texts.Get("crm.quoteDetail.totals.tax")</dt><dd>@QuoteLabels.Money(total.Tax, quote.Currency)</dd></div>
     </text>;
+
+    private void ShowPolicyNotice(string? text)
+    {
+        if (text is not null)
+        {
+            Toasts.Info(text);
+        }
+    }
 
     private void Notify(string? text, bool failed = false)
     {

@@ -60,13 +60,24 @@ internal sealed class QuoteReader(IModuleData data, IModuleFiles files)
         return candidates.FirstOrDefault(p => QuoteSurchargeContextBuilder.Slug(p.Code) == slug)?.Name;
     }
 
-    /// <summary>Etkin ve <paramref name="today"/> günü geçerli indirim politikaları; tutarlı olanlar yalnız verilen para biriminde (dar seçim listesi).</summary>
-    public async Task<List<DiscountPolicy>> SelectableDiscountPoliciesAsync(string? currency, DateOnly today, CancellationToken cancellationToken) =>
-        await data.Set<DiscountPolicy>().AsNoTracking()
+    /// <summary>
+    /// Etkin ve <paramref name="today"/> günü geçerli indirim politikaları; tutarlı olanlar yalnız verilen para biriminde (dar seçim listesi).
+    /// Genel politikalar ve teklifin firmasının müşteri grubununkiler döner; teklif verilmezse yalnız geneller. Teklifin görünürlüğünü çağıran doğrular.
+    /// </summary>
+    public async Task<List<DiscountPolicy>> SelectableDiscountPoliciesAsync(string? currency, Guid? quoteId, DateOnly today, CancellationToken cancellationToken)
+    {
+        string? group = quoteId is { } id
+            ? await data.Set<Quote>().AsNoTracking().Where(q => q.Id == id)
+                .Join(data.Set<Company>(), q => q.CompanyId, c => c.Id, (q, c) => c.CustomerGroup)
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+        var policies = await data.Set<DiscountPolicy>().AsNoTracking()
             .Where(p => p.IsActive && (p.ValidFrom == null || p.ValidFrom <= today) && (p.ValidTo == null || p.ValidTo >= today)
                 && (p.Amount == null || p.Currency == currency))
             .OrderBy(p => p.Priority).ThenBy(p => p.Name).ThenBy(p => p.Id)
             .ToListAsync(cancellationToken);
+        return [.. policies.Where(p => QuotePolicyDiscount.MatchesGroup(p.CustomerGroup, group))];
+    }
 
     /// <summary>Etkin onay kuralları (değerlendirme sunucu kararıdır; kural yönetimi izni gerekmez).</summary>
     public async Task<List<QuoteApprovalRuleInfo>> ActiveRulesAsync(CancellationToken cancellationToken) =>

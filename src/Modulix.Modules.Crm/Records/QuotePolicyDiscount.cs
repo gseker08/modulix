@@ -7,9 +7,11 @@ using Modulix.Modules.Crm.Quotes;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>Teklife kopyalanmış indirim politikası; yüzde ya da tutardan biri doludur.</summary>
+/// <param name="CustomerGroup">Politikanın seçim anındaki müşteri grubu; boş (ve eski kopya) genel sayılır.</param>
+/// <param name="AutoApplied">Kullanıcı seçmeden, müşteri grubuna göre kendiliğinden eklendi.</param>
 internal sealed record QuoteDiscountSnapshot(
     Guid PolicyId, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable, decimal? MaxTotalPercent,
-    decimal? ApprovalAbovePercent);
+    decimal? ApprovalAbovePercent, string? CustomerGroup = null, bool AutoApplied = false);
 
 /// <summary>Teklifte saklanan politika kopyaları ve son hesabın sonucu.</summary>
 /// <param name="CapApplied">Azami toplam yüzdesi indirimi kıstı.</param>
@@ -40,7 +42,11 @@ internal static class QuotePolicyDiscount
     public static string? Write(QuoteDiscountState state) => state.Items.Count == 0 ? null : JsonSerializer.Serialize(state, Json);
 
     public static QuoteDiscountSnapshot Copy(DiscountPolicy p) => new(
-        p.Id, p.Name, p.Percent, p.Amount, p.Currency, p.Priority, p.Stackable, p.MaxTotalPercent, p.ApprovalAbovePercent);
+        p.Id, p.Name, p.Percent, p.Amount, p.Currency, p.Priority, p.Stackable, p.MaxTotalPercent, p.ApprovalAbovePercent, p.CustomerGroup);
+
+    /// <summary>Grubu boş politika her firmaya uyar; grubu olan yalnız grubu aynı (büyük/küçük harf duyarsız) firmaya.</summary>
+    public static bool MatchesGroup(string? policyGroup, string? companyGroup) =>
+        string.IsNullOrEmpty(policyGroup) || string.Equals(policyGroup, companyGroup, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>İstekteki kimlik dizisi (tekrarlar ayıklanır); geçersiz öğe varsa null.</summary>
     public static List<Guid>? ParseIds(JsonArray array)
@@ -80,6 +86,8 @@ internal static class QuotePolicyDiscount
                     ["currency"] = i.Currency,
                     ["priority"] = i.Priority,
                     ["stackable"] = i.Stackable,
+                    ["customerGroup"] = i.CustomerGroup,
+                    ["autoApplied"] = i.AutoApplied,
                 })]);
         },
         (_, _) => { }).AsSystem();

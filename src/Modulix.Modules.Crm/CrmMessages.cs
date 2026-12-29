@@ -661,6 +661,9 @@ internal static class CrmMessages
         public static ServerMessage DiscountPolicyCurrency(string name, string currency) =>
             ServerMessage.Of("crm.server.quote.discount-policy-currency", "'{0}' tutar indirimi {1} para birimindedir; teklifin para biriminden farklı.", name, currency);
 
+        public static ServerMessage DiscountPolicyGroup(string name) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-group", "'{0}' indirim politikası bu firmanın müşteri grubuna uygulanamaz.", name);
+
         public static ServerMessage DiscountPolicyLimit(int max) =>
             ServerMessage.Of("crm.server.quote.discount-policy-limit", "En fazla {0} indirim politikası seçilebilir.", max);
 
@@ -1116,6 +1119,9 @@ internal static class CrmMessages
 
         public static ServerMessage ComponentExists =>
             ServerMessage.Of("crm.server.pricing.component-exists", "Bu bileşen pakette zaten var; miktarını güncelleyin.");
+
+        public static ServerMessage AutoApplyNeedsGroup =>
+            ServerMessage.Of("crm.server.pricing.auto-apply-needs-group", "Kendiliğinden uygulama yalnız müşteri grubu seçiliyken işaretlenebilir.");
 
         public static ServerMessage PercentOrAmount => ServerMessage.Of("crm.server.pricing.percent-or-amount", "Yüzde ya da tutardan tam birini girin.");
 

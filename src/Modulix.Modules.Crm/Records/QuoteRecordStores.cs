@@ -282,7 +282,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         var original = isNew
             ? null
             : await Context.Data.Set<Quote>().AsNoTracking().Where(q => q.Id == entity.Id)
-                .Select(q => new { q.Status, q.ApprovalStatus, q.DocumentDiscountKind, q.DocumentDiscountValue, q.CustomFields, q.Currency, q.ReportingCurrency, q.ExchangeRate, q.OpportunityId }).SingleOrDefaultAsync(cancellationToken);
+                .Select(q => new { q.Status, q.ApprovalStatus, q.DocumentDiscountKind, q.DocumentDiscountValue, q.CustomFields, q.Currency, q.ReportingCurrency, q.ExchangeRate, q.OpportunityId, q.CompanyId }).SingleOrDefaultAsync(cancellationToken);
 
         // Fırsatlar bölümü kapalıyken güncellemede de fırsat bağı değişmez (ADR-0062): gizli fırsata bağlanılamaz, mevcut bağ korunur.
         if (!isNew && original is not null && values.ContainsKey("opportunityId") && entity.OpportunityId != original.OpportunityId
@@ -309,12 +309,26 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         var policiesChanged = false;
         if (!workflow)
         {
-            if (isNew && copySource is { } origin)
+            var revision = isNew && copySource is not null && copyMode == "revisionOfId";
+            if (revision)
             {
-                await CopyDiscountPoliciesAsync(entity, origin, revision: copyMode == "revisionOfId", cancellationToken);
+                // Revizyon kaynağın kopyasını aynen taşır.
+                entity.DiscountPolicies = copySource!.DiscountPolicies;
             }
 
-            policiesChanged = await ApplyDiscountPoliciesAsync(entity, errors, cancellationToken);
+            // Firma değiştiyse (taslakta ya da başka firmaya açılan revizyonda) yeni firmanın grubuna uymayan politikalar düşer.
+            var previousCompany = revision ? copySource!.CompanyId : original?.CompanyId;
+            var dropped = previousCompany is { } previous && previous != entity.CompanyId
+                ? await DropForeignGroupPoliciesAsync(entity, cancellationToken)
+                : false;
+
+            // İstek seçim göndermediyse yeni teklife grubun kendiliğinden politikaları (çoğaltmada kaynağın uyanları da) eklenir.
+            if (isNew && !revision && entity.PendingDiscountPolicyIds is null)
+            {
+                await AddDiscountPoliciesForNewAsync(entity, copySource, cancellationToken);
+            }
+
+            policiesChanged = await ApplyDiscountPoliciesAsync(entity, errors, cancellationToken) || dropped;
 
             if (values.ContainsKey("documentDiscountKind") || values.ContainsKey("documentDiscountValue"))
             {
@@ -423,26 +437,74 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         }
     }
 
-    // Revizyon kaynağın kopyasını aynen taşır. Çoğaltma, istek açık bir seçim vermediyse kaynağın politikalarını güncel tanımla yeniden seçer:
-    // pasif, süresi dışı, para birimi uyumsuz, birleşemeyen ya da artık bulunmayan politika sessizce düşer.
-    private async Task CopyDiscountPoliciesAsync(Quote target, Quote source, bool revision, CancellationToken cancellationToken)
+    // Yeni teklife (revizyon hariç) kendiliğinden politika ekler; çoğaltmada kaynağın politikaları da güncel tanımla yeniden seçilir.
+    // Pasif, süresi dışı, para birimi ya da grubu uymayan, birleşemeyen ya da artık bulunmayan politika sessizce atlanır.
+    private async Task AddDiscountPoliciesForNewAsync(Quote target, Quote? duplicateOf, CancellationToken cancellationToken)
     {
-        if (revision)
+        var sourceIds = QuotePolicyDiscount.Read(duplicateOf?.DiscountPolicies).Items.Select(i => i.PolicyId).ToList();
+        var group = await CompanyGroupAsync(target.CompanyId, cancellationToken);
+        var found = await Context.Data.Set<DiscountPolicy>().AsNoTracking()
+            .Where(d => sourceIds.Contains(d.Id) || (group != null && d.IsActive && d.AutoApply && d.CustomerGroup != null))
+            .ToListAsync(cancellationToken);
+        var usable = QuotePolicyDiscount.Eligible(
+            found.Where(d => QuotePolicyDiscount.MatchesGroup(d.CustomerGroup, group)), DateOnly.FromDateTime(Context.Now.UtcDateTime), target.Currency);
+        if (usable.Count == 0)
         {
-            target.DiscountPolicies = source.DiscountPolicies;
             return;
         }
 
-        var ids = QuotePolicyDiscount.Read(source.DiscountPolicies).Items.Select(i => i.PolicyId).ToList();
-        if (target.PendingDiscountPolicyIds is not null || ids.Count == 0)
-        {
-            return;
-        }
-
-        var found = await Context.Data.Set<DiscountPolicy>().AsNoTracking().Where(d => ids.Contains(d.Id)).ToListAsync(cancellationToken);
-        var usable = QuotePolicyDiscount.Eligible(found, DateOnly.FromDateTime(Context.Now.UtcDateTime), target.Currency);
-        target.PendingDiscountPolicyIds = new JsonArray([.. usable.Select(d => (JsonNode?)JsonValue.Create(d.Id.ToString()))]);
+        var items = usable.Select(d => QuotePolicyDiscount.Copy(d) with { AutoApplied = !sourceIds.Contains(d.Id) }).ToList();
+        target.DiscountPolicies = QuotePolicyDiscount.Write(new QuoteDiscountState(items));
+        AddPolicyEvent(target, "DiscountPoliciesChanged", items.Where(i => !i.AutoApplied));
+        AddPolicyEvent(target, "DiscountPoliciesAutoApplied", items.Where(i => i.AutoApplied));
     }
+
+    private async Task<bool> DropForeignGroupPoliciesAsync(Quote entity, CancellationToken cancellationToken)
+    {
+        var state = QuotePolicyDiscount.Read(entity.DiscountPolicies);
+        if (state.Items.All(i => string.IsNullOrEmpty(i.CustomerGroup)))
+        {
+            return false;
+        }
+
+        var group = await CompanyGroupAsync(entity.CompanyId, cancellationToken);
+        var dropped = state.Items.Where(i => !QuotePolicyDiscount.MatchesGroup(i.CustomerGroup, group)).ToList();
+        if (dropped.Count == 0)
+        {
+            return false;
+        }
+
+        var ids = dropped.Select(i => i.PolicyId).ToHashSet();
+        entity.DiscountPolicies = QuotePolicyDiscount.Write(state with { Items = [.. state.Items.Where(i => !ids.Contains(i.PolicyId))] });
+
+        // İstemci eski listeyi geri gönderirse düşen kopya hata vermeden atılır.
+        if (entity.PendingDiscountPolicyIds is { } pending && QuotePolicyDiscount.ParseIds(pending) is { } wanted)
+        {
+            entity.PendingDiscountPolicyIds = new JsonArray([.. wanted.Where(id => !ids.Contains(id)).Select(id => (JsonNode?)JsonValue.Create(id.ToString()))]);
+        }
+
+        AddPolicyEvent(entity, "DiscountPoliciesDropped", dropped);
+        return true;
+    }
+
+    private async Task<string?> CompanyGroupAsync(Guid companyId, CancellationToken cancellationToken)
+    {
+        var group = await Context.Data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId)
+            .Select(c => c.CustomerGroup).SingleOrDefaultAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(group) ? null : group;
+    }
+
+    // Tarihçe gerekçesine politika adları yazılır; liste boşsa satır açılmaz.
+    private void AddPolicyEvent(Quote quote, string kind, IEnumerable<QuoteDiscountSnapshot> items)
+    {
+        var names = string.Join(", ", items.Select(i => i.Name));
+        if (names.Length > 0)
+        {
+            QuoteHistory.Add(Context, quote, kind, quote.Status, quote.Status, Truncate(names));
+        }
+    }
+
+    private static string Truncate(string reason) => reason.Length <= Quote.ReasonMaxLength ? reason : reason[..Quote.ReasonMaxLength];
 
     // Seçilen indirim politikalarını teklife kopyalar. Kopyada zaten olan politika yeniden doğrulanmaz ve tanımdan tazelenmez; geçerlilik yalnız yeni
     // eklenenlere bakılır. Birleşebilirlik, adet sınırı ve tutarlı politikanın para birimi son kümenin tamamında denetlenir. Küme değiştiyse true döner.
@@ -482,6 +544,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                 }
 
                 var today = DateOnly.FromDateTime(Context.Now.UtcDateTime);
+                var group = found.Any(p => p.CustomerGroup is not null) ? await CompanyGroupAsync(entity.CompanyId, cancellationToken) : null;
                 foreach (var policy in found)
                 {
                     if (!policy.IsActive)
@@ -491,6 +554,10 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                     else if (policy.ValidFrom > today || policy.ValidTo < today)
                     {
                         errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyNotValid(policy.Name)));
+                    }
+                    else if (!QuotePolicyDiscount.MatchesGroup(policy.CustomerGroup, group))
+                    {
+                        errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyGroup(policy.Name)));
                     }
 
                     items.Add(QuotePolicyDiscount.Copy(policy));
@@ -517,8 +584,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         entity.DiscountPolicies = QuotePolicyDiscount.Write(state with { Items = items });
         var names = items.Count == 0 ? "Tüm indirim politikaları kaldırıldı." : string.Join(", ", items.Select(i => i.Name));
         QuoteHistory.Add(
-            Context, entity, "DiscountPoliciesChanged", entity.Status, entity.Status,
-            names.Length <= Quote.ReasonMaxLength ? names : names[..Quote.ReasonMaxLength]);
+            Context, entity, "DiscountPoliciesChanged", entity.Status, entity.Status, Truncate(names));
         return true;
     }
 

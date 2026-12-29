@@ -228,6 +228,12 @@ public sealed class DiscountPolicy : CrmEntity
     public DateOnly? ValidTo { get; internal set; }
 
     public bool IsActive { get; internal set; } = true;
+
+    /// <summary>Müşteri grubu (<c>crm.customer-group</c>); boşsa politika geneldir, doluysa yalnız grubu eşleşen firmada seçilebilir.</summary>
+    public string? CustomerGroup { get; internal set; }
+
+    /// <summary>Gruptaki firmaya yeni teklif açılınca politika kendiliğinden eklenir; yalnız grup doluyken.</summary>
+    public bool AutoApply { get; internal set; }
 }
 
 public static class PricingRules

@@ -120,7 +120,7 @@ public class QuoteLabelsTests
             "Presented", "Accepted", "Rejected", "Cancelled", "Superseded", "DocumentGenerated", "DeliveryUpdated", "Expired", "OpportunityWon",
             "OpportunityWinSkipped", "FollowUpScheduled", "FollowUpsClosed", "OpportunitySynced", "StepApproved", "ApprovalReminderSent",
             "ExpiryReminderCreated", "ShareLinkCreated", "ShareLinkRevoked", "CustomerViewed", "CustomerAccepted", "CustomerRejected",
-            "DiscountPoliciesChanged",
+            "DiscountPoliciesChanged", "DiscountPoliciesAutoApplied", "DiscountPoliciesDropped",
         };
         Assert.Equal(kinds.Length, keys.Count);
         foreach (var kind in kinds)

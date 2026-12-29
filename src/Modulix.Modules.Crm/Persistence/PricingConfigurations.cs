@@ -151,6 +151,7 @@ internal sealed class DiscountPolicyConfiguration : IEntityTypeConfiguration<Dis
         builder.Property(d => d.ApprovalAbovePercent).HasPrecision(9, 4);
         builder.Property(d => d.ValidFrom).HasColumnType("date");
         builder.Property(d => d.ValidTo).HasColumnType("date");
+        builder.Property(d => d.CustomerGroup).HasMaxLength(Modulix.Core.Contracts.Customization.ChoiceValueKeys.MaxLength);
         builder.HasIndex(d => new { d.TenantId, d.IsActive, d.Priority });
         builder.ToTable(t => t.HasCheckConstraint("CK_DiscountPolicies_Value",
             "([Percent] IS NOT NULL AND [Amount] IS NULL AND [Percent] > 0 AND [Percent] <= 100) OR ([Percent] IS NULL AND [Amount] IS NOT NULL AND [Amount] > 0 AND [Currency] IS NOT NULL)"));

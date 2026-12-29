@@ -57,11 +57,12 @@ public sealed record QuoteDto(
 
 /// <summary>Teklife kopyalanmış indirim politikası (yüzde ya da tutar). Onay eşiği ve azami toplam yüzdesi yanıtta yer almaz.</summary>
 public sealed record QuoteDiscountPolicyDto(
-    Guid PolicyId, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable);
+    Guid PolicyId, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable,
+    string? CustomerGroup = null, bool AutoApplied = false);
 
 /// <summary>Teklifte seçilebilecek (etkin ve bugün geçerli) indirim politikası.</summary>
 public sealed record QuoteDiscountPolicyOptionDto(
-    Guid Id, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable);
+    Guid Id, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable, string? CustomerGroup = null);
 
 /// <summary>Teklifin sunum anında sabitlenen hizmet kapsamı öğesi: faaliyet kodu ve o andaki adı (ADR-0029 Dilim F3).</summary>
 public sealed record QuoteScopeItemDto(string Code, string Name);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Pricing;
@@ -832,6 +833,8 @@ internal sealed class DiscountPolicyRecordStore(CrmStoreContext context) : CrmRe
         Field.Date<DiscountPolicy>("validFrom", d => d.ValidFrom, (d, v) => d.ValidFrom = v),
         Field.Date<DiscountPolicy>("validTo", d => d.ValidTo, (d, v) => d.ValidTo = v),
         Field.Flag<DiscountPolicy>("isActive", d => d.IsActive, (d, v) => d.IsActive = v),
+        Field.Text<DiscountPolicy>("customerGroup", ChoiceValueKeys.MaxLength, d => d.CustomerGroup, (d, v) => d.CustomerGroup = v),
+        Field.Flag<DiscountPolicy>("autoApply", d => d.AutoApply, (d, v) => d.AutoApply = v),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<DiscountPolicy>> Filters { get; } =
@@ -844,9 +847,15 @@ internal sealed class DiscountPolicyRecordStore(CrmStoreContext context) : CrmRe
 
     protected override IQueryable<DiscountPolicy> Search(IQueryable<DiscountPolicy> source, string term) => source.Where(d => d.Name.Contains(term));
 
-    protected override Task AppliedAsync(DiscountPolicy entity, JsonObject values, CancellationToken cancellationToken)
+    protected override async Task AppliedAsync(DiscountPolicy entity, JsonObject values, CancellationToken cancellationToken)
     {
         var errors = new List<RecordFieldError>();
+        await AssignCustomerGroupAsync(entity, errors, cancellationToken);
+        if (entity.AutoApply && entity.CustomerGroup is null)
+        {
+            errors.Add(new RecordFieldError("autoApply", CrmMessages.Pricing.AutoApplyNeedsGroup));
+        }
+
         if ((entity.Percent is null) == (entity.Amount is null))
         {
             errors.Add(new RecordFieldError("percent", CrmMessages.Pricing.PercentOrAmount));
@@ -877,7 +886,37 @@ internal sealed class DiscountPolicyRecordStore(CrmStoreContext context) : CrmRe
             errors.Add(new RecordFieldError("validTo", ServerMessages.Validation.EndBeforeStart));
         }
 
-        return errors.Count > 0 ? Task.FromException(new RecordValidationException(errors)) : Task.CompletedTask;
+        if (errors.Count > 0)
+        {
+            throw new RecordValidationException(errors);
+        }
+    }
+
+    // Grup değiştiyse seçim listesinde etkin olmalıdır ve listedeki anahtarla yazılır; değişmeyen (kullanımdan kalkmış) değer korunur.
+    private async Task AssignCustomerGroupAsync(DiscountPolicy entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(entity.CustomerGroup))
+        {
+            entity.CustomerGroup = null;
+            return;
+        }
+
+        string? stored = await Context.Data.Set<DiscountPolicy>().AsNoTracking().Where(d => d.Id == entity.Id)
+            .Select(d => d.CustomerGroup).SingleOrDefaultAsync(cancellationToken);
+        if (string.Equals(stored, entity.CustomerGroup, StringComparison.OrdinalIgnoreCase))
+        {
+            entity.CustomerGroup = stored;
+            return;
+        }
+
+        var found = (await Context.ChoiceLists.GetAsync(CrmModule.Lists.CustomerGroup, cancellationToken)).Find(entity.CustomerGroup);
+        if (found is null || !found.Active)
+        {
+            errors.Add(new RecordFieldError("customerGroup", found is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired));
+            return;
+        }
+
+        entity.CustomerGroup = found.Key;
     }
 }
 

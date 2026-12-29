@@ -42,6 +42,27 @@ public class QuotePolicyDiscountTests
             [Policy("Tek başına", 0, stackable: false), Policy("Diğer", 1)], today, "TRY")).Name);
     }
 
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(null, "Bayi", true)]
+    [InlineData("Bayi", "bayi", true)]
+    [InlineData("Bayi", "Distributor", false)]
+    [InlineData("Bayi", null, false)]
+    public void A_group_policy_matches_only_its_group(string? policyGroup, string? companyGroup, bool expected) =>
+        Assert.Equal(expected, QuotePolicyDiscount.MatchesGroup(policyGroup, companyGroup));
+
+    [Fact]
+    public void Copies_keep_the_group_and_older_copies_are_general()
+    {
+        QuoteDiscountSnapshot dealer = Percent(5m) with { CustomerGroup = "Bayi", AutoApplied = true };
+
+        Assert.Equal(dealer, Assert.Single(QuotePolicyDiscount.Read(QuotePolicyDiscount.Write(new QuoteDiscountState([dealer]))).Items));
+
+        const string older = "{\"items\":[{\"policyId\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Eski\",\"percent\":5,\"priority\":0,\"stackable\":true}]}";
+        QuoteDiscountSnapshot old = Assert.Single(QuotePolicyDiscount.Read(older).Items);
+        Assert.Equal((null, false), (old.CustomerGroup, old.AutoApplied));
+    }
+
     [Fact]
     public void Approval_is_required_only_when_the_smallest_threshold_is_exceeded()
     {
