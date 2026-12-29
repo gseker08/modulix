@@ -146,6 +146,9 @@ internal sealed class CampaignActivityConfiguration : IEntityTypeConfiguration<C
         MarketingTables.ConfigureCommon(builder, "CampaignActivities");
         builder.Property(a => a.Subject).HasMaxLength(CampaignActivity.SubjectMaxLength).IsRequired();
         builder.Property(a => a.Type).HasMaxLength(20).IsRequired();
+        builder.Property(a => a.Channel).HasMaxLength(20).IsRequired().HasDefaultValue(CampaignActivityChannels.Other);
+        builder.Property(a => a.ActivityType).HasMaxLength(30);
+        builder.Property(a => a.Priority).HasMaxLength(20).IsRequired().HasDefaultValue(CampaignActivityPriorities.Normal);
         builder.Property(a => a.Budget).HasPrecision(18, 2);
         builder.Property(a => a.ActualCost).HasPrecision(18, 2);
         builder.Property(a => a.Status).HasMaxLength(20).IsRequired();
@@ -222,8 +225,31 @@ internal sealed class CampaignDeliveryConfiguration : IEntityTypeConfiguration<C
         // Aynı çalıştırmada aynı alıcıya (anahtar) ikinci gönderim satırı açılamaz: tekrar başlatma ve işçi yeniden başlaması çift satır üretmez.
         builder.HasIndex(d => new { d.TenantId, d.RunId, d.IdempotencyKey }).IsUnique().HasDatabaseName("UX_CampaignDeliveries_Key");
         builder.HasIndex(d => new { d.TenantId, d.RunId, d.Status });
+
+        // Etkinlik dağıtımında "son X günde ulaşıldı" sorgusu hedef ya da kişiyle arar.
+        builder.HasIndex(d => new { d.TenantId, d.TargetId, d.UpdatedAt });
+        builder.HasIndex(d => new { d.TenantId, d.PersonId, d.UpdatedAt });
         builder.HasOne<CampaignRun>().WithMany().HasForeignKey(d => new { d.TenantId, d.RunId })
             .HasPrincipalKey(r => new { r.TenantId, r.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CampaignActivityResultConfiguration : IEntityTypeConfiguration<CampaignActivityResult>
+{
+    public void Configure(EntityTypeBuilder<CampaignActivityResult> builder)
+    {
+        builder.ToTable("CampaignActivityResults", MarketingTables.Schema);
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.TenantId).IsRequired();
+        builder.Property(r => r.Target).HasMaxLength(CampaignActivityResult.TargetMaxLength).IsRequired();
+        builder.Property(r => r.Outcome).HasMaxLength(CampaignActivityResult.OutcomeMaxLength).IsRequired();
+        builder.Property(r => r.ReasonCode).HasMaxLength(CampaignActivityResult.ReasonMaxLength);
+
+        // Etkinlik + hedef başına tek sonuç satırı: eşzamanlı dağıtım ikinci satır açamaz.
+        builder.HasIndex(r => new { r.TenantId, r.ActivityId, r.TargetId }).IsUnique().HasDatabaseName("UX_CampaignActivityResults_Target");
+        builder.HasIndex(r => new { r.TenantId, r.TargetId, r.FirstOpenedAt });
+        builder.HasIndex(r => new { r.TenantId, r.PersonId, r.FirstOpenedAt });
     }
 }
 

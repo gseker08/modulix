@@ -18341,9 +18341,19 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ActivityType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<decimal?>("ActualCost")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("ActualEnd")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ActualStart")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<decimal?>("Budget")
                         .HasPrecision(18, 2)
@@ -18351,6 +18361,13 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("CampaignId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Other");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -18362,6 +18379,9 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<int?>("DistributedCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ExcludeContactedWithinDays")
                         .HasColumnType("int");
 
                     b.Property<string>("Notes")
@@ -18376,6 +18396,13 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("PlannedStart")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Normal");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -18409,6 +18436,62 @@ namespace Modulix.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CampaignId");
 
                     b.ToTable("CampaignActivities", "marketing");
+                });
+
+            modelBuilder.Entity("Modulix.Modules.Marketing.Domain.CampaignActivityResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActivityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CrmActivityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DistributedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("FirstOpenedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ActivityId", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CampaignActivityResults_Target");
+
+                    b.HasIndex("TenantId", "PersonId", "FirstOpenedAt");
+
+                    b.HasIndex("TenantId", "TargetId", "FirstOpenedAt");
+
+                    b.ToTable("CampaignActivityResults", "marketing");
                 });
 
             modelBuilder.Entity("Modulix.Modules.Marketing.Domain.CampaignAudienceEntry", b =>
@@ -18571,11 +18654,15 @@ namespace Modulix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "PersonId", "UpdatedAt");
+
                     b.HasIndex("TenantId", "RunId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("UX_CampaignDeliveries_Key");
 
                     b.HasIndex("TenantId", "RunId", "Status");
+
+                    b.HasIndex("TenantId", "TargetId", "UpdatedAt");
 
                     b.ToTable("CampaignDeliveries", "marketing");
                 });

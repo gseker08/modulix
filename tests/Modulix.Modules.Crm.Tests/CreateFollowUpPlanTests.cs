@@ -70,7 +70,7 @@ public class CreateFollowUpPlanTests
     }
 
     private static CreateFollowUpAction Action(Pipeline pipeline, params string[] permissions) =>
-        new(new CrmFollowUpActivities(pipeline, null!, null!), pipeline, new FixedClock(), new Access(permissions));
+        new(new CrmFollowUpActivities(pipeline, null!, null!, null!), pipeline, new FixedClock(), new Access(permissions));
 
     private static AutomationActionRequest Request(bool dryRun) => new(
         CrmAutomation.FollowUpAction, new JsonObject { ["subject"] = "Ara", ["description"] = "Fiyat sor", ["dueInDays"] = 2 },

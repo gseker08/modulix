@@ -276,9 +276,9 @@ public sealed class VolumeStartersDemoPart : IDemoSeedPart
         }
 
         string id = campaign["id"]!.GetValue<string>();
-        foreach (string subject in new[] { "Fuar standı hazırlığı", "Müşteri ziyaret turu" })
+        foreach ((string subject, string channel) in new[] { ("Fuar standı hazırlığı", "Other"), ("Müşteri ziyaret turu", "Appointment") })
         {
-            await run.Api.CreateRecordAsync("marketing.campaign-activity", new JsonObject { ["campaignId"] = id, ["subject"] = subject }, run.Ct);
+            await run.Api.CreateRecordAsync("marketing.campaign-activity", new JsonObject { ["campaignId"] = id, ["subject"] = subject, ["channel"] = channel }, run.Ct);
         }
 
         foreach (string subject in new[] { "Davetiye listesini hazırla", "Broşür baskısını onayla" })

@@ -181,7 +181,8 @@ public static class MarketingTimelineKeys
 
 /// <summary>Kampanya etkinliğini CRM aktivitelerine dağıtma sonucu (dilim 6b). Atlanan: dondurulmuş hedef kitlede uygun olmayan (elenen/çözülemeyen) satırlar.</summary>
 public sealed record DistributeResult(
-    int Created, int AlreadyExisted, int Skipped, int Failed, IReadOnlyList<string> Errors, DateTimeOffset SnapshotTakenAt);
+    int Created, int AlreadyExisted, int Skipped, int Failed, IReadOnlyList<string> Errors, DateTimeOffset SnapshotTakenAt,
+    IReadOnlyDictionary<string, int>? SkippedByReason = null);
 
 /// <summary>
 /// Segment hedeflerini hızlı kampanya için çözme sonucu. <paramref name="Target"/>: company, contact ya da lead. Kimlikler segment hedef kimlikleridir (firma ve kişide

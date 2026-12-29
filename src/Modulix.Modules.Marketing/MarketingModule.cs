@@ -307,6 +307,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             ["campaignId"] = "Kampanya", ["subject"] = "Konu", ["type"] = "Tür", ["plannedStart"] = "Planlanan başlangıç", ["plannedEnd"] = "Planlanan bitiş",
             ["budget"] = "Bütçe", ["actualCost"] = "Gerçekleşen maliyet", ["ownerId"] = "Sorumlu", ["status"] = "Durum", ["notes"] = "Notlar",
             ["distributedAt"] = "Dağıtım zamanı", ["distributedCount"] = "Dağıtılan aktivite sayısı",
+            ["channel"] = "Kanal", ["activityType"] = "Etkinlik türü", ["priority"] = "Öncelik", ["actualStart"] = "Gerçek başlangıç",
+            ["actualEnd"] = "Gerçek bitiş", ["excludeContactedWithinDays"] = "Son günlerde ulaşılanları hariç tutma (gün)",
         }, "subject")
         {
             UserFields = ["ownerId"],
@@ -314,6 +316,19 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
             {
                 ["type"] = new Dictionary<string, string> { ["PhoneRound"] = "Telefon turu", ["Event"] = "Etkinlik", ["Mail"] = "Posta", ["Other"] = "Diğer" },
+                ["channel"] = new Dictionary<string, string> { ["Phone"] = "Telefon", ["Appointment"] = "Randevu", ["Letter"] = "Mektup", ["Email"] = "E-posta", ["Other"] = "Diğer" },
+                ["activityType"] = new Dictionary<string, string>
+                {
+                    ["Research"] = "Araştırma",
+                    ["ContentPreparation"] = "İçerik hazırlığı",
+                    ["TargetListCreation"] = "Hedef listesi oluşturma",
+                    ["LeadQualification"] = "Müşteri adayı nitelendirme",
+                    ["ContentDistribution"] = "İçerik dağıtımı",
+                    ["DirectInitialContact"] = "Doğrudan ilk temas",
+                    ["DirectFollowUpContact"] = "Doğrudan takip teması",
+                    ["ReminderDistribution"] = "Hatırlatma dağıtımı",
+                },
+                ["priority"] = new Dictionary<string, string> { ["Low"] = "Düşük", ["Normal"] = "Normal", ["High"] = "Yüksek" },
                 ["status"] = new Dictionary<string, string> { ["Proposed"] = "Önerildi", ["Pending"] = "Bekliyor", ["InProgress"] = "Sürüyor", ["Done"] = "Tamamlandı", ["Cancelled"] = "İptal edildi" },
             },
         },
@@ -536,7 +551,11 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();
         services.AddScoped<ICampaignAudience, CampaignAudienceService>();
         services.AddScoped<Records.DistributionSnapshots>();
+        services.AddScoped<Records.CampaignActivityResultStore>();
+        services.AddScoped<Distribution.CampaignActivityPlanner>();
         services.AddScoped<Distribution.ICampaignActivityDistributor, Distribution.CampaignActivityDistributor>();
+        services.AddScoped<Distribution.ICampaignActivityCloser, Distribution.CampaignActivityCloser>();
+        services.AddScoped<Distribution.ICampaignActivityResults, Distribution.CampaignActivityResults>();
         services.AddScoped<Segments.ISegmentTargetResolver, Segments.SegmentTargetResolver>();
         services.AddScoped<IRecordStore, CampaignContentRecordStore>();
         services.AddScoped<IRecordStore, CampaignRunRecordStore>();

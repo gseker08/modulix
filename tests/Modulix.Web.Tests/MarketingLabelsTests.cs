@@ -46,6 +46,12 @@ public class MarketingLabelsTests
         (MarketingLabels.RunStatusGroup, MarketingLabels.RunStatuses),
         (MarketingLabels.DeliveryStatusGroup, MarketingLabels.DeliveryStatuses),
         (MarketingLabels.DeliveryCodeGroup, MarketingLabels.DeliveryCodes),
+        (MarketingLabels.ActivityChannelGroup, MarketingLabels.ActivityChannels),
+        (MarketingLabels.ActivityKindGroup, MarketingLabels.ActivityKinds),
+        (MarketingLabels.ActivityPriorityGroup, MarketingLabels.ActivityPriorities),
+        (MarketingLabels.ActivityStatusGroup, MarketingLabels.ActivityStatuses),
+        (MarketingLabels.ActivityOutcomeGroup, MarketingLabels.ActivityOutcomes),
+        (MarketingLabels.ActivitySkipGroup, MarketingLabels.ActivitySkipReasons),
         (MarketingLabels.RecipientStatusGroup, MarketingLabels.RecipientStatuses),
     ];
 

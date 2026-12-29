@@ -7,16 +7,16 @@ using Modulix.Modules.Marketing.Reporting;
 
 namespace Modulix.Modules.Marketing.Tests;
 
-/// <summary>ADR-0054 dilim 4b: kampanyalar veri kümesi katalog doğrulamasından geçer; türetilmiş sütunlar, depo süzgeçleri ve seçenekler tutarlıdır.</summary>
+/// <summary>ADR-0054 dilim 4b: kampanyalar ve etkinlikler veri kümesi katalog doğrulamasından geçer; türetilmiş sütunlar, depo süzgeçleri ve seçenekler tutarlıdır.</summary>
 public class MarketingReportDatasetsTests
 {
-    private static DatasetDefinition Dataset => MarketingReportDatasets.Reporting.Datasets.Single();
+    private static DatasetDefinition Dataset => MarketingReportDatasets.Reporting.Datasets.Single(d => d.Key == MarketingReportDatasets.Campaigns);
 
     // Tam katalog doğrulaması (CRM modülü gerekir) mimari ve entegrasyon testlerinde, ana makinede yapılır; burada modülün beyanı denetlenir.
     [Fact]
     public void Module_declares_the_dataset_with_its_ready_reports()
     {
-        var dataset = ((IModule)new MarketingModule()).Reports.Datasets.Single();
+        var dataset = ((IModule)new MarketingModule()).Reports.Datasets.Single(d => d.Key == MarketingReportDatasets.Campaigns);
 
         Assert.Equal("marketing.campaigns", dataset.Key);
         Assert.Equal(MarketingModule.Entities.Campaign, dataset.EntityKey);
@@ -64,6 +64,23 @@ public class MarketingReportDatasetsTests
         Assert.Equal(CampaignStatuses.All.Order(), options("status").Order());
         Assert.Equal(SegmentTargets.All.Order(), options("target").Order());
         Assert.Equal(["Email", "Phone", "Sms", "WhatsApp"], options("channel").Order());
+    }
+
+    [Fact]
+    public void Activity_dataset_filters_exist_and_amounts_are_never_aggregated()
+    {
+        var dataset = MarketingReportDatasets.Reporting.Datasets.Single(d => d.Key == MarketingReportDatasets.CampaignActivities);
+        var store = new CampaignActivityRecordStore(null!);
+        var filters = (System.Collections.IDictionary)store.GetType().GetProperty("Filters", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!.GetValue(store)!;
+        var fields = ((System.Collections.IEnumerable)store.GetType().GetProperty("Fields", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!.GetValue(store)!)
+            .Cast<object>().Select(f => (string)f.GetType().GetProperty("Name")!.GetValue(f)!).ToHashSet();
+
+        Assert.Equal(MarketingModule.Entities.CampaignActivity, dataset.EntityKey);
+        Assert.All(dataset.Columns, c => Assert.Contains(c.Field, fields));
+        Assert.All(dataset.Columns.Where(c => c.StoreFilter is not null), c => Assert.True(filters.Contains(c.StoreFilter!)));
+        Assert.All(dataset.Columns.Where(c => c.Field is "budget" or "actualCost"), c => Assert.False(c.Use.HasFlag(ColumnUse.Measure)));
+        Assert.Equal(CampaignActivityStatuses.All.Order(), dataset.Columns.Single(c => c.Field == "status").Options!.Select(o => o.Key).Order());
+        Assert.Equal(CampaignActivityChannels.All.Order(), dataset.Columns.Single(c => c.Field == "channel").Options!.Select(o => o.Key).Order());
     }
 
     [Fact]

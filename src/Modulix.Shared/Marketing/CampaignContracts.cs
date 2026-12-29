@@ -94,7 +94,7 @@ public sealed record SaveCampaignTaskRequest(
     string? Status = null);
 
 /// <summary>
-/// Kampanya etkinliği. Tür: PhoneRound, Event, Mail, Other; durum: Proposed, Pending, InProgress, Done, Cancelled.
+/// Kampanya etkinliği. Kanal: Phone, Appointment, Letter, Email, Other; eski tür (PhoneRound, Event, Mail, Other) kanalla birlikte yazılır; durum: Proposed, Pending, InProgress, Done, Cancelled.
 /// <c>Budget</c> ve <c>ActualCost</c> marketing.financials.read iznine bağlıdır (izinsiz okuyucuya gelmez, yazılamaz).
 /// </summary>
 public sealed record CampaignActivityDto(
@@ -111,7 +111,13 @@ public sealed record CampaignActivityDto(
     string Status,
     string? Notes,
     DateTimeOffset? DistributedAt = null,
-    int? DistributedCount = null);
+    int? DistributedCount = null,
+    string Channel = "Other",
+    string? ActivityType = null,
+    string Priority = "Normal",
+    DateTimeOffset? ActualStart = null,
+    DateTimeOffset? ActualEnd = null,
+    int? ExcludeContactedWithinDays = null);
 
 public sealed record SaveCampaignActivityRequest(
     long Version = 0,
@@ -124,7 +130,13 @@ public sealed record SaveCampaignActivityRequest(
     decimal? ActualCost = null,
     Guid? OwnerId = null,
     string? Status = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? Channel = null,
+    string? ActivityType = null,
+    string? Priority = null,
+    DateTimeOffset? ActualStart = null,
+    DateTimeOffset? ActualEnd = null,
+    int? ExcludeContactedWithinDays = null);
 
 /// <summary>Hedef kitle girdisi: <c>SegmentId</c> ya da <c>TargetId</c>'den tam biri (hedef: taraf, ortak kişi ya da lead kimliği). Mod: Include, Exclude.</summary>
 public sealed record CampaignAudienceEntryDto(Guid Id, long Version, Guid CampaignId, string Mode, Guid? SegmentId, Guid? TargetId, string? Reason, Guid? AddedBy);
@@ -176,3 +188,57 @@ public sealed record AudiencePreviewDto(AudienceSummaryDto Summary, IReadOnlyLis
 public sealed record AudienceRecipientDto(Guid TargetId, string? Label, Guid? PersonId, string Status, string? Code);
 
 public sealed record AudienceRecipientsPageDto(IReadOnlyList<AudienceRecipientDto> Items, int Page, int PageSize, int TotalCount);
+
+/// <summary>Dağıtımda aktivitenin kime açılacağı: hedef kaydın sorumlusu, ben ya da seçilen kullanıcı.</summary>
+public static class DistributeOwnerModes
+{
+    public const string LinkedRecordOwner = "LinkedRecordOwner";
+    public const string Me = "Me";
+    public const string User = "User";
+}
+
+/// <summary>Önizleme ve dağıtımın gövdesi (isteğe bağlı; boşsa hedef kaydın sorumlusu).</summary>
+public sealed record DistributeRequest(string? OwnerMode = null, Guid? OwnerUserId = null);
+
+/// <summary>Hedefin atlanma nedeni (tek neden; bu sırayla önceliklidir).</summary>
+public static class DistributeSkipReasons
+{
+    public const string AlreadyOpen = "already-open";
+    public const string OptedOut = "opted-out";
+    public const string NoContact = "no-contact";
+    public const string RecentlyContacted = "recently-contacted";
+}
+
+/// <summary>Dağıtımı engelleyen durum (önizlemede bildirilir, dağıtımda 409).</summary>
+public static class DistributeBlockCodes
+{
+    public const string NoEligible = "no-eligible";
+    public const string TooMany = "too-many";
+}
+
+/// <summary>Dağıtım önizlemesi; kişisel veri taşımaz. <c>Skipped</c> "zaten açık" hedefleri içermez.</summary>
+public sealed record DistributePreviewDto(
+    int NewTargets,
+    int AlreadyOpen,
+    IReadOnlyDictionary<string, int> Skipped,
+    int SnapshotExcluded,
+    DateTimeOffset SnapshotTakenAt,
+    string? BlockCode);
+
+/// <summary>Hedef bazında dağıtım sonucu. Sonuç: Created, LinkFailed, Failed, Skipped. Adres taşınmaz.</summary>
+public sealed record CampaignActivityResultDto(
+    Guid TargetId,
+    string Target,
+    string? Label,
+    string Outcome,
+    string? ReasonCode,
+    Guid? CrmActivityId,
+    DateTimeOffset? FirstOpenedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record CampaignActivityResultsPageDto(IReadOnlyList<CampaignActivityResultDto> Items, int Page, int PageSize, int TotalCount);
+
+/// <summary>Kapatma önizlemesi; aktivite modülü kapalıysa <c>OpenCount</c> boştur.</summary>
+public sealed record CloseCampaignActivityPreviewDto(int? OpenCount);
+
+public sealed record CloseCampaignActivityRequest(decimal? ActualCost = null, DateTimeOffset? ActualEnd = null, bool ConfirmOpenActivities = false);

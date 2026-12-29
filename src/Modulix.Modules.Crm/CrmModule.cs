@@ -1998,6 +1998,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IActivityLinkTarget, OpportunityLinkTarget>();
         services.AddScoped<IActivityLinkTarget, LeadLinkTarget>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Activities.IFollowUpActivities, CrmFollowUpActivities>();
+        services.AddScoped<Modulix.Modules.Crm.Contracts.Activities.IFollowUpActivityLookup, CrmFollowUpActivityLookup>();
         // Ana bilgisayarın (API) sistem kimliği köprüsü bu doğrudan uygulamayı kendi CRM sistem kimliği altında çağırır (aşağıdaki "crm.follow-up" aboneliği).
         services.AddKeyedScoped<Modulix.Modules.Crm.Contracts.Activities.IFollowUpActivities, CrmFollowUpActivities>("direct");
         // Müşteri zaman çizelgesinin CRM kaynakları (E9); başka modüller kendi kaynağını aynı sözleşmeyle kaydeder.
