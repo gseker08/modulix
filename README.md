@@ -454,7 +454,7 @@ Firma yöneticisi her kayıt formunun düzenini kendine göre kurar: alanları t
 - `GET /api/grid-views?screen=crm.companies` (üyenin o ekrandaki görünümleri, ada göre), `POST /api/grid-views`, `PUT /api/grid-views/{id}` (gövdede `version`; sürümsüz 428, eski sürüm 409), `DELETE /api/grid-views/{id}?version=`. Gövde: `screenKey`, `name`, `columns` (sıralı sütun anahtarları), `sort` (ör. `-name`), `filters` (sorgu dizgisi, ör. `status=Active`).
 - Yalnızca sahibi görür ve değiştirir (aynı tenant'taki başka üye de "bulunamadı" alır); ek izin istemez, oturum ve aktif tenant yeter. Görünüm yetki vermez: liste uç noktası izni, veri kapsamını ve alan yetkisini her istekte uygular.
 - Ad üyenin aynı ekranında tekildir (422), ekran başına en fazla 20 görünüm; geçersiz sütun/sıralama/süzgeç 422 alan hatalarıyla döner. Denetim kaydı yazılmaz (kişisel tercih).
-- Firma listesi `sort` anahtarlarını kabul eder: `name`, `status`, `city`, `phone`, `industry`, `taxNumber`, `createdAt` (başına `-` azalan). Bilinmeyen anahtar 422.
+- Firma listesi `sort` anahtarlarını kabul eder: `name`, `status`, `city`, `phone`, `industry`, `taxNumber`, `customerGroup`, `salesChannel`, `createdAt` (başına `-` azalan). Bilinmeyen anahtar 422.
 
 ### Sektör profilleri (Y9c)
 
@@ -557,7 +557,7 @@ Firma seriyi yapılandırır (dilim 2a, izin `core.numbering.manage`): `GET /api
 
 İlk sektör modülü ve diğerlerinin şablonu. Firma, kişi, fırsat ve aktivite; tablolar `crm` şemasında, Row-Level Security ile korunur.
 
-**Firma segmentasyonu:** firma formunun "Segmentasyon" bölümü sektör ile isteğe bağlı üç alanı taşır: Müşteri grubu (`customerGroup`, liste `crm.customer-group`), Satış kanalı (`salesChannel`, `crm.sales-channel`) ve Büyüklük (`sizeBand`, `crm.company-size`). Üçü de firma listesinde aynı adla süzülür, içe aktarmada, firma raporunda ve pazarlama segmenti alanlarında yer alır. Yalnızca müşteri grubu fiyatı etkiler.
+**Firma segmentasyonu:** firma formunun "Segmentasyon" bölümü sektör ile isteğe bağlı üç alanı taşır: Müşteri grubu (`customerGroup`, liste `crm.customer-group`), Satış kanalı (`salesChannel`, `crm.sales-channel`) ve Büyüklük (`sizeBand`, `crm.company-size`). Üçü de firma listesinde aynı adla süzülür (ekranda "Sütunlar" ile üçü de sütun olarak açılır, "Filtrele" altında müşteri grubu ve satış kanalı seçilir), içe aktarmada, firma raporunda ve pazarlama segmenti alanlarında yer alır. Yalnızca müşteri grubu fiyatı etkiler.
 
 | Uç nokta | Ne yapar | İzin |
 | --- | --- | --- |

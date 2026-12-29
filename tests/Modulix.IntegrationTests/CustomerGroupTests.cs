@@ -302,6 +302,32 @@ public class CustomerGroupTests(ModulixApiFactory factory) : IClassFixture<Modul
         Assert.Equal(("Bayi", "ETicaret", "Orta"), (company.CustomerGroup, company.SalesChannel, company.SizeBand));
     }
 
+    [Fact]
+    public async Task Company_list_filters_and_sorts_by_segmentation_within_tenant_and_permission()
+    {
+        var a = await SetUpAsync();
+        var b = await SetUpAsync();
+        using var adminA = await LoginAsync(a.Admin);
+        using var adminB = await LoginAsync(b.Admin);
+        await PostAsync<CompanyDto>(adminA, Companies, new SaveCompanyRequest("Bayi A.Ş.", CustomerGroup: "Bayi", SalesChannel: "BayiKanali"));
+        await PostAsync<CompanyDto>(adminA, Companies, new SaveCompanyRequest("Kurumsal A.Ş.", CustomerGroup: "Kurumsal", SalesChannel: "Dogrudan"));
+
+        var filtered = await adminA.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?salesChannel=Dogrudan");
+        Assert.Equal("Kurumsal A.Ş.", Assert.Single(filtered!.Items).Name);
+        foreach (var (sort, first) in new[] { ("customerGroup", "Bayi A.Ş."), ("-customerGroup", "Kurumsal A.Ş."), ("salesChannel", "Bayi A.Ş."), ("-salesChannel", "Kurumsal A.Ş.") })
+        {
+            var sorted = await adminA.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?sort={sort}");
+            Assert.Equal(first, sorted!.Items[0].Name);
+        }
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await adminA.GetAsync($"{Companies}?customerGroup=hediye")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await adminA.GetAsync($"{Companies}?salesChannel=Bayi")).StatusCode);
+        Assert.Empty((await adminB.GetFromJsonAsync<CrmPage<CompanyDto>>($"{Companies}?customerGroup=Bayi"))!.Items);
+
+        using var reader = await LoginAsync(a.Reader);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"{Companies}?customerGroup=Bayi")).StatusCode);
+    }
+
     private static async Task RetireAsync(HttpClient client, string key)
     {
         var list = await GroupListAsync(client);
