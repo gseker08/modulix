@@ -303,6 +303,13 @@ public interface IRecordStore
 {
     string EntityKey { get; }
 
+    /// <summary>
+    /// Şu anda değerini sistemin yönettiği alanlar (ör. kural hesapladığı için elle yazılamayan alan). Form düzeni bunları zorunlu
+    /// kılmış olsa da boru hattı zorunluluk istemez: kullanıcı veremez, sistem de boş bırakabilir. Varsayılan: yok.
+    /// </summary>
+    Task<IReadOnlySet<string>> SystemManagedFieldsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
     /// <summary>Lisans kontrolünde kullanılan özellik (ör. "crm.company"); plan adı değil.</summary>
     string FeatureKey { get; }
 

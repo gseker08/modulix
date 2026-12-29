@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Modulix.Core.Contracts.Records;
+using Modulix.Core.Contracts.Settings;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Crm.Domain;
 using Modulix.Modules.Crm.Records;
+using Modulix.Modules.Crm.Segmentation;
 using Modulix.Shared.Access;
 using Modulix.Shared.Crm;
 
@@ -29,11 +31,11 @@ internal static class SegmentationEndpoints
             .RequireAnyPermission(CrmModule.Permissions.CompaniesRead, CrmModule.Permissions.PricesRead);
     }
 
-    private static async Task<IResult> GetAsync(SegmentationReader reader, CancellationToken ct) =>
-        Results.Ok(await ReadAsync(reader, ct));
+    private static async Task<IResult> GetAsync(SegmentationReader reader, ITenantSettingReader settings, CancellationToken ct) =>
+        Results.Ok(await ReadAsync(reader, settings, ct));
 
     private static async Task<IResult> SaveAsync(
-        SaveSegmentationRequest request, SegmentationReader reader, IRecordPipeline pipeline, CancellationToken ct)
+        SaveSegmentationRequest request, SegmentationReader reader, ITenantSettingReader settings, IRecordPipeline pipeline, CancellationToken ct)
     {
         var state = await reader.ReadAsync(ct);
         if (state.Id is not null && request.Version is null)
@@ -42,9 +44,24 @@ internal static class SegmentationEndpoints
         }
 
         var values = JsonSerializer.SerializeToNode(new { request.PricingField, request.Classes }, JsonSerializerOptions.Web)!.AsObject();
+        if (request.ClassMethod is { } method)
+        {
+            values["classMethod"] = method;
+        }
+
+        if (request.PeriodMonths is { } months)
+        {
+            values["periodMonths"] = months;
+        }
+
+        if (request.UnclassifiedMode is { } mode)
+        {
+            values["unclassifiedMode"] = mode;
+        }
+
         var command = new RecordCommand(CrmModule.Entities.SegmentationPolicy, state.Id, values, state.Id is null ? null : request.Version);
         var result = state.Id is null ? await pipeline.CreateAsync(command, ct) : await pipeline.UpdateAsync(command, ct);
-        return result.IsSuccess ? Results.Ok(await ReadAsync(reader, ct)) : RecordProblems.ToProblem(result.Error!);
+        return result.IsSuccess ? Results.Ok(await ReadAsync(reader, settings, ct)) : RecordProblems.ToProblem(result.Error!);
     }
 
     private static async Task<IResult> PreviewAsync(SegmentationPreviewRequest request, SegmentationReader reader, CancellationToken ct) =>
@@ -55,15 +72,17 @@ internal static class SegmentationEndpoints
     private static async Task<IResult> OptionsAsync(SegmentationReader reader, CancellationToken ct)
     {
         var state = await reader.ReadAsync(ct);
-        return Results.Ok(new SegmentationOptionsDto(state.PricingField, Dtos(state)));
+        return Results.Ok(new SegmentationOptionsDto(state.PricingField, Dtos(state), state.ClassMethod));
     }
 
-    private static async Task<SegmentationSettingsDto> ReadAsync(SegmentationReader reader, CancellationToken ct)
+    private static async Task<SegmentationSettingsDto> ReadAsync(SegmentationReader reader, ITenantSettingReader settings, CancellationToken ct)
     {
         var state = await reader.ReadAsync(ct);
-        return new SegmentationSettingsDto(state.PricingField, Dtos(state), state.Version, await reader.PublishedListCountsAsync(ct));
+        return new SegmentationSettingsDto(
+            state.PricingField, Dtos(state), state.Version, await reader.PublishedListCountsAsync(ct), state.ClassMethod, state.PeriodMonths,
+            state.UnclassifiedMode, await CustomerClassificationJob.CurrencyAsync(settings, ct), state.LastRunAt, state.LastRunSkippedCount);
     }
 
     private static IReadOnlyList<CustomerClassDto> Dtos(SegmentationState state) =>
-        [.. state.Classes.Select(c => new CustomerClassDto(c.Key, c.Name, c.Active))];
+        [.. state.Classes.Select(c => new CustomerClassDto(c.Key, c.Name, c.Active, c.SharePercent, c.MinAmount))];
 }

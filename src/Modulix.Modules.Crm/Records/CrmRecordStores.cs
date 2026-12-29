@@ -8,6 +8,7 @@ using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Modules.Crm.Domain;
+using Modulix.Modules.Crm.Segmentation;
 
 namespace Modulix.Modules.Crm.Records;
 
@@ -17,7 +18,8 @@ namespace Modulix.Modules.Crm.Records;
 // Firma ve kişi ortak kaydın uzantısıdır (ADR-0006): ad, vergi no, iletişim gibi alanlar API'de aynı adlarla durur ama
 // ortak kayda (Party, Person) yazılır; aynı kaydı diğer modüller de kullanır.
 
-internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmRecordStore<Company>(context), IMergeableRecordStore
+internal sealed partial class CompanyRecordStore(CrmStoreContext context, CustomerClassWriteSlot? classSlot = null)
+    : CrmRecordStore<Company>(context), IMergeableRecordStore
 {
     /// <summary>Taraftaki alanlar. Mevcut tarafa bağlanırken boş gönderilenler taraftaki değeri silmez.</summary>
     private static readonly string[] PartyFields = ["name", "kind", "taxOffice", "taxNumber", "phone", "email", "website", "city", "address", "industry", "preferredLanguage"];
@@ -27,6 +29,12 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
     protected override string ReadPermission => CrmModule.Permissions.CompaniesRead;
 
     protected override string WritePermission => CrmModule.Permissions.CompaniesWrite;
+
+    // Otomatik yöntemde müşteri sınıfını kural belirler: form düzeni zorunlu kılsa da kullanıcıdan istenmez, iş boş yazabilir.
+    public override async Task<IReadOnlySet<string>> SystemManagedFieldsAsync(CancellationToken cancellationToken) =>
+        (await SegmentationReader.ReadAsync(Context.Data, cancellationToken)).Automatic
+            ? new HashSet<string>(StringComparer.Ordinal) { "customerClass" }
+            : await base.SystemManagedFieldsAsync(cancellationToken);
 
     protected override IReadOnlyList<RecordField<Company>> Fields { get; } =
     [
@@ -50,7 +58,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         Field.ReadOnly<Company>("legacyIndustry", c => c.Industry),
         Field.ListChoice<Company>("status", CrmModule.Lists.CompanyStatus, c => c.Status, (c, v) => c.Status = v!),
         Field.ListChoice<Company>("source", CrmModule.Lists.CompanySource, c => c.Source, (c, v) => c.Source = v, required: false),
-        // Müşteri sınıfı segmentasyon politikasındaki etkin sınıflardan biridir (AppliedAsync); boş gönderilince temizlenir.
+        // Müşteri sınıfı segmentasyon politikasındaki etkin sınıflardan biridir (AppliedAsync). Elle yönteminde boş gönderilince temizlenir;
+        // otomatik yöntemde alanı yalnız sınıflandırma işi değiştirir.
         Field.Text<Company>("customerClass", ChoiceValueKeys.MaxLength, c => c.CustomerClass, (c, v) => c.CustomerClass = v),
         Field.ListChoice<Company>("customerGroup", CrmModule.Lists.CustomerGroup, c => c.CustomerGroup, (c, v) => c.CustomerGroup = v, required: false),
         Field.ListChoice<Company>("salesChannel", CrmModule.Lists.SalesChannel, c => c.SalesChannel, (c, v) => c.SalesChannel = v, required: false),
@@ -223,16 +232,36 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         await LegacyContactSync.FromCompanyAsync(Context.Data, entity, cancellationToken);
     }
 
-    // Yeni yazılan sınıf etkin olmalıdır; pasif sınıf yalnızca kayıtta zaten varsa kalabilir.
+    // Yeni yazılan sınıf etkin olmalıdır; pasif sınıf yalnızca kayıtta zaten varsa kalabilir. Otomatik yöntemde boş değer "verilmedi"
+    // sayılır (saklanan kalır), saklanandan farklı değer reddedilir.
     private async Task ResolveCustomerClassAsync(Company entity, JsonObject values, CancellationToken cancellationToken)
     {
-        if (!values.ContainsKey("customerClass") || entity.CustomerClass is not { } written)
+        if (!values.ContainsKey("customerClass"))
         {
             return;
         }
 
-        var found = (await SegmentationReader.ReadAsync(Context.Data, cancellationToken)).FindClass(written);
+        var state = await SegmentationReader.ReadAsync(Context.Data, cancellationToken);
+        var locked = state.Automatic && classSlot?.IsJob != true;
+        var written = entity.CustomerClass;
+        if (written is null && !locked)
+        {
+            return;
+        }
+
         var stored = await Context.Data.Set<Company>().AsNoTracking().Where(c => c.Id == entity.Id).Select(c => c.CustomerClass).SingleOrDefaultAsync(cancellationToken);
+        if (locked)
+        {
+            if (written is not null && !string.Equals(written.Trim(), stored, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new RecordValidationException([new RecordFieldError("customerClass", CrmMessages.Segmentation.ClassAutomatic)]);
+            }
+
+            entity.CustomerClass = stored;
+            return;
+        }
+
+        var found = state.FindClass(written!);
         if (found is null || (!found.Active && stored != found.Key))
         {
             throw new RecordValidationException([new RecordFieldError(

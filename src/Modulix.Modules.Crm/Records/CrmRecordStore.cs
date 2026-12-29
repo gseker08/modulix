@@ -33,6 +33,9 @@ internal abstract class CrmRecordStore<TEntity>(CrmStoreContext context) : IReco
 
     public abstract string EntityKey { get; }
 
+    public virtual Task<IReadOnlySet<string>> SystemManagedFieldsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
     /// <summary>Lisans kontrolü modül düzeyindedir: CRM tenant için açıksa tüm CRM kayıtları kullanılabilir.</summary>
     public string FeatureKey => EntityKey;
 

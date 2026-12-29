@@ -41,9 +41,27 @@ public class RecordPipelineTests
         _outbox,
         _unitOfWork,
         _handling,
-        fieldRules: _fieldRules);
+        fieldRules: _fieldRules,
+        formLayouts: new RequiredFields(_requiredByLayout));
+
+    private readonly HashSet<string> _requiredByLayout = [];
 
     private RecordingFieldRules? _fieldRules;
+
+    [Fact]
+    public async Task Layout_required_field_is_not_demanded_while_the_system_manages_it()
+    {
+        _requiredByLayout.Add("grade");
+        var missing = await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default);
+        Assert.Equal(RecordErrorCode.ValidationFailed, missing.Error!.Code);
+
+        _store.SystemManaged.Add("grade");
+        var created = await Pipeline().CreateAsync(Command(new JsonObject { ["text"] = "a" }), default);
+        Assert.True(created.IsSuccess);
+        var cleared = await Pipeline().UpdateAsync(
+            new RecordCommand(Entity, created.Value!.Id, new JsonObject { ["text"] = "b", ["grade"] = null }), default);
+        Assert.True(cleared.IsSuccess);
+    }
 
     // Anonim yazma (ADR-0042 bölüm 24): yetki ve doğrulama işler; denetim satırı kullanıcısız, kayıt kimliksiz, değersiz ve iz kimliksizdir,
     // olay yayımlanmaz.
@@ -832,8 +850,19 @@ public class RecordPipelineTests
             Task.FromResult<IReadOnlyList<CustomFieldInfo>>([.. fields]);
     }
 
+    private sealed class RequiredFields(IReadOnlySet<string> required) : IFormLayoutProvider
+    {
+        public Task<IReadOnlySet<string>> GetRequiredFieldsAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+            Task.FromResult(required);
+    }
+
     private sealed class FakeStore : IRecordStore
     {
+        public HashSet<string> SystemManaged { get; } = [];
+
+        public Task<IReadOnlySet<string>> SystemManagedFieldsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<string>>(SystemManaged);
+
         public Dictionary<Guid, RecordData> Records { get; } = [];
 
         public string EntityKey => Entity;
