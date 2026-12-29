@@ -37,7 +37,8 @@ public sealed record CampaignDto(
     DateOnly? ActualEndsOn = null,
     int? ExpectedResponsePercent = null,
     decimal? MiscCost = null,
-    decimal? ExpectedRevenue = null);
+    decimal? ExpectedRevenue = null,
+    Guid? PriceListId = null);
 
 /// <summary>Durum değiştirme (arşiv dışındaki durumlar).</summary>
 public sealed record CampaignStatusRequest(long Version = 0, string? Status = null);
@@ -70,7 +71,29 @@ public sealed record SaveCampaignRequest(
     DateOnly? ActualEndsOn = null,
     int? ExpectedResponsePercent = null,
     decimal? MiscCost = null,
-    decimal? ExpectedRevenue = null);
+    decimal? ExpectedRevenue = null,
+    Guid? PriceListId = null);
+
+/// <summary>Kampanyanın hedef ürünü. Bağ güncellenmez; kaldırılıp yeniden eklenir.</summary>
+public sealed record CampaignProductDto(Guid Id, long Version, Guid CampaignId, Guid ProductId);
+
+public sealed record SaveCampaignProductRequest(long Version = 0, Guid? CampaignId = null, Guid? ProductId = null);
+
+/// <summary>Kampanyanın satış belgesi bağı. Bağ güncellenmez; kaldırılıp yeniden eklenir.</summary>
+public sealed record CampaignDocumentDto(Guid Id, long Version, Guid CampaignId, Guid SalesDocumentId);
+
+public sealed record SaveCampaignDocumentRequest(long Version = 0, Guid? CampaignId = null, Guid? SalesDocumentId = null);
+
+/// <summary>
+/// Bağlı CRM kaydının etiketi. <c>State</c>: Selectable, Inactive (pasif, arşivli, yayımsız ya da süresi geçmiş), Unavailable (yok ya da okunamıyor;
+/// ad ve kod boş). <c>LinkId</c> bağı kaldırmak içindir; fiyat listesinde boştur.
+/// </summary>
+public sealed record CampaignReferenceDto(Guid? LinkId, Guid Id, string? Label, string? Code, string State);
+
+public sealed record CampaignReferencesDto(
+    IReadOnlyList<CampaignReferenceDto> Products,
+    IReadOnlyList<CampaignReferenceDto> Documents,
+    CampaignReferenceDto? PriceList);
 
 /// <summary>Kampanya planlama görevi. Durum: Open, InProgress, Done, Cancelled. <c>CompletedAt</c> sunucuda durumdan türer; kampanya oluşturulduktan sonra değişmez.</summary>
 public sealed record CampaignTaskDto(

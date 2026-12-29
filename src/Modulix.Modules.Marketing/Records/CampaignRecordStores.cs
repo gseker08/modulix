@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Communication;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Marketing.Contracts;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -16,13 +17,13 @@ namespace Modulix.Modules.Marketing.Records;
 /// Kampanya kayıt deposu (ADR-0025, dilim 4). Kod, hedef türü ve kanal oluşturulduktan sonra değişmez; durum yalnızca eylemle değişir. Kişi seçme
 /// kuralı firma hedefine özgüdür; "rol" kuralı rol ister. Arşivlenen kampanya düzenlenemez; hedef kitlesi ya da dondurulmuş kitlesi olan kampanya silinmez.
 /// </summary>
-internal sealed partial class CampaignRecordStore(MarketingStoreContext context) : MarketingRecordStore<Campaign>(context)
+internal sealed partial class CampaignRecordStore(MarketingStoreContext context, IServiceProvider services) : MarketingRecordStore<Campaign>(context)
 {
     private static readonly string[] Channels = [nameof(CommunicationChannel.Email), nameof(CommunicationChannel.Phone), nameof(CommunicationChannel.Sms), nameof(CommunicationChannel.WhatsApp)];
 
     private static readonly string[] Rules = [.. Enum.GetNames<RecipientRule>()];
 
-    private readonly Dictionary<Guid, (string Code, string Target, string Channel, string? Topic)> before = [];
+    private readonly Dictionary<Guid, (string Code, string Target, string Channel, string? Topic, Guid? PriceList)> before = [];
 
     public override string EntityKey => MarketingModule.Entities.Campaign;
 
@@ -58,6 +59,7 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         Field.Money<Campaign>("expectedRevenue", c => c.ExpectedRevenue, (c, v) => c.ExpectedRevenue = v),
         Field.Text<Campaign>("costCurrency", 3, c => c.CostCurrency, (c, v) => c.CostCurrency = (v ?? "TRY").ToUpperInvariant()),
         Field.Owner<Campaign>("ownerId", c => c.OwnerId, (c, v) => c.OwnerId = v),
+        Field.Id<Campaign>("priceListId", c => c.PriceListId, (c, v) => c.PriceListId = v),
         Field.Choice<Campaign>("status", CampaignStatuses.All, c => CampaignStatusRules.Normalize(c.Status), (c, v) => c.Status = v).AsSystem(),
         Field.Id<Campaign>("createdBy", c => c.CreatedBy, (c, v) => c.CreatedBy = v).AsSystem(),
         Field.Id<Campaign>("updatedBy", c => c.UpdatedBy, (c, v) => c.UpdatedBy = v).AsSystem(),
@@ -109,7 +111,7 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
     protected override IQueryable<Campaign> Search(IQueryable<Campaign> source, string term) =>
         source.Where(c => c.Name.Contains(term) || c.Code.Contains(term));
 
-    protected override void OnUpdating(Campaign entity) => before[entity.Id] = (entity.Code, entity.Target, entity.Channel, entity.Topic);
+    protected override void OnUpdating(Campaign entity) => before[entity.Id] = (entity.Code, entity.Target, entity.Channel, entity.Topic, entity.PriceListId);
 
     protected override async Task AppliedAsync(Campaign entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -178,6 +180,18 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
             errors.Add(new RecordFieldError("target", MarketingMessages.Audience.TargetSectionClosed));
         }
 
+        // Fiyat listesi yalnızca değiştiğinde denetlenir: sonradan arşivlenen ya da süresi geçen liste, değiştirilmedikçe kaydı kilitlemez.
+        var previousPriceList = !isNew && before.TryGetValue(entity.Id, out var last) ? last.PriceList : null;
+        if (entity.PriceListId is { } priceListId && priceListId != previousPriceList)
+        {
+            var references = (ICampaignReferences)services.GetService(typeof(ICampaignReferences))!;
+            var state = (await references.ResolveAsync(CampaignReferenceKind.PriceList, [priceListId], cancellationToken)).Single().State;
+            if (state != CampaignReferenceState.Selectable)
+            {
+                errors.Add(new RecordFieldError("priceListId", state == CampaignReferenceState.Inactive ? MarketingMessages.Link.PriceListInactive : MarketingMessages.Link.Inaccessible));
+            }
+        }
+
         if (errors.Count > 0)
         {
             throw new RecordValidationException(errors);
@@ -234,6 +248,10 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         {
             throw new RecordConflictException(MarketingMessages.Planning.NoDelete);
         }
+
+        // Ürün ve belge bağları kampanyayla aynı işlemde silinir.
+        Context.Data.Set<CampaignProduct>().RemoveRange(await Context.Data.Set<CampaignProduct>().Where(p => p.CampaignId == entity.Id).ToListAsync(cancellationToken));
+        Context.Data.Set<CampaignDocument>().RemoveRange(await Context.Data.Set<CampaignDocument>().Where(d => d.CampaignId == entity.Id).ToListAsync(cancellationToken));
     }
 
     private static string? NormalizeUtm(string field, string? value, List<RecordFieldError> errors)

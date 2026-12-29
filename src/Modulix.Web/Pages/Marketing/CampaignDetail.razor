@@ -763,7 +763,9 @@
             Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), CanFinancials ? budget : null, Blank(costCurrency), Blank(topic),
             type, Blank(offer), Blank(offerMessage), Blank(promotionCode), Day(actualStartsOn), Day(actualEndsOn), expectedResponsePercent,
             // İzin yoksa tutarlar boş gider; sunucu kayıtlı değeri korur.
-            CanFinancials ? miscCost : null, CanFinancials ? expectedRevenue : null));
+            CanFinancials ? miscCost : null, CanFinancials ? expectedRevenue : null,
+            // Fiyat listesi bu ekranda henüz düzenlenmiyor; kayıtlı değer korunur.
+            campaign.PriceListId));
         busy = false;
         if (result.IsSuccess) { Apply(result.Value!); preview = null; Report(Texts.Get("marketing.campaignDetail.saved"), false); }
         else

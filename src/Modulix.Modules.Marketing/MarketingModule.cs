@@ -115,6 +115,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         public const string SegmentVersion = "marketing.segment-version";
         public const string Campaign = "marketing.campaign";
         public const string CampaignAudience = "marketing.campaign-audience";
+        public const string CampaignProduct = "marketing.campaign-product";
+        public const string CampaignDocument = "marketing.campaign-document";
         public const string CampaignTask = "marketing.campaign-task";
         public const string CampaignActivity = "marketing.campaign-activity";
         public const string AudienceSnapshot = "marketing.audience-snapshot";
@@ -257,6 +259,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             ["recipientRule"] = "Kişi seçme kuralı", ["recipientRole"] = "Aranan rol", ["maxPerTarget"] = "Hedef başına alıcı sınırı",
             ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Toplam maliyet", ["miscCost"] = "Çeşitli maliyet", ["expectedRevenue"] = "Tahmini gelir", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
             ["actualStartsOn"] = "Gerçekleşen başlangıç", ["actualEndsOn"] = "Gerçekleşen bitiş", ["expectedResponsePercent"] = "Beklenen yanıt yüzdesi",
+            ["priceListId"] = "Fiyat listesi",
         }, "name")
         {
             UserFields = ["ownerId", "createdBy", "updatedBy"],
@@ -291,6 +294,20 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             {
                 ["mode"] = new Dictionary<string, string> { ["Include"] = "Dahil", ["Exclude"] = "Hariç" },
             },
+        },
+        new(Entities.CampaignProduct, "Kampanya hedef ürünü", Permissions.CampaignsRead, new Dictionary<string, string>
+        {
+            ["campaignId"] = "Kampanya", ["productId"] = "Ürün",
+        })
+        {
+            References = new Dictionary<string, string> { ["campaignId"] = Entities.Campaign },
+        },
+        new(Entities.CampaignDocument, "Kampanya satış belgesi", Permissions.CampaignsRead, new Dictionary<string, string>
+        {
+            ["campaignId"] = "Kampanya", ["salesDocumentId"] = "Satış belgesi",
+        })
+        {
+            References = new Dictionary<string, string> { ["campaignId"] = Entities.Campaign },
         },
         new(Entities.CampaignTask, "Kampanya planlama görevi", Permissions.CampaignTasksRead, new Dictionary<string, string>
         {
@@ -552,6 +569,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<SnapshotRecipients>();
         services.AddScoped<IRecordStore, CampaignRecordStore>();
         services.AddScoped<IRecordStore, CampaignAudienceRecordStore>();
+        services.AddScoped<IRecordStore, CampaignProductRecordStore>();
+        services.AddScoped<IRecordStore, CampaignDocumentRecordStore>();
         services.AddScoped<IRecordStore, CampaignTaskRecordStore>();
         services.AddScoped<IRecordStore, CampaignActivityRecordStore>();
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();

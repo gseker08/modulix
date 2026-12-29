@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Hosting;
+using Modulix.Modules.Crm.Contracts.Sales;
+using Modulix.Modules.Marketing.Domain;
 using Modulix.Modules.Marketing.Distribution;
 using Modulix.Modules.Marketing.Audiences;
 using Modulix.Shared.Marketing;
@@ -24,6 +26,10 @@ internal static class CampaignEndpoints
         ResourceEndpoints.MapResource<CampaignDto, SaveCampaignRequest>(group, Prefix, "campaigns", MarketingModule.Entities.Campaign,
             MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsWrite);
         ResourceEndpoints.MapResource<CampaignAudienceEntryDto, SaveCampaignAudienceEntryRequest>(group, Prefix, "campaign-audience", MarketingModule.Entities.CampaignAudience,
+            MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsWrite);
+        ResourceEndpoints.MapResource<CampaignProductDto, SaveCampaignProductRequest>(group, Prefix, "campaign-products", MarketingModule.Entities.CampaignProduct,
+            MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsWrite);
+        ResourceEndpoints.MapResource<CampaignDocumentDto, SaveCampaignDocumentRequest>(group, Prefix, "campaign-documents", MarketingModule.Entities.CampaignDocument,
             MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsWrite);
         ResourceEndpoints.MapResource<AudienceSnapshotDto, SaveAudienceSnapshotRequest>(group, Prefix, "audience-snapshots", MarketingModule.Entities.AudienceSnapshot,
             MarketingModule.Permissions.CampaignsRead, MarketingModule.Permissions.CampaignsAudience);
@@ -81,6 +87,38 @@ internal static class CampaignEndpoints
         ReportEndpoints.MapReportEndpoints(group);
 
         var campaigns = group.MapGroup("/campaigns");
+
+        // Bağlı ürün, belge ve fiyat listesi etiketleri tek yanıtta; ad ve kod CRM'den çağıranın yetkisiyle çözülür.
+        campaigns.MapGet("/{id:guid}/references", async (Guid id, IRecordPipeline pipeline, ICampaignReferences references, CancellationToken ct) =>
+        {
+            var campaign = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.Campaign, id), ct);
+            if (!campaign.IsSuccess)
+            {
+                return RecordProblems.ToProblem(campaign.Error!);
+            }
+
+            var products = await LinksAsync(pipeline, references, MarketingModule.Entities.CampaignProduct, "productId", CampaignReferenceKind.Product, CampaignProduct.MaxPerCampaign, id, ct);
+            if (!products.IsSuccess)
+            {
+                return RecordProblems.ToProblem(products.Error!);
+            }
+
+            var documents = await LinksAsync(pipeline, references, MarketingModule.Entities.CampaignDocument, "salesDocumentId", CampaignReferenceKind.SalesDocument, CampaignDocument.MaxPerCampaign, id, ct);
+            if (!documents.IsSuccess)
+            {
+                return RecordProblems.ToProblem(documents.Error!);
+            }
+
+            CampaignReferenceDto? priceList = null;
+            if (Guid.TryParse(campaign.Value!.Values["priceListId"]?.GetValue<string>(), out var priceListId))
+            {
+                var resolved = (await references.ResolveAsync(CampaignReferenceKind.PriceList, [priceListId], ct)).Single();
+                priceList = new CampaignReferenceDto(null, resolved.Id, resolved.Label, resolved.Code, resolved.State.ToString());
+            }
+
+            return Results.Ok(new CampaignReferencesDto(products.Value!, documents.Value!, priceList));
+        }).RequirePermission(MarketingModule.Permissions.CampaignsRead);
+
         campaigns.MapPost("/{id:guid}/audience/preview", async (Guid id, ICampaignAudience audience, CancellationToken ct) =>
         {
             var result = await audience.PreviewAsync(id, ct);
@@ -123,6 +161,22 @@ internal static class CampaignEndpoints
                     result.Value.Page, result.Value.PageSize, result.Value.TotalCount))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.CampaignsRead);
+    }
+
+    private static async Task<RecordResult<IReadOnlyList<CampaignReferenceDto>>> LinksAsync(
+        IRecordPipeline pipeline, ICampaignReferences references, string entity, string field, CampaignReferenceKind kind, int limit, Guid campaignId, CancellationToken ct)
+    {
+        var filters = new Dictionary<string, string> { ["campaignId"] = campaignId.ToString() };
+        var page = await pipeline.QueryAsync(new RecordQuery(entity, 1, limit, null, filters), ct);
+        if (!page.IsSuccess)
+        {
+            return RecordResult<IReadOnlyList<CampaignReferenceDto>>.Fail(page.Error!);
+        }
+
+        var links = page.Value!.Items.Select(i => (LinkId: i.Id, TargetId: Guid.Parse(i.Values[field]!.GetValue<string>()))).ToList();
+        var resolved = (await references.ResolveAsync(kind, [.. links.Select(l => l.TargetId)], ct)).ToDictionary(r => r.Id);
+        return RecordResult<IReadOnlyList<CampaignReferenceDto>>.Ok(
+            [.. links.Select(l => resolved[l.TargetId]).Zip(links, (r, l) => new CampaignReferenceDto(l.LinkId, r.Id, r.Label, r.Code, r.State.ToString()))]);
     }
 
     /// <summary>Gövde isteğe bağlıdır. Gövde parametresi olarak bağlanınca gövdesiz istek uca ulaşmadığı için JSON gövde varsa elle okunur.</summary>

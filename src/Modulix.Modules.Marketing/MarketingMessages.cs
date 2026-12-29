@@ -73,6 +73,30 @@ internal static class MarketingMessages
     }
 
     /// <summary>Kampanya hedef kitlesi ve anlık görüntüleri.</summary>
+    public static class Link
+    {
+        public static ServerMessage UpdateNotAllowed =>
+            ServerMessage.Of("marketing.server.link.update-not-allowed", "Bağ değiştirilemez; kaldırıp yeniden ekleyin.");
+
+        public static ServerMessage AlreadyLinked =>
+            ServerMessage.Of("marketing.server.link.already-linked", "Bu kayıt kampanyaya zaten bağlı.");
+
+        public static ServerMessage TooMany(string max) =>
+            ServerMessage.Of("marketing.server.link.too-many", "Bir kampanyaya bu türden en fazla {0} kayıt bağlanabilir.", max);
+
+        public static ServerMessage Inactive =>
+            ServerMessage.Of("marketing.server.link.inactive", "Pasif ürün ya da arşivlenmiş belge bağlanamaz.");
+
+        public static ServerMessage PriceListInactive =>
+            ServerMessage.Of("marketing.server.link.price-list-inactive", "Yayımlanmamış ya da süresi geçmiş fiyat listesi seçilemez.");
+
+        public static ServerMessage Inaccessible =>
+            ServerMessage.Of("marketing.server.link.inaccessible", "Kayıt bulunamadı ya da görüntüleme yetkiniz yok.");
+
+        public static ServerMessage ArchivedLocked =>
+            ServerMessage.Of("marketing.server.link.archived-locked", "Arşivlenen kampanyanın bağları değiştirilemez.");
+    }
+
     public static class Audience
     {
         public static ServerMessage ExactlyOne =>

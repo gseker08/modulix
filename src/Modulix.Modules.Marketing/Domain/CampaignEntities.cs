@@ -142,6 +142,9 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
 
     public Guid? OwnerId { get; internal set; }
 
+    /// <summary>Kampanyanın fiyat listesi (CRM kimliği; yabancı anahtar yoktur). Adı ve erişimi CRM sözleşmesinden çözülür.</summary>
+    public Guid? PriceListId { get; internal set; }
+
     public string Status { get; internal set; } = CampaignStatuses.Proposed;
 
     public Guid? CreatedBy { get; internal set; }
@@ -165,6 +168,26 @@ public sealed class CampaignAudienceEntry : MarketingEntity
     public string? Reason { get; internal set; }
 
     public Guid? AddedBy { get; internal set; }
+}
+
+/// <summary>Kampanyanın hedef ürünü. <see cref="ProductId"/> CRM ürün kimliğidir (yabancı anahtar yoktur); bağ güncellenmez, eklenir ya da kaldırılır.</summary>
+public sealed class CampaignProduct : MarketingEntity
+{
+    public const int MaxPerCampaign = 100;
+
+    public Guid CampaignId { get; internal set; }
+
+    public Guid ProductId { get; internal set; }
+}
+
+/// <summary>Kampanyanın satış belgesi bağı. <see cref="SalesDocumentId"/> CRM satış belgesi kimliğidir (yabancı anahtar yoktur).</summary>
+public sealed class CampaignDocument : MarketingEntity
+{
+    public const int MaxPerCampaign = 100;
+
+    public Guid CampaignId { get; internal set; }
+
+    public Guid SalesDocumentId { get; internal set; }
 }
 
 /// <summary>
