@@ -6,7 +6,7 @@
     const host = '.table-responsive, .table-frame';
 
     function place(menu) {
-        const button = menu.closest('.row-menu')?.querySelector('button');
+        const button = menu.closest('.row-menu')?.querySelector('button[aria-haspopup]');
         if (!button || !menu.closest(host)) {
             return;
         }
