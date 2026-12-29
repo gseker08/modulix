@@ -385,6 +385,55 @@ public class AppNavigationTests
     }
 
     [Fact]
+    public void Ticket_detail_keeps_the_support_menu_with_tickets_active()
+    {
+        var nav = Nav([SupportAccess.ModuleKey], [SupportAccess.TicketsRead, SupportAccess.TicketsCreate]);
+
+        MenuContext detail = nav.Context("destek/talepler/01a2c07b-ab66-7f50-ab0b-6238cb0b25f5")!;
+        Assert.Equal(AppCatalog.Support, detail.Root.Id);
+        Assert.Equal("support.tickets", detail.Active.Id);
+        Assert.Equal("support.new", nav.Context("destek/talepler/yeni")!.Active.Id);
+    }
+
+    // Menüsü olmayan sayfalar: oturumsuz ekranlar, modüle bağlı olmayan hesap ekranları ve yalnız yönlendiren eski adresler.
+    private static readonly string[] PagesWithoutMenu =
+    [
+        "abonelik/x", "anket/x", "davet", "eposta-onayla", "giris", "not-found", "sifre-sifirla", "sifremi-unuttum", "takip/x", "teklif/x", "tenant",
+        "hesabim", "hesabim/yapay-zeka-onerileri", "hesabim/yapay-zeka-onerileri/x",
+        "crm/takvim-esitleme/donus", "yonetim/denetim", "yonetim/faaliyetler",
+        // Modül anahtarı adresten gelir; gerçek modüllerin ayar yolu kendi menü kaydına çözülür.
+        "modul-ayarlari/x", "modul-ayarlari/x/bolumler",
+    ];
+
+    /// <summary>Menü kaydına çözülmeyen sayfada sol menü boşalır (yalnız "Ana sayfa" kalır): yeni sayfa bir kayda bağlanır ya da listeye gerekçesiyle yazılır.</summary>
+    [Fact]
+    public void Every_page_route_resolves_to_a_menu_entry()
+    {
+        string[] unresolved =
+        [
+            .. typeof(AppNavigation).Assembly.GetTypes()
+                .SelectMany(t => t.GetCustomAttributes<Microsoft.AspNetCore.Components.RouteAttribute>())
+                .Select(r => System.Text.RegularExpressions.Regex.Replace(r.Template, @"\{[^}]*\}", "x").Trim('/'))
+                .Where(route => route.Length > 0 && AppNavigation.Resolve(route) is null)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.Equal(PagesWithoutMenu.Order(StringComparer.Ordinal), unresolved);
+    }
+
+    [Theory]
+    [InlineData("crm/firsat-raporu", "crm.opportunities")]
+    [InlineData("crm/teklif-raporu", "crm.quotes")]
+    [InlineData("crm/lead-formlari", "crm.leads")]
+    [InlineData("crm/eslesmeyen-epostalar", "crm.activities")]
+    [InlineData("depo/pano", "warehouse.dashboard")]
+    [InlineData("depo/siparisten/01a2c07b-ab66-7f50-ab0b-6238cb0b25f5", "orders.list")]
+    [InlineData("platform/saglik", "platform.home")]
+    [InlineData("yonetim/destek-erisimi", "admin.home")]
+    public void Pages_reached_from_another_screen_keep_that_screens_menu(string route, string expected) =>
+        Assert.Equal(expected, AppNavigation.Resolve(route)?.Id);
+
+    [Fact]
     public void Entry_route_of_an_app_without_own_route_is_its_first_menu_screen()
     {
         var nav = Nav(AllModules, SalesUser);
