@@ -63,7 +63,7 @@
 }
 
 .chart-grid > .today-panel,
-.chart-grid > .chart-card {
+.chart-grid.home-wide-row > .chart-card {
     margin: 0;
 }
 

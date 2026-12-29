@@ -75,7 +75,7 @@
         </div>
     }
 
-    @if (!Session.IsModuleEnabled(CrmAccess.ModuleKey) && !ShowAnnouncements && !CanSeeWarehouse)
+    @if (!Session.IsModuleEnabled(CrmAccess.ModuleKey) && !ShowAnnouncements && !WarehouseCard)
     {
         <p>@Texts.Get("home.noModule")</p>
     }
@@ -96,7 +96,9 @@
     private bool loaded;
     private bool warehouseUnavailable;
 
-    private bool CanSeeWarehouse => Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && Session.Can(WarehouseAccess.FacilitiesRead);
+    // Sunucu doluluğu yalnız tesis, lokasyon ve hareket okuma izinleri birlikteyken hesaplar; eksikse istek atılmaz.
+    private bool CanSeeWarehouse => Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && Session.Can(WarehouseAccess.FacilitiesRead)
+        && Session.Can(WarehouseAccess.LocationsRead) && Session.Can(WarehouseAccess.MovementsRead);
 
     // Tesis ya da doluluk verisi yoksa kart çizilmez ve sayfa depo kartsız düzene döner.
     private bool WarehouseCard => CanSeeWarehouse && !warehouseUnavailable;
