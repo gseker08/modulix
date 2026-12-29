@@ -112,6 +112,8 @@ public class TemplateScreenTests
     [InlineData("bir\niki", "bir\r\niki", "yeni", 100, "yeni")]
     // Kullanıcı şablon metnini düzenlediyse silinmez, yenisi sona eklenir.
     [InlineData("eski, düzenlendi", "eski metin", "yeni", 100, "eski, düzenlendi\n\nyeni")]
+    // Şablon metni yanıtta iki kez geçiyorsa (kullanıcı aynısını yazdıysa) hiçbiri silinmez.
+    [InlineData("eski\n\neski", "eski", "yeni", 100, "eski\n\neski\n\nyeni")]
     [InlineData("eski", "eski", "çok uzun şablon", 8, null)]
     public void PlaceInReply_OncekiSablonunYerineKoyar_YazilaniSilmez(string body, string? previous, string text, int max, string? expected) =>
         Assert.Equal(expected, TemplateText.PlaceInReply(body, previous, text, max));

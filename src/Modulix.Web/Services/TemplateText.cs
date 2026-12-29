@@ -100,8 +100,9 @@ public static class TemplateText
         string current = NormalizeLines(body);
         string next = NormalizeLines(text);
         string old = NormalizeLines(previous ?? string.Empty);
-        int at = old.Length == 0 ? -1 : current.LastIndexOf(old, StringComparison.Ordinal);
-        if (at < 0)
+        int at = old.Length == 0 ? -1 : current.IndexOf(old, StringComparison.Ordinal);
+        // Aynı metin yanıtta birden çok kez geçiyorsa hangisinin şablon olduğu bilinemez; yazılanı silmemek için sona eklenir.
+        if (at < 0 || at != current.LastIndexOf(old, StringComparison.Ordinal))
         {
             return AppendToReply(current, next, maxLength);
         }
