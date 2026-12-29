@@ -81,7 +81,11 @@ public static class MarketingLabels
 
     internal static readonly (string Key, string Label)[] ChannelSource = [("Email", "E-posta"), ("Phone", "Telefon"), ("Sms", "SMS"), ("WhatsApp", "WhatsApp")];
 
-    internal static readonly (string Key, string Label)[] CampaignStatusSource = [("Draft", "Taslak"), ("Archived", "Arşiv")];
+    internal static readonly (string Key, string Label)[] CampaignStatusSource =
+    [
+        ("Proposed", "Öneri"), ("ReadyToLaunch", "Başlatmaya hazır"), ("Launched", "Başlatıldı"), ("Completed", "Tamamlandı"),
+        ("Cancelled", "İptal edildi"), ("Suspended", "Askıda"), ("Archived", "Arşiv"),
+    ];
 
     internal static readonly (string Key, string Label)[] RecipientRuleSource =
     [

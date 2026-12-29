@@ -32,8 +32,8 @@ public partial class CampaignRunTests
     {
         var c = (await client.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{campaignId}"))!;
         return await client.PutAsJsonAsync($"/api/marketing/campaigns/{campaignId}", new SaveCampaignRequest(
-            c.Version, c.Code, name ?? c.Name, c.Description, c.Purpose, c.Target, c.Channel, c.RecipientRule, c.RecipientRole, c.MaxPerTarget, c.StartsOn, c.EndsOn, c.OwnerId,
-            c.UtmSource, c.UtmMedium, c.UtmCampaign, c.Budget, c.ActualCost, c.CostCurrency, topic));
+            c.Version, c.Code, name ?? c.Name, c.Description, c.Target, c.Channel, c.RecipientRule, c.RecipientRole, c.MaxPerTarget, c.StartsOn, c.EndsOn, c.OwnerId,
+            c.UtmSource, c.UtmMedium, c.UtmCampaign, c.Budget, c.CostCurrency, topic));
     }
 
     private static async Task<AudienceSnapshotDto> FreezeAsync(HttpClient client, Guid campaignId)

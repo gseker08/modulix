@@ -38,11 +38,6 @@
                         <FieldError Field="code" Errors="errors" />
                     </div>
                     <div class="span-12">
-                        <label class="form-label" for="k-purpose">@Texts.Get("marketing.purpose")</label>
-                        <input id="k-purpose" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.campaignNew.purposePlaceholder")" @bind="purpose" />
-                        <FieldError Field="purpose" Errors="errors" />
-                    </div>
-                    <div class="span-12">
                         <label class="form-label" for="k-desc">@Texts.Get("common.field.description")</label>
                         <textarea id="k-desc" class="form-control" rows="3" maxlength="1000" @bind="description"></textarea>
                         <FieldError Field="description" Errors="errors" />
@@ -122,7 +117,6 @@
     private int? maxPerTarget;
     private DateTime? startsOn;
     private DateTime? endsOn;
-    private string purpose = string.Empty;
     private string description = string.Empty;
     private bool busy;
     private string? message;
@@ -135,7 +129,7 @@
 
     private IReadOnlyList<TabItem> FormTabs =>
     [
-        new("form-genel", Texts.Get("crm.quoteDetail.tab.general"), Errors: ErrorCount("name", "code", "purpose", "description")),
+        new("form-genel", Texts.Get("crm.quoteDetail.tab.general"), Errors: ErrorCount("name", "code", "description")),
         new("form-hedef", Texts.Get("marketing.campaignNew.tab.target"), Errors: ErrorCount("target", "channel", "recipientRule", "recipientRole", "maxPerTarget")),
         new("form-zaman", Texts.Get("marketing.campaignNew.tab.schedule"), Errors: ErrorCount("startsOn", "endsOn")),
     ];
@@ -151,7 +145,6 @@
             Code: code.Trim(),
             Name: name.Trim(),
             Description: Blank(description),
-            Purpose: Blank(purpose),
             Target: target,
             Channel: channel,
             RecipientRule: target == "Company" ? rule : "PrimaryContact",

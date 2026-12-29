@@ -116,7 +116,7 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
     public async Task<RecordData?> FindAsync(Guid id, CancellationToken cancellationToken)
     {
         var entity = await Restrict(Data.Set<TEntity>().AsNoTracking()).SingleOrDefaultAsync(e => e.Id == id, cancellationToken);
-        return entity is null ? null : ToData(entity);
+        return entity is null ? null : await ExtendedAsync(ToData(entity), cancellationToken);
     }
 
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
@@ -141,7 +141,9 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
 
         var total = await source.CountAsync(cancellationToken);
         var items = await Order(source, sort).ThenBy(e => e.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync(cancellationToken);
-        return new RecordPage([.. items.Select(ToData)], query.Page, query.PageSize, total);
+        List<RecordData> records = [.. items.Select(ToData)];
+        await ExtendAsync(records, cancellationToken);
+        return new RecordPage(records, query.Page, query.PageSize, total);
     }
 
     private static Expression<Func<TEntity, bool>> OwnedBy(IReadOnlySet<Guid> owners)
@@ -172,7 +174,7 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
 
         await CreatedAsync(entity, cancellationToken);
         Data.Set<TEntity>().Add(entity);
-        return ToData(entity);
+        return await ExtendedAsync(ToData(entity), cancellationToken);
     }
 
     public async Task<RecordData?> UpdateAsync(Guid id, JsonObject values, long? expectedVersion, CancellationToken cancellationToken)
@@ -192,7 +194,7 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
             entity.Touch();
         }
 
-        return ToData(entity);
+        return await ExtendedAsync(ToData(entity), cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(Guid id, long? expectedVersion, CancellationToken cancellationToken)
@@ -207,6 +209,18 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
         await BeforeDeleteAsync(entity, cancellationToken);
         Data.Set<TEntity>().Remove(entity);
         return true;
+    }
+
+    /// <summary>
+    /// Saklanmayan, hesaplanan değerleri okunan kayıtlara ekler (ör. kampanya toplam maliyeti). Deponun döndürdüğü her kayıt için çağrılır;
+    /// aksi halde denetim farkı değeri "silindi" görür.
+    /// </summary>
+    protected virtual Task ExtendAsync(IReadOnlyList<RecordData> records, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private async Task<RecordData> ExtendedAsync(RecordData record, CancellationToken cancellationToken)
+    {
+        await ExtendAsync([record], cancellationToken);
+        return record;
     }
 
     /// <summary>Güncellemede alanlar yazılmadan hemen önce (ör. tarihçe için önceki durumu saklamak).</summary>

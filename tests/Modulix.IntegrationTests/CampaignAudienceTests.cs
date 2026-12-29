@@ -236,7 +236,7 @@ public class CampaignAudienceTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(HttpStatusCode.Conflict, (await AddEntryAsync(client, campaign.Id, "Exclude", targetId: world.CompanyB.PartyId)).StatusCode);
 
         var restored = (await (await client.PostAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}/restore", new SegmentActionRequest())).Content.ReadFromJsonAsync<CampaignDto>())!;
-        Assert.Equal("Draft", restored.Status);
+        Assert.Equal("Proposed", restored.Status);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/api/marketing/campaigns/{campaign.Id}/audience/snapshot", null)).StatusCode);
 
         var empty = await CampaignAsync(client, "bos", null);
@@ -389,7 +389,7 @@ public class CampaignAudienceTests(ModulixApiFactory factory) : IClassFixture<Mo
         new(Code: code, Name: name, Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact");
 
     private static SaveCampaignRequest ToSave(CampaignDto c) =>
-        new(c.Version, c.Code, c.Name, c.Description, c.Purpose, c.Target, c.Channel, c.RecipientRule, c.RecipientRole, c.MaxPerTarget, c.StartsOn, c.EndsOn, c.OwnerId);
+        new(c.Version, c.Code, c.Name, c.Description, c.Target, c.Channel, c.RecipientRule, c.RecipientRole, c.MaxPerTarget, c.StartsOn, c.EndsOn, c.OwnerId);
 
     private static async Task<CampaignDto> CampaignAsync(HttpClient client, string code, Guid? segmentId)
     {

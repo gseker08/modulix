@@ -29,6 +29,8 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
         var one = (await reader.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!;
         Assert.Null(one.Budget);
         Assert.Null(one.ActualCost);
+        Assert.Null(one.MiscCost);
+        Assert.Null(one.ExpectedRevenue);
         Assert.Equal("EUR", one.CostCurrency);
         var raw = await reader.GetStringAsync($"/api/records/marketing.campaign/{campaign.Id}");
         Assert.DoesNotContain("5000", raw);
@@ -50,7 +52,7 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
 
         // Rapor kataloğu: hassas sütunlar yok.
         var catalog = (await reader.GetFromJsonAsync<ReportCatalogDto>("/api/reports/catalog"))!;
-        Assert.DoesNotContain(catalog.Datasets.Single(d => d.Key == "marketing.campaigns").Columns, c => c.Field is "budget" or "actualCost");
+        Assert.DoesNotContain(catalog.Datasets.Single(d => d.Key == "marketing.campaigns").Columns, c => c.Field is "budget" or "actualCost" or "miscCost");
 
         // Süzme ve sıralama değeri sezdirir: reddedilir.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await reader.GetAsync("/api/records/marketing.campaign?budget=1")).StatusCode);
@@ -98,7 +100,7 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
     }
 
     private static SaveCampaignRequest Save(long version, string code, string name, decimal? budget, decimal? cost, string currency) =>
-        new(Version: version, Code: code, Name: name, Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact", Budget: budget, ActualCost: cost, CostCurrency: currency);
+        new(Version: version, Code: code, Name: name, Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact", Budget: budget, MiscCost: cost, CostCurrency: currency);
 
     private static async Task<CampaignDto> CreateAsync(HttpClient client, string code, decimal budget, decimal cost)
     {

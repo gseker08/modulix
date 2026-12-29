@@ -51,7 +51,8 @@ public class MarketingReportDatasetsTests
                 Assert.True(filters.Contains(name), $"'{name}' süzgeci ({column.Field}) depoda yok.");
             }
 
-            Assert.True(column.DerivedFrom is not null || fields.Contains(column.Field), $"'{column.Field}' kayıt alanı değil.");
+            // "actualCost" saklanmaz: depo okumada toplam maliyet olarak hesaplayıp ekler.
+            Assert.True(column.DerivedFrom is not null || column.Field == "actualCost" || fields.Contains(column.Field), $"'{column.Field}' kayıt alanı değil.");
         }
     }
 

@@ -11,7 +11,11 @@ internal static class MarketingReportDatasets
 {
     public const string Campaigns = "marketing.campaigns";
 
-    private static readonly IReadOnlyList<DatasetOption> Statuses = [new("Draft", "Taslak"), new("Archived", "Arşiv")];
+    private static readonly IReadOnlyList<DatasetOption> Statuses =
+        [new("Proposed", "Öneri"), new("ReadyToLaunch", "Başlatmaya hazır"), new("Launched", "Başlatıldı"), new("Completed", "Tamamlandı"), new("Cancelled", "İptal edildi"), new("Suspended", "Askıda"), new("Archived", "Arşiv")];
+
+    private static readonly IReadOnlyList<DatasetOption> Types =
+        [new("Advertisement", "Reklam"), new("DirectMarketing", "Doğrudan pazarlama"), new("Event", "Etkinlik"), new("CoBranding", "Ortak marka"), new("Other", "Diğer")];
 
     private static readonly IReadOnlyList<DatasetOption> Channels =
         [new("Email", "E-posta"), new("Phone", "Telefon"), new("Sms", "SMS"), new("WhatsApp", "WhatsApp")];
@@ -29,6 +33,7 @@ internal static class MarketingReportDatasets
             new("code", "Kod", DatasetColumnKind.Text, FilterShow),
             new("name", "Ad", DatasetColumnKind.Text, FilterShow),
             new("status", "Durum", DatasetColumnKind.Choice, All) { Options = Statuses, StoreFilter = "status" },
+            new("type", "Kampanya türü", DatasetColumnKind.Choice, All) { Options = Types, StoreFilter = "type" },
             new("channel", "Kanal", DatasetColumnKind.Choice, All) { Options = Channels, StoreFilter = "channel" },
             new("target", "Hedef", DatasetColumnKind.Choice, All) { Options = Targets, StoreFilter = "target" },
             new("ownerId", "Sorumlu", DatasetColumnKind.User, All) { StoreFilter = "ownerId" },
@@ -39,7 +44,8 @@ internal static class MarketingReportDatasets
             new("endsOn", "Bitiş", DatasetColumnKind.Date, All),
             new("costCurrency", "Maliyet para birimi", DatasetColumnKind.Text, All),
             new("budget", "Bütçe", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
-            new("actualCost", "Gerçekleşen maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
+            new("actualCost", "Toplam maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
+            new("miscCost", "Diğer maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
         ])
     {
         DefaultColumns = ["code", "name", "status", "channel", "ownerId", "startsOn", "budget"],

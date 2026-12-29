@@ -40,6 +40,9 @@ public interface ICampaignAudience
     Task<RecordResult<RecordData>> ArchiveAsync(Guid campaignId, long? expectedVersion, CancellationToken cancellationToken);
 
     Task<RecordResult<RecordData>> RestoreAsync(Guid campaignId, long? expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Açık durumlar arasında geçiş (arşivli kampanyada çakışma; arşiv ve geri alma ayrı eylemdir).</summary>
+    Task<RecordResult<RecordData>> SetStatusAsync(Guid campaignId, string? status, long expectedVersion, CancellationToken cancellationToken);
 }
 
 internal sealed class CampaignAudienceService(
@@ -79,9 +82,11 @@ internal sealed class CampaignAudienceService(
         }
 
         var (campaign, result, sources) = computed.Value!;
-        if (campaign.Status == CampaignStatuses.Archived)
+        if (!CampaignStatusRules.CanFreeze(campaign.Status))
         {
-            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, MarketingMessages.AudienceService.ArchivedFreeze);
+            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaign.Status)
+                ? MarketingMessages.AudienceService.ArchivedFreeze
+                : MarketingMessages.AudienceService.ClosedFreeze);
         }
 
         if (result.Rows.Count > AudienceSnapshot.RecipientsMaxRows)
@@ -148,13 +153,25 @@ internal sealed class CampaignAudienceService(
     }
 
     public Task<RecordResult<RecordData>> ArchiveAsync(Guid campaignId, long? expectedVersion, CancellationToken cancellationToken) =>
-        ChangeStatusAsync(campaignId, expectedVersion, CampaignStatuses.Archived, CampaignStatuses.Draft, MarketingMessages.AudienceService.AlreadyArchived, cancellationToken);
+        ChangeStatusAsync(campaignId, expectedVersion, CampaignStatuses.Archived, CampaignStatusRules.IsOpen, MarketingMessages.AudienceService.AlreadyArchived, cancellationToken);
 
     public Task<RecordResult<RecordData>> RestoreAsync(Guid campaignId, long? expectedVersion, CancellationToken cancellationToken) =>
-        ChangeStatusAsync(campaignId, expectedVersion, CampaignStatuses.Draft, CampaignStatuses.Archived, MarketingMessages.AudienceService.OnlyArchivedRestore, cancellationToken);
+        ChangeStatusAsync(campaignId, expectedVersion, CampaignStatuses.Proposed, CampaignStatusRules.IsLocked, MarketingMessages.AudienceService.OnlyArchivedRestore, cancellationToken);
+
+    public async Task<RecordResult<RecordData>> SetStatusAsync(Guid campaignId, string? status, long expectedVersion, CancellationToken cancellationToken)
+    {
+        var target = CampaignStatusRules.Normalize(status?.Trim() ?? string.Empty);
+        if (!CampaignStatusRules.Open.Contains(target))
+        {
+            var message = ServerMessages.Validation.OneOf(string.Join(", ", CampaignStatusRules.Open));
+            return RecordResult<RecordData>.Fail(RecordErrorCode.ValidationFailed, message, [new RecordFieldError("status", message)]);
+        }
+
+        return await ChangeStatusAsync(campaignId, expectedVersion, target, CampaignStatusRules.IsOpen, MarketingMessages.Campaign.ArchivedLocked, cancellationToken);
+    }
 
     private async Task<RecordResult<RecordData>> ChangeStatusAsync(
-        Guid campaignId, long? expectedVersion, string target, string requiredCurrent, ServerMessage conflictMessage, CancellationToken cancellationToken)
+        Guid campaignId, long? expectedVersion, string target, Func<string, bool> allowedCurrent, ServerMessage conflictMessage, CancellationToken cancellationToken)
     {
         var loaded = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.Campaign, campaignId), cancellationToken);
         if (!loaded.IsSuccess)
@@ -162,7 +179,7 @@ internal sealed class CampaignAudienceService(
             return loaded;
         }
 
-        if (loaded.Value!.Values["status"]?.GetValue<string>() != requiredCurrent)
+        if (!allowedCurrent(loaded.Value!.Values["status"]!.GetValue<string>()))
         {
             return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, conflictMessage);
         }

@@ -114,7 +114,7 @@ public partial class CampaignRunTests
         var s = await SentWorldAsync();
         var campaign = (await s.World.Preparer.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{s.World.Campaign.Id}"))!;
         var saved = await s.World.Preparer.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}",
-            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Purpose, campaign.Target, campaign.Channel, campaign.RecipientRule,
+            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Target, campaign.Channel, campaign.RecipientRule,
                 campaign.RecipientRole, campaign.MaxPerTarget, campaign.StartsOn, campaign.EndsOn, campaign.OwnerId, "  Bulten ", "E-Bulten", "Yaz-2026"));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var updated = (await saved.Content.ReadFromJsonAsync<CampaignDto>())!;
@@ -199,7 +199,7 @@ public partial class CampaignRunTests
         // Geçersiz UTM değeri alan hatasıdır.
         var campaign = (await s.World.Preparer.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{s.World.Campaign.Id}"))!;
         var invalid = await s.World.Preparer.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}",
-            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Purpose, campaign.Target, campaign.Channel, campaign.RecipientRule,
+            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Target, campaign.Channel, campaign.RecipientRule,
                 campaign.RecipientRole, campaign.MaxPerTarget, campaign.StartsOn, campaign.EndsOn, campaign.OwnerId, "iki kelime", null, "a&b"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         var body = await invalid.Content.ReadAsStringAsync();

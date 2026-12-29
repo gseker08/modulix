@@ -88,8 +88,15 @@ internal sealed class CampaignConfiguration : IEntityTypeConfiguration<Campaign>
         builder.Property(c => c.UtmMedium).HasMaxLength(Campaign.UtmMaxLength);
         builder.Property(c => c.UtmCampaign).HasMaxLength(Campaign.UtmMaxLength);
         builder.Property(c => c.Topic).HasMaxLength(Campaign.TopicMaxLength);
+        // Varsayılan, sütunu bilmeyen önceki sürümün eklediği satırlar içindir (kesintisiz yayın).
+        builder.Property(c => c.Type).HasMaxLength(20).IsRequired().HasDefaultValue(CampaignTypes.Other);
+        builder.Property(c => c.Offer).HasMaxLength(Campaign.OfferMaxLength);
+        builder.Property(c => c.Message).HasMaxLength(Campaign.MessageMaxLength);
+        builder.Property(c => c.PromotionCode).HasMaxLength(Campaign.PromotionCodeMaxLength);
         builder.Property(c => c.Budget).HasPrecision(18, 2);
         builder.Property(c => c.ActualCost).HasPrecision(18, 2);
+        builder.Property(c => c.MiscCost).HasPrecision(18, 2);
+        builder.Property(c => c.ExpectedRevenue).HasPrecision(18, 2);
         builder.Property(c => c.CostCurrency).HasMaxLength(3).IsRequired();
         builder.Property(c => c.Status).HasMaxLength(20).IsRequired();
 

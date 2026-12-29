@@ -239,7 +239,7 @@
 
     private RenderFragment CellContent(string key, CampaignDto c) => key switch
     {
-        "name" => @<text><a href="pazarlama/kampanyalar/@c.Id">@c.Name</a> <small class="text-muted">@c.Code@(c.Purpose is null ? null : " · " + c.Purpose)</small></text>,
+        "name" => @<text><a href="pazarlama/kampanyalar/@c.Id">@c.Name</a> <small class="text-muted">@c.Code</small></text>,
         "target" => @<text>@MarketingLabels.Label(MarketingLabels.Targets, c.Target)</text>,
         "channel" => @<text>@MarketingLabels.Label(MarketingLabels.Channels, c.Channel)</text>,
         "period" => @<text>@Period(c)</text>,

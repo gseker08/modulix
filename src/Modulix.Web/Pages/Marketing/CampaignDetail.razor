@@ -58,11 +58,6 @@
                             <input id="g-name" class="form-control" maxlength="150" @bind="name" />
                             <FieldError Field="name" Errors="generalErrors" />
                         </div>
-                        <div class="span-6">
-                            <label class="form-label" for="g-purpose">@Texts.Get("marketing.purpose")</label>
-                            <input id="g-purpose" class="form-control" maxlength="200" @bind="purpose" />
-                            <FieldError Field="purpose" Errors="generalErrors" />
-                        </div>
                         @if (campaign.Target == "Company")
                         {
                             <div class="span-6">
@@ -130,11 +125,6 @@
                             <label class="form-label" for="g-budget">@Texts.Get("marketing.budget")</label>
                             <input id="g-budget" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="budget" />
                             <FieldError Field="budget" Errors="generalErrors" />
-                        </div>
-                        <div class="span-4">
-                            <label class="form-label" for="g-cost">@Texts.Get("marketing.campaignDetail.actualCost")</label>
-                            <input id="g-cost" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="actualCost" />
-                            <FieldError Field="actualCost" Errors="generalErrors" />
                         </div>
                         }
                         <div class="span-4">
@@ -445,7 +435,6 @@
     private readonly TabState tabState = new("genel");
 
     private string name = string.Empty;
-    private string purpose = string.Empty;
     private string description = string.Empty;
     private string utmSource = string.Empty;
     private string utmMedium = string.Empty;
@@ -453,7 +442,6 @@
     private string topic = string.Empty;
     private List<TopicDto> topics = [];
     private decimal? budget;
-    private decimal? actualCost;
     private string costCurrency = "TRY";
     private string rule = "PrimaryContact";
     private string role = string.Empty;
@@ -540,14 +528,12 @@
         campaign = value;
         generalDirty = false;
         name = value.Name;
-        purpose = value.Purpose ?? string.Empty;
         description = value.Description ?? string.Empty;
         utmSource = value.UtmSource ?? string.Empty;
         utmMedium = value.UtmMedium ?? string.Empty;
         utmCampaign = value.UtmCampaign ?? string.Empty;
         topic = value.Topic ?? string.Empty;
         budget = value.Budget;
-        actualCost = value.ActualCost;
         costCurrency = value.CostCurrency ?? "TRY";
         rule = value.RecipientRule;
         role = value.RecipientRole ?? string.Empty;
@@ -595,10 +581,13 @@
         generalErrors = null;
         message = null;
         var result = await Api.PutAsync<CampaignDto>($"/api/marketing/campaigns/{Id}", new SaveCampaignRequest(
-            campaign!.Version, campaign.Code, name.Trim(), Blank(description), Blank(purpose), campaign.Target, campaign.Channel,
+            campaign!.Version, campaign.Code, name.Trim(), Blank(description), campaign.Target, campaign.Channel,
             campaign.Target == "Company" ? rule : campaign.RecipientRule, campaign.Target == "Company" && rule == "Role" ? Blank(role) : null,
             maxPerTarget, startsOn is { } s ? DateOnly.FromDateTime(s) : null, endsOn is { } e ? DateOnly.FromDateTime(e) : null, campaign.OwnerId,
-            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), Session.Can(MarketingAccess.FinancialsRead) ? budget : null, Session.Can(MarketingAccess.FinancialsRead) ? actualCost : null, Blank(costCurrency), Blank(topic)));
+            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), Session.Can(MarketingAccess.FinancialsRead) ? budget : null, Blank(costCurrency), Blank(topic),
+            // Bu ekranda henüz düzenlenmeyen alanlar olduğu gibi geri gönderilir (PUT kaydın tamamını yazar).
+            campaign.Type, campaign.Offer, campaign.Message, campaign.PromotionCode, campaign.ActualStartsOn, campaign.ActualEndsOn, campaign.ExpectedResponsePercent,
+            campaign.MiscCost, campaign.ExpectedRevenue));
         busy = false;
         if (result.IsSuccess) { Apply(result.Value!); preview = null; Report(Texts.Get("marketing.campaignDetail.saved"), false); }
         else { generalErrors = result.FieldErrors.Count == 0 ? null : result.FieldErrors; Report(result.Error, true); }
