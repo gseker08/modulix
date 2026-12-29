@@ -205,7 +205,7 @@ public static class AppCatalog
         // Çalışma Alanım: kullanıcının üzerinde işlem bekleyen işler. "Onay bekleyen işlerim" teklif ve sözleşme onaylarını tek listede toplar;
         // karar ekranları (teklif onayları, sözleşme onayları) menüde ayrı satır değildir, bu satırın altında sayılır.
         new("crm.dashboard", Crm, "Pano", "dashboard", "crm/pano", 5, CrmAccess.ModuleKey, AnyPermission: SalesAccess.MyDayAny, Group: CrmWorkspaceGroup),
-        new("crm.activities", Crm, "Aktiviteler", "activity", "crm/aktiviteler", 10, CrmAccess.ModuleKey, CrmAccess.ActivitiesRead, Tone: AppTone.Teal, Group: CrmWorkspaceGroup),
+        new("crm.activities", Crm, "Aktiviteler", "activity", "crm/aktiviteler", 10, CrmAccess.ModuleKey, CrmAccess.ActivitiesRead, Tone: AppTone.Teal, Group: CrmWorkspaceGroup, AlsoRoutes: ["crm/eslesmeyen-epostalar"]),
         new("crm.approvals", Crm, "Onay bekleyen işlerim", "check-circle", "crm/onay-bekleyenler", 20, CrmAccess.ModuleKey, AnyPermission: [CrmAccess.QuotesApprove, ContractsAccess.ContractsApprove], Tone: AppTone.Teal, Group: CrmWorkspaceGroup),
         new("crm.quote-approvals", Crm, "Teklif onayları", "check-circle", "crm/teklif-onaylari", 21, CrmAccess.ModuleKey, CrmAccess.QuotesApprove, Tone: AppTone.Teal, Group: CrmWorkspaceGroup, MenuParentId: "crm.approvals"),
 
@@ -214,15 +214,15 @@ public static class AppCatalog
         new("crm.contacts", Crm, "Kişiler", "user", "crm/kisiler", 20, CrmAccess.ModuleKey, CrmAccess.ContactsRead, Tone: AppTone.Teal, Group: CrmCustomersGroup),
 
         // Satış
-        new("crm.leads", Crm, "Müşteri adayları", "inbox", "crm/leadler", 10, CrmAccess.ModuleKey, CrmAccess.LeadsRead, Group: CrmSalesGroup),
-        new("crm.opportunities", Crm, "Fırsatlar", "target", "crm/firsatlar", 20, CrmAccess.ModuleKey, CrmAccess.OpportunitiesRead, Group: CrmSalesGroup),
+        new("crm.leads", Crm, "Müşteri adayları", "inbox", "crm/leadler", 10, CrmAccess.ModuleKey, CrmAccess.LeadsRead, Group: CrmSalesGroup, AlsoRoutes: ["crm/lead-formlari"]),
+        new("crm.opportunities", Crm, "Fırsatlar", "target", "crm/firsatlar", 20, CrmAccess.ModuleKey, CrmAccess.OpportunitiesRead, Group: CrmSalesGroup, AlsoRoutes: ["crm/firsat-raporu"]),
         new("crm.competitors", Crm, "Rakipler", "shield", "crm/rakipler", 25, CrmAccess.ModuleKey, CrmAccess.CompetitorsRead, Tone: AppTone.Teal, Group: CrmSalesGroup, MenuParentId: "crm.sales-resources"),
         new("crm.sales-documents", Crm, "Satış belgeleri", "file-text", "crm/satis-belgeleri", 26, CrmAccess.ModuleKey, CrmAccess.SalesDocumentsRead, Tone: AppTone.Teal, Group: CrmSalesGroup, MenuParentId: "crm.sales-resources"),
         new("crm.my-work", Crm, "İş listem", "check-circle", "crm/is-listem", 15, CrmAccess.ModuleKey, AnyPermission: [CrmAccess.LeadsRead, CrmAccess.OpportunitiesRead], Tone: AppTone.Teal, Group: CrmWorkspaceGroup),
         new("crm.sequences", Crm, "Satış sıraları", "repeat", "crm/satis-siralari", 27, CrmAccess.ModuleKey, SequenceAccess.Read, Tone: AppTone.Teal, Group: CrmSalesGroup, MenuParentId: "crm.outreach"),
         new("crm.assignment-rules", Crm, "Atama kuralları", "user-check", "crm/atama-kurallari", 40, CrmAccess.ModuleKey, CrmAccess.AssignmentRulesRead, Tone: AppTone.Teal, Group: CrmSettingsGroup, MenuParentId: "crm.lead-rules"),
         new("crm.quick-campaigns", Crm, "Hızlı kampanyalar", "megaphone", "crm/hizli-kampanyalar", 29, CrmAccess.ModuleKey, CrmAccess.QuickCampaignsRead, Tone: AppTone.Teal, Group: CrmSalesGroup, MenuParentId: "crm.outreach"),
-        new("crm.quotes", Crm, "Teklifler", "file-text", "crm/teklifler", 30, CrmAccess.ModuleKey, CrmAccess.QuotesRead, Group: CrmSalesGroup),
+        new("crm.quotes", Crm, "Teklifler", "file-text", "crm/teklifler", 30, CrmAccess.ModuleKey, CrmAccess.QuotesRead, Group: CrmSalesGroup, AlsoRoutes: ["crm/teklif-raporu"]),
 
         // Ürün ve Fiyatlandırma
         new("crm.products", Crm, "Ürün ve hizmetler", "package", "crm/urunler", 10, CrmAccess.ModuleKey, CrmAccess.ProductsRead, Group: CrmCatalogGroup),
@@ -281,7 +281,7 @@ public static class AppCatalog
 
         new(Orders, null, "Siparişler", "shopping-bag", null, 25, ModuleKey: OrdersAccess.ModuleKey, Group: SalesGroup, HostId: Crm, Description: "Siparişleri ve operasyon işlerini takip edin."),
         new("orders.dashboard", Orders, "Pano", "dashboard", "siparisler/ozet", 5, OrdersAccess.ModuleKey, OrdersAccess.OrdersRead, ExactMatch: true, Hosted: new(CrmReportsGroup, "Sipariş panosu", 70, ParentEntryId: "crm.boards")),
-        new("orders.list", Orders, "Siparişler", "package", "siparisler", 10, OrdersAccess.ModuleKey, OrdersAccess.OrdersRead, Hosted: new(CrmSalesGroup, "Satış siparişleri", 50)),
+        new("orders.list", Orders, "Siparişler", "package", "siparisler", 10, OrdersAccess.ModuleKey, OrdersAccess.OrdersRead, Hosted: new(CrmSalesGroup, "Satış siparişleri", 50), AlsoRoutes: ["depo/siparisten"]),
         new("orders.jobs", Orders, "Operasyon işleri", "clipboard-list", "siparisler/isler", 20, OrdersAccess.ModuleKey, OrdersAccess.OrdersRead, Tone: AppTone.Teal, Hosted: new(CrmAfterSalesGroup, null, 40)),
         new("orders.settings", Orders, "Sipariş ayarları", "wrench", ModuleSettingsRoute(OrdersAccess.ModuleKey), 90, OrdersAccess.ModuleKey, CoreAccess.ManageSettings, Hosted: new(CrmSettingsGroup, null, 95, ParentEntryId: "crm.module-settings")),
 
@@ -307,7 +307,7 @@ public static class AppCatalog
 
         // Depo ve antrepo (ADR-0032): şimdilik yapı tanımı (tesis, alan, lokasyon seviyesi, lokasyon); stok ve gümrük ekranları sonraki dilimlerle gelir.
         new(Warehouse, null, "Depo ve Antrepo", "warehouse", null, 40, ModuleKey: WarehouseAccess.ModuleKey, Group: OperationsGroup, Description: "Depo ve antrepo operasyonlarını yönetin."),
-        new("warehouse.dashboard", Warehouse, "Pano", "dashboard", "depo", 5, WarehouseAccess.ModuleKey, WarehouseAccess.FacilitiesRead, ExactMatch: true),
+        new("warehouse.dashboard", Warehouse, "Pano", "dashboard", "depo", 5, WarehouseAccess.ModuleKey, WarehouseAccess.FacilitiesRead, ExactMatch: true, AlsoRoutes: ["depo/pano"]),
         new("warehouse.structure", Warehouse, "Depo yapısı", "building", null, 10, WarehouseAccess.ModuleKey),
         new("warehouse.stock", Warehouse, "Stok", "package", null, 60, WarehouseAccess.ModuleKey),
         new("warehouse.customs", Warehouse, "Gümrük", "shield", null, 70, WarehouseAccess.ModuleKey),
@@ -425,7 +425,7 @@ public static class AppCatalog
         new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 71), Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
-        new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true),
+        new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true, AlsoRoutes: ["yonetim/alan-ve-lookup-ayarlari", "yonetim/destek-erisimi"]),
         // Sekme ev sahipleri (bkz. İK): menüde tek satır, bağlı ekranlar sayfada sekmedir.
         new("admin.org", Admin, "Organizasyon", "building", null, 45),
         new("admin.organization", Admin, "Kuruluş", "wrench", null, 50),
@@ -462,7 +462,7 @@ public static class AppCatalog
         new("admin.import-design", Admin, "İçe aktarma tasarımı", "clipboard-list", "yonetim/ice-aktarma-tasarimi", 40, Permission: CoreAccess.ManageCustomization, MenuParentId: "admin.customization"),
 
         new(Platform, null, "Platform", "shield-check", null, 100, PlatformOnly: true, Group: ManagementGroup, Description: "Firmaları, lisansları ve platform ayarlarını yönetin."),
-        new("platform.home", Platform, "Genel bakış", "dashboard", "platform", 10, PlatformOnly: true, ExactMatch: true),
+        new("platform.home", Platform, "Genel bakış", "dashboard", "platform", 10, PlatformOnly: true, ExactMatch: true, AlsoRoutes: ["platform/denetim", "platform/ekip", "platform/saglik", "platform/sure-takvimi"]),
         new("platform.tenants", Platform, "Firmalar", "building", "platform/firmalar", 20, PlatformOnly: true, Tone: AppTone.Teal),
         // Sekme ev sahipleri: menüde tek satır, bağlı ekranlar sayfada sekmedir.
         new("platform.licensing", Platform, "Lisanslama", "tag", null, 30, PlatformOnly: true),
