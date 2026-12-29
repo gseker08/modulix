@@ -210,6 +210,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
     [
         new(Entities.Campaign, Permissions.FinancialsRead, ["budget", "actualCost", "miscCost", "expectedRevenue"]),
         new(Entities.CampaignActivity, Permissions.FinancialsRead, ["budget", "actualCost"]),
+        // Kayıtsız kişinin iletişim bilgisi (KVKK): alıcıları görme izni olmayana gönderilmez.
+        new(Entities.CampaignResponse, Permissions.RecipientsRead, ["guestEmail", "guestPhone"]),
     ];
 
     IReadOnlyList<AuditedEntity> IModule.AuditedEntities { get; } =
@@ -406,6 +408,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             ["campaignId"] = "Kampanya", ["runId"] = "Çalıştırma", ["deliveryId"] = "İleti", ["targetId"] = "Hedef", ["personId"] = "Kişi", ["kind"] = "Tür", ["note"] = "Not",
             ["receivedAt"] = "Alındığı zaman", ["status"] = "Durum", ["ownerId"] = "Sorumlu", ["leadId"] = "Müşteri adayı", ["activityId"] = "Aktivite",
             ["optOutAppliedAt"] = "Çıkış uygulama zamanı", ["closedReason"] = "Kapanış gerekçesi",
+            ["responderKind"] = "Yanıt veren türü", ["channel"] = "Kanal", ["promotionCode"] = "Promosyon kodu", ["sourceActivityId"] = "Kaynak etkinlik", ["opportunityId"] = "Fırsat",
+            ["guestFirstName"] = "Ad", ["guestLastName"] = "Soyad", ["guestCompanyName"] = "Firma adı", ["guestEmail"] = "E-posta", ["guestPhone"] = "Telefon",
         })
         {
             UserFields = ["ownerId", "createdBy", "updatedBy"],
@@ -418,6 +422,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
                     ["Complaint"] = "Şikâyet", ["Other"] = "Diğer",
                 },
                 ["status"] = new Dictionary<string, string> { ["New"] = "Yeni", ["InProgress"] = "İşlemde", ["Converted"] = "Müşteri adayına dönüştü", ["Closed"] = "Kapalı" },
+                ["responderKind"] = new Dictionary<string, string> { ["Company"] = "Firma", ["Person"] = "Kişi", ["Lead"] = "Müşteri adayı", ["New"] = "Yeni kişi" },
+                ["channel"] = new Dictionary<string, string> { ["Phone"] = "Telefon", ["Appointment"] = "Randevu", ["Letter"] = "Mektup", ["Email"] = "E-posta", ["Other"] = "Diğer" },
             },
         },
     ];

@@ -19,25 +19,25 @@ internal static class ResponseEndpoints
     {
         var responses = group.MapGroup("/campaign-responses");
 
-        responses.MapGet("", async (int? page, int? pageSize, string? search, HttpRequest http, IRecordPipeline pipeline, CancellationToken ct) =>
+        responses.MapGet("", async (int? page, int? pageSize, string? search, HttpRequest http, IRecordPipeline pipeline, ICampaignResponses service, CancellationToken ct) =>
         {
             var result = await pipeline.QueryAsync(new RecordQuery(MarketingModule.Entities.CampaignResponse, page ?? 1, pageSize ?? 50, search, RecordRequests.FiltersFrom(http)), ct);
             return result.IsSuccess
-                ? Results.Ok(new PagedResult<CampaignResponseDto>([.. result.Value!.Items.Select(ResourceEndpoints.ToDto<CampaignResponseDto>)], result.Value.Page, result.Value.PageSize, result.Value.TotalCount))
+                ? Results.Ok(new PagedResult<CampaignResponseDto>(await service.WithResponderNamesAsync([.. result.Value!.Items.Select(ResourceEndpoints.ToDto<CampaignResponseDto>)], ct), result.Value.Page, result.Value.PageSize, result.Value.TotalCount))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.ResponsesRead);
 
-        responses.MapGet("/{id:guid}", async (Guid id, IRecordPipeline pipeline, CancellationToken ct) =>
+        responses.MapGet("/{id:guid}", async (Guid id, IRecordPipeline pipeline, ICampaignResponses service, CancellationToken ct) =>
         {
             var result = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.CampaignResponse, id), ct);
-            return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignResponseDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+            return result.IsSuccess ? Results.Ok(await NamedAsync(service, result.Value!, ct)) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.ResponsesRead).AuditsRecordView(MarketingModule.Entities.CampaignResponse);
 
         responses.MapPost("", async (RegisterCampaignResponseRequest request, ICampaignResponses service, CancellationToken ct) =>
         {
-            var result = await service.RegisterAsync(new RegisterResponseRequest(request.DeliveryId, request.Kind, request.Note, request.ReceivedAt), ct);
+            var result = await service.RegisterAsync(request, ct);
             return result.IsSuccess
-                ? Results.Created($"/api/marketing/campaign-responses/{result.Value!.Id}", ResourceEndpoints.ToDto<CampaignResponseDto>(result.Value))
+                ? Results.Created($"/api/marketing/campaign-responses/{result.Value!.Id}", await NamedAsync(service, result.Value, ct))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.ResponsesWrite);
 
@@ -46,8 +46,11 @@ internal static class ResponseEndpoints
             responses.MapPost($"/{{id:guid}}/{action}", async (Guid id, ResponseActionRequest? r, ICampaignResponses service, CancellationToken ct) =>
             {
                 var result = await service.ActAsync(id, action, r?.Reason, r?.Version, ct);
-                return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignResponseDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+                return result.IsSuccess ? Results.Ok(await NamedAsync(service, result.Value!, ct)) : RecordProblems.ToProblem(result.Error!);
             }).RequirePermission(MarketingModule.Permissions.ResponsesWrite);
         }
     }
+
+    private static async Task<CampaignResponseDto> NamedAsync(ICampaignResponses service, RecordData data, CancellationToken cancellationToken) =>
+        (await service.WithResponderNamesAsync([ResourceEndpoints.ToDto<CampaignResponseDto>(data)], cancellationToken))[0];
 }
