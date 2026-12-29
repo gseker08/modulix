@@ -1,0 +1,357 @@
+@* Kampanya detayındaki "Ürünler ve belgeler" sekmesi: fiyat listesi, hedef ürünler ve satış belgeleri. Adlar CRM'den çağıranın izni ve
+   kapsamıyla çözülür; okunamayan bağ "Erişilemiyor" görünür ve yine kaldırılabilir. *@
+@using Modulix.Shared.Crm
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@if (loadError is not null)
+{
+    <div class="alert alert-warning" role="alert">@loadError</div>
+}
+else if (references is null)
+{
+    <LoadingState Kind="LoadingKind.Table" />
+}
+else
+{
+    @if (Archived)
+    {
+        <p class="text-muted">@Texts.Get("marketing.campaignDetail.archivedNote")</p>
+    }
+
+    <div class="form-grid">
+        <div class="span-4">
+            <label class="form-label" for="kp-price-list">@Texts.Get("marketing.campaignProducts.priceList")</label>
+            @if (CanEditPriceList)
+            {
+                <select id="kp-price-list" class="form-select" disabled="@saving" @bind="priceListValue" @bind:after="SavePriceListAsync">
+                    <option value="">@Texts.Get("common.none")</option>
+                    @if (references.PriceList is { } current && priceLists.All(l => l.Id != current.Id))
+                    {
+                        <option value="@current.Id.ToString()">@PriceListText(current)</option>
+                    }
+                    @foreach (var list in priceLists)
+                    {
+                        <option value="@list.Id.ToString()">@list.Name (@list.Currency)</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <input id="kp-price-list" class="form-control" readonly value="@(references.PriceList is { } shown ? PriceListText(shown) : Texts.Get("common.none"))" />
+            }
+            <FieldError Field="priceListId" Errors="priceErrors" />
+        </div>
+    </div>
+
+    <div class="section-header">
+        <h2>@Texts.Get("marketing.campaignProducts.products")</h2>
+        @if (CanEdit && Session.Can(CrmAccess.ProductsRead))
+        {
+            <button type="button" class="btn btn-tonal" @onclick="() => OpenDialog(true)">@Texts.Get("marketing.campaignProducts.addProduct")</button>
+        }
+    </div>
+    @if (references.Products.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("marketing.campaignProducts.noProducts")" />
+    }
+    else
+    {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("marketing.campaignProducts.products")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("marketing.campaignProducts.product")</th>
+                        <th scope="col">@Texts.Get("marketing.campaignProducts.code")</th>
+                        <th scope="col">@Texts.Get("marketing.campaignProducts.unit")</th>
+                        @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in references.Products)
+                    {
+                        <tr @key="item.LinkId">
+                            <td data-label="@Texts.Get("marketing.campaignProducts.product")" class="primary">@Name(item)</td>
+                            <td data-label="@Texts.Get("marketing.campaignProducts.code")">@(item.Code ?? "—")</td>
+                            <td data-label="@Texts.Get("marketing.campaignProducts.unit")">@(units.GetValueOrDefault(item.Id) ?? "—")</td>
+                            @if (CanEdit)
+                            {
+                                <td data-label="@Texts.Get("common.actions")" class="actions">
+                                    <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Label ?? Texts.Get("marketing.campaignProducts.unavailable"))">
+                                        <RowMenuDelete Label="@Texts.Get("marketing.campaignProducts.remove")" Question="@Texts.Get("marketing.campaignProducts.removeProductQuestion")"
+                                                       Disabled="@saving" OnConfirm="() => RemoveAsync<CampaignProductDto>(ProductsUrl, item.LinkId!.Value, l => l.Version)" />
+                                    </RowMenu>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="section-header">
+        <h2>@Texts.Get("marketing.campaignProducts.documents")</h2>
+        @if (CanEdit && Session.Can(CrmAccess.SalesDocumentsRead))
+        {
+            <button type="button" class="btn btn-tonal" @onclick="() => OpenDialog(false)">@Texts.Get("marketing.campaignProducts.addDocument")</button>
+        }
+    </div>
+    @if (references.Documents.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("marketing.campaignProducts.noDocuments")" />
+    }
+    else
+    {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("marketing.campaignProducts.documents")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("marketing.campaignProducts.document")</th>
+                        <th scope="col">@Texts.Get("marketing.campaignProducts.type")</th>
+                        @if (CanEdit) { <th scope="col">@Texts.Get("common.actions")</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in references.Documents)
+                    {
+                        <tr @key="item.LinkId">
+                            <td data-label="@Texts.Get("marketing.campaignProducts.document")" class="primary">@Name(item)</td>
+                            <td data-label="@Texts.Get("marketing.campaignProducts.type")">@(documentTypes.TryGetValue(item.Id, out var type) ? Texts.Get(SalesDocumentRules.TypeTextKey(type)) : "—")</td>
+                            @if (CanEdit)
+                            {
+                                <td data-label="@Texts.Get("common.actions")" class="actions">
+                                    <RowMenu Label="@Texts.Get("common.rowActionsOf", item.Label ?? Texts.Get("marketing.campaignProducts.unavailable"))">
+                                        <RowMenuDelete Label="@Texts.Get("marketing.campaignProducts.remove")" Question="@Texts.Get("marketing.campaignProducts.removeDocumentQuestion")"
+                                                       Disabled="@saving" OnConfirm="() => RemoveAsync<CampaignDocumentDto>(DocumentsUrl, item.LinkId!.Value, l => l.Version)" />
+                                    </RowMenu>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (adding is { } addingProduct && CanEdit)
+    {
+        string title = Texts.Get(addingProduct ? "marketing.campaignProducts.addProduct" : "marketing.campaignProducts.addDocument");
+        <Modal Open="true" KeepOpen="true" Title="@title" OnClose="() => adding = null">
+            <ChildContent>
+                @if (formError is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@formError</div>
+                }
+                <label class="form-label" for="kp-pick">@Texts.Get(addingProduct ? "marketing.campaignProducts.product" : "marketing.campaignProducts.document")</label>
+                <RecordPicker @key="addingProduct" Id="kp-pick" EntityKey="@(addingProduct ? "crm.product" : "crm.sales-document")" LabelField="name"
+                              AccessibleName="@Texts.Get(addingProduct ? "marketing.campaignProducts.product" : "marketing.campaignProducts.document")"
+                              Placeholder="@Texts.Get("common.choose")" @bind-Value="picked" />
+                <FieldError Field="@(addingProduct ? "productId" : "salesDocumentId")" Errors="errors" />
+            </ChildContent>
+            <Footer>
+                <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="() => adding = null">@Texts.Get("common.cancel")</button>
+                <button type="button" class="btn btn-primary" disabled="@(saving || picked is null)" aria-busy="@(saving ? "true" : "false")" @onclick="AddAsync">@Texts.Get("common.add")</button>
+            </Footer>
+        </Modal>
+    }
+}
+
+@code {
+    private const string ProductsUrl = "/api/marketing/campaign-products";
+    private const string DocumentsUrl = "/api/marketing/campaign-documents";
+
+    [Parameter, EditorRequired] public CampaignDto Campaign { get; set; } = default!;
+
+    [Parameter] public bool Archived { get; set; }
+
+    /// <summary>Fiyat listesi kaydedilince güncel kampanya kaydı bildirilir.</summary>
+    [Parameter] public EventCallback<CampaignDto> OnCampaignSaved { get; set; }
+
+    /// <summary>Ürün ve belge sayısı toplamı (sekme sayacı).</summary>
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    private CampaignReferencesDto? references;
+    private string? loadError;
+    private List<PriceListDto> priceLists = [];
+    private Dictionary<Guid, string?> units = [];
+    private Dictionary<Guid, string> documentTypes = [];
+    private string priceListValue = string.Empty;
+    private Guid? savedPriceListId;
+    private IReadOnlyDictionary<string, string[]>? priceErrors;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? formError;
+    private bool? adding;
+    private Guid? picked;
+    private bool saving;
+
+    private bool CanEdit => !Archived && Session.Can(MarketingAccess.CampaignsWrite);
+
+    private bool CanEditPriceList => CanEdit && Session.Can(CrmAccess.PricesRead);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.PricesRead))
+        {
+            var lists = (await Api.GetAllAsync<PriceListDto>("/api/crm/price-lists?status=Published")).Items;
+            priceLists = [.. lists.Where(l => l.ValidTo is null || l.ValidTo >= DateTimeOffset.UtcNow)];
+        }
+
+        await LoadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (savedPriceListId != Campaign.PriceListId)
+        {
+            savedPriceListId = Campaign.PriceListId;
+            priceListValue = savedPriceListId?.ToString() ?? string.Empty;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetAsync<CampaignReferencesDto>($"/api/marketing/campaigns/{Campaign.Id}/references");
+        if (!result.IsSuccess)
+        {
+            loadError = result.Error;
+            return;
+        }
+
+        loadError = null;
+        var loaded = result.Value!;
+
+        // Birim ve belge türü CRM listesinden tek istekte alınır.
+        if (loaded.Products.Count > 0 && Session.Can(CrmAccess.ProductsRead))
+        {
+            var page = await Api.GetAsync<CrmPage<ProductDto>>($"/api/crm/products?ids={string.Join(',', loaded.Products.Select(p => p.Id))}&pageSize=100");
+            units = page.Value?.Items.ToDictionary(p => p.Id, p => p.BaseUnitCode) ?? [];
+        }
+
+        if (loaded.Documents.Count > 0 && Session.Can(CrmAccess.SalesDocumentsRead))
+        {
+            var page = await Api.GetAsync<CrmPage<SalesDocumentDto>>($"/api/crm/sales-documents?ids={string.Join(',', loaded.Documents.Select(d => d.Id))}&pageSize=100");
+            documentTypes = page.Value?.Items.ToDictionary(d => d.Id, d => d.DocumentType) ?? [];
+        }
+
+        references = loaded;
+        await OnCountChanged.InvokeAsync(loaded.Products.Count + loaded.Documents.Count);
+    }
+
+    private static string PriceListText(CampaignReferenceDto item) => item.State switch
+    {
+        "Selectable" => item.Label!,
+        "Inactive" => $"{item.Label} ({Texts.Get("marketing.campaignProducts.inactive")})",
+        _ => Texts.Get("marketing.campaignProducts.unavailable"),
+    };
+
+    private RenderFragment Name(CampaignReferenceDto item) => @<text>
+        @if (item.State == "Unavailable")
+        {
+            <span class="badge stage-onhold">@Texts.Get("marketing.campaignProducts.unavailable")</span>
+        }
+        else
+        {
+            @item.Label
+            @if (item.State == "Inactive")
+            {
+                <span class="badge stage-onhold ms-2">@Texts.Get("marketing.campaignProducts.inactive")</span>
+            }
+        }
+    </text>;
+
+    private void OpenDialog(bool product)
+    {
+        adding = product;
+        picked = null;
+        errors = null;
+        formError = null;
+    }
+
+    private async Task AddAsync()
+    {
+        bool product = adding == true;
+        saving = true;
+        errors = null;
+        formError = null;
+        string? error;
+        IReadOnlyDictionary<string, string[]> fieldErrors;
+        if (product)
+        {
+            var result = await Api.PostAsync<CampaignProductDto>(ProductsUrl, new SaveCampaignProductRequest(CampaignId: Campaign.Id, ProductId: picked));
+            (error, fieldErrors) = (result.IsSuccess ? null : result.Error, result.FieldErrors);
+        }
+        else
+        {
+            var result = await Api.PostAsync<CampaignDocumentDto>(DocumentsUrl, new SaveCampaignDocumentRequest(CampaignId: Campaign.Id, SalesDocumentId: picked));
+            (error, fieldErrors) = (result.IsSuccess ? null : result.Error, result.FieldErrors);
+        }
+
+        saving = false;
+        if (error is not null || fieldErrors.Count > 0)
+        {
+            string field = product ? "productId" : "salesDocumentId";
+            errors = fieldErrors;
+            formError = fieldErrors.ContainsKey(field) ? null : fieldErrors.Count == 0 ? error : string.Join(" ", fieldErrors.Values.SelectMany(v => v));
+            return;
+        }
+
+        adding = null;
+        Toasts.Success(Texts.Get(product ? "marketing.campaignProducts.productAdded" : "marketing.campaignProducts.documentAdded"));
+        await LoadAsync();
+    }
+
+    private async Task RemoveAsync<TLink>(string url, Guid linkId, Func<TLink, long> version)
+    {
+        saving = true;
+        var link = await Api.GetAsync<TLink>($"{url}/{linkId}");
+        string? error = link.Error;
+        if (link.IsSuccess)
+        {
+            var result = await Api.DeleteAsync($"{url}/{linkId}?version={version(link.Value!)}");
+            error = result.IsSuccess ? null : result.Error;
+        }
+
+        saving = false;
+        if (error is null) { Toasts.Success(Texts.Get("marketing.campaignProducts.removed")); }
+        else { Toasts.Error(error); }
+
+        await LoadAsync();
+    }
+
+    private async Task SavePriceListAsync()
+    {
+        saving = true;
+        priceErrors = null;
+        var c = Campaign;
+        bool financials = Session.Can(MarketingAccess.FinancialsRead);
+        Guid? selected = Guid.TryParse(priceListValue, out var id) ? id : null;
+        var result = await Api.PutAsync<CampaignDto>($"/api/marketing/campaigns/{c.Id}", new SaveCampaignRequest(
+            c.Version, c.Code, c.Name, c.Description, c.Target, c.Channel, c.RecipientRule, c.RecipientRole, c.MaxPerTarget, c.StartsOn, c.EndsOn, c.OwnerId,
+            c.UtmSource, c.UtmMedium, c.UtmCampaign, financials ? c.Budget : null, c.CostCurrency, c.Topic, c.Type, c.Offer, c.Message, c.PromotionCode,
+            c.ActualStartsOn, c.ActualEndsOn, c.ExpectedResponsePercent,
+            // İzin yoksa tutarlar boş gider; sunucu kayıtlı değeri korur.
+            financials ? c.MiscCost : null, financials ? c.ExpectedRevenue : null, selected));
+        saving = false;
+        if (!result.IsSuccess)
+        {
+            priceListValue = c.PriceListId?.ToString() ?? string.Empty;
+            priceErrors = result.FieldErrors.ContainsKey("priceListId")
+                ? result.FieldErrors
+                : new Dictionary<string, string[]>
+                {
+                    ["priceListId"] = result.FieldErrors.Count == 0 ? [result.Error ?? string.Empty] : [.. result.FieldErrors.Values.SelectMany(v => v)],
+                };
+            return;
+        }
+
+        savedPriceListId = result.Value!.PriceListId;
+        await OnCampaignSaved.InvokeAsync(result.Value);
+        Toasts.Success(Texts.Get("marketing.campaignProducts.priceListSaved"));
+        await LoadAsync();
+    }
+}

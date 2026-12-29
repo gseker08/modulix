@@ -6,8 +6,8 @@ using Modulix.Modules.Crm.Domain;
 namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
-/// Kampanya bağlarının CRM çözümü. Her kayıt boru hattından tek tek okunur (izin, lisans, veri kapsamı, paylaşım); tür başına bağ sayısı sınırlı
-/// olduğundan yeterlidir. Okunamayan kaydın adı ve kodu dönmez.
+/// Kampanya bağlarının CRM çözümü. Kayıtlar boru hattından tek toplu sorguyla okunur (izin, lisans, veri kapsamı, paylaşım).
+/// Okunamayan kaydın adı ve kodu dönmez.
 /// </summary>
 internal sealed class CrmCampaignReferences(IRecordPipeline pipeline, TimeProvider time) : ICampaignReferences
 {
@@ -21,35 +21,33 @@ internal sealed class CrmCampaignReferences(IRecordPipeline pipeline, TimeProvid
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
-        var references = new List<CampaignReference>(ids.Count);
-        bool denied = false;
-        foreach (Guid id in ids.Distinct())
+        List<Guid> wanted = [.. ids.Distinct()];
+        var found = new Dictionary<Guid, RecordData>(wanted.Count);
+        foreach (Guid[] chunk in wanted.Where(id => id != Guid.Empty).Chunk(RecordQuery.MaxBulkPageSize))
         {
-            if (denied)
+            var query = new RecordQuery(entity, 1, chunk.Length, null, new Dictionary<string, string> { ["ids"] = string.Join(',', chunk) }) { Bulk = true };
+            var page = await pipeline.QueryAsync(query, cancellationToken);
+            if (!page.IsSuccess)
             {
-                references.Add(Unavailable(id));
-                continue;
+                // İzin, lisans ya da beklenmeyen hata: hiçbir ad dönmez.
+                found.Clear();
+                break;
             }
 
-            var result = await pipeline.GetAsync(new RecordRef(entity, id), cancellationToken);
-            if (!result.IsSuccess)
+            foreach (var item in page.Value!.Items)
             {
-                // İzin ya da lisans yoksa kalan kayıtlar da okunamaz; yeniden denenmez.
-                denied = result.Error!.Code is RecordErrorCode.PermissionDenied or RecordErrorCode.FeatureNotLicensed or RecordErrorCode.UnknownEntity;
-                references.Add(Unavailable(id));
-                continue;
+                found[item.Id] = item;
             }
-
-            var values = result.Value!.Values;
-            references.Add(new CampaignReference(
-                id,
-                values["name"]?.GetValue<string>(),
-                kind == CampaignReferenceKind.Product ? values["code"]?.GetValue<string>() : null,
-                IsSelectable(kind, result.Value) ? CampaignReferenceState.Selectable : CampaignReferenceState.Inactive));
         }
 
-        return references;
+        return [.. wanted.Select(id => found.TryGetValue(id, out var record) ? Reference(kind, record) : Unavailable(id))];
     }
+
+    private CampaignReference Reference(CampaignReferenceKind kind, RecordData record) => new(
+        record.Id,
+        record.Values["name"]?.GetValue<string>(),
+        kind == CampaignReferenceKind.Product ? record.Values["code"]?.GetValue<string>() : null,
+        IsSelectable(kind, record) ? CampaignReferenceState.Selectable : CampaignReferenceState.Inactive);
 
     private static CampaignReference Unavailable(Guid id) => new(id, null, null, CampaignReferenceState.Unavailable);
 

@@ -271,3 +271,8 @@ Anlık görüntü yalnızca hedef kimliğini, kaynak segment sürümünü ve se�
 - **Kimlikler**: `DeliveryId` ve `TargetId` sütunları boş geçilemez kaldı; teslimatsız yanıtta `DeliveryId`, kayıtsız kişide `TargetId` boş GUID'dir.
 - **Dönüşüm**: bir yanıt en çok bir kez dönüştürülür (müşteri adayı ya da kampanya bağlı fırsat); kapatıp yeniden açmak hakkı yenilemez.
 - **Bilinen sınırlar**: yanıt silinemediği için kayıtsız kişinin silme talebine yol yoktur (yalnız firma verisi silme); firma ve kişi elle yanıtında çıkış (OptOut) adresi çözülmez; müşteri adayı yolunda CRM salt okunur denetimi yoktur; firma ve müşteri adayı birleştirmede yanıt taşınmaz; raporda fırsat sayısı yoktur; müşteri adayı yanıt verenin adı listede gelmez.
+
+### 29 Aralık 2026, ürünler ve belgeler
+
+- Hedef ürün ve satış belgesi bağı Marketing tablolarında yalnız CRM kimliğiyle tutulur; fiyat listesi kampanya alanıdır. Modüller arası yabancı anahtar yoktur.
+- Ad, kod ve durum CRM sözleşmesindeki `ICampaignReferences` ile, çağıranın izni ve veri kapsamıyla çözülür.
