@@ -79,6 +79,10 @@
                 {
                     <small class="form-text text-muted">@Texts.Get("crm.priceCalculator.segmentFromCompany")</small>
                 }
+                else if (string.IsNullOrEmpty(form.Segment) && GroupOf(form.CompanyId) is not null)
+                {
+                    <small class="form-text text-muted">@Texts.Get("crm.priceCalculator.segmentEmptyUsesCompany")</small>
+                }
             </div>
             <div>
                 <label class="form-label" for="manual">@Texts.Get("crm.priceCalculator.field.manual")</label>

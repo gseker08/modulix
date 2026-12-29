@@ -2275,6 +2275,7 @@
   "crm.priceCalculator.field.company": "Firma",
   "crm.priceCalculator.field.segment": "Müşteri grubu",
   "crm.priceCalculator.segmentFromCompany": "Firmadan geldi; değiştirebilirsiniz.",
+  "crm.priceCalculator.segmentEmptyUsesCompany": "Boş bırakılırsa firmanın grubu uygulanır.",
   "crm.priceCalculator.field.manual": "Elle indirim (%)",
   "crm.priceCalculator.field.display": "Gösterim para birimi",
   "crm.priceCalculator.calculate": "Hesapla",

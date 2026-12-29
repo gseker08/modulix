@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
@@ -8,6 +10,7 @@ using Modulix.Infrastructure.Persistence;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Customization;
+using Modulix.Shared.Imports;
 using static Modulix.Modules.Crm.CrmModule.Permissions;
 using Scope = Modulix.Core.Contracts.Authorization.RecordScope;
 
@@ -209,10 +212,94 @@ public class CustomerGroupTests(ModulixApiFactory factory) : IClassFixture<Modul
         await PublishWithPriceAsync(adminB, await NewListAsync(adminB, "B bayi listesi", "Bayi"), product.Id, 50m);
         var response = await adminB.PostAsJsonAsync("/api/crm/pricing/calculate", new PriceCalculationRequestDto(product.Id, 1m, "TRY", CompanyId: company.Id));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await adminB.GetAsync($"{Companies}/{company.Id}")).StatusCode);
+        Assert.Equal("price-not-found", (await response.Content.ReadFromJsonAsync<PriceCalculationErrorDto>())!.Code);
+        Assert.Equal(HttpStatusCode.NotFound,(await adminB.GetAsync($"{Companies}/{company.Id}")).StatusCode);
 
         using var reader = await LoginAsync(a.Reader);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Companies, new SaveCompanyRequest("İzinsiz", CustomerGroup: "Bayi"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Customer_and_explicit_lists_win_over_the_company_group_and_channel_or_size_do_not_matter()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var product = await NewProductAsync(admin);
+        await PublishWithPriceAsync(admin, await NewListAsync(admin, "Bayi listesi", "Bayi"), product.Id, 80m);
+        var explicitList = await PublishWithPriceAsync(admin, await NewListAsync(admin, "Kurumsal listesi", "Kurumsal"), product.Id, 60m);
+        var company = await PostAsync<CompanyDto>(admin, Companies, new SaveCompanyRequest("Bayi A.Ş.", CustomerGroup: "Bayi"));
+        var other = await PostAsync<CompanyDto>(admin, Companies, new SaveCompanyRequest(
+            "Diğer Bayi A.Ş.", CustomerGroup: "Bayi", SalesChannel: "Ihracat", SizeBand: "Buyuk"));
+        var request = new PriceCalculationRequestDto(product.Id, 1m, "TRY", CompanyId: company.Id);
+
+        Assert.Equal(80m, (await CalculateAsync(admin, request)).ListTotal);
+        Assert.Equal(80m, (await CalculateAsync(admin, request with { CompanyId = other.Id })).ListTotal);
+        Assert.Equal(60m, (await CalculateAsync(admin, request with { PriceListId = explicitList.Id })).ListTotal);
+
+        var own = await ReadCreatedAsync<PriceListDto>(
+            await admin.PostAsJsonAsync(Lists, new SavePriceListRequest("Özel liste", Scope: "Customer", CompanyId: company.Id)));
+        await PublishWithPriceAsync(admin, own, product.Id, 90m);
+        Assert.Equal(90m, (await CalculateAsync(admin, request)).ListTotal);
+    }
+
+    [Fact]
+    public async Task Company_merge_keeps_the_segmentation_fields()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var full = new SaveCompanyRequest("Birleşen kaynak", CustomerGroup: "Bayi", SalesChannel: "ETicaret", SizeBand: "Orta");
+
+        // Kaynaktan seçilen alanlar hedefe geçer.
+        var source = await PostAsync<CompanyDto>(admin, Companies, full);
+        var target = await PostAsync<CompanyDto>(admin, Companies, new SaveCompanyRequest("Boş hedef"));
+        var request = new MergeRecordsRequest(source.Id, source.Version, target.Version,
+            new() { ["customerGroup"] = "source", ["salesChannel"] = "source", ["sizeBand"] = "source" });
+        var preview = await admin.PostAsJsonAsync($"{Companies}/{target.Id}/merge/preview", request);
+        Assert.True(preview.StatusCode == HttpStatusCode.OK, await preview.Content.ReadAsStringAsync());
+        var fields = (await preview.Content.ReadFromJsonAsync<MergePreviewDto>())!.Fields;
+        foreach (var name in new[] { "customerGroup", "salesChannel", "sizeBand" })
+        {
+            Assert.Contains(fields, f => f.Field == name && f.Suggested == "source");
+        }
+
+        var merged = await admin.PostAsJsonAsync($"{Companies}/{target.Id}/merge", request);
+        Assert.True(merged.StatusCode == HttpStatusCode.OK, await merged.Content.ReadAsStringAsync());
+        var result = (await admin.GetFromJsonAsync<CompanyDto>($"{Companies}/{target.Id}"))!;
+        Assert.Equal(("Bayi", "ETicaret", "Orta"), (result.CustomerGroup, result.SalesChannel, result.SizeBand));
+
+        // Seçim verilmezse hedefin değerleri korunur.
+        var other = await PostAsync<CompanyDto>(admin, Companies,
+            new SaveCompanyRequest("Başka kaynak", CustomerGroup: "Kurumsal", SalesChannel: "Ihracat", SizeBand: "Mikro"));
+        var again = await admin.PostAsJsonAsync($"{Companies}/{target.Id}/merge", new MergeRecordsRequest(other.Id, other.Version, result.Version));
+        Assert.True(again.StatusCode == HttpStatusCode.OK, await again.Content.ReadAsStringAsync());
+        var kept = (await admin.GetFromJsonAsync<CompanyDto>($"{Companies}/{target.Id}"))!;
+        Assert.Equal(("Bayi", "ETicaret", "Orta"), (kept.CustomerGroup, kept.SalesChannel, kept.SizeBand));
+    }
+
+    [Fact]
+    public async Task Company_import_keeps_the_segmentation_fields_and_rejects_unlisted_values()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var csv = "Firma adı;Müşteri grubu;Satış kanalı;Büyüklük\r\nAlınan;Bayi;E-ticaret;Orta (50–249)\r\nReddedilen;hediye;;\r\n";
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+
+        var response = await admin.PostAsync("/api/imports?entityKey=crm.company&fileName=liste.csv", content);
+        Assert.True(response.StatusCode == HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+        var detail = (await response.Content.ReadFromJsonAsync<ImportRunDetailDto>())!;
+        for (var attempt = 0; detail.Run.Status is "Pending" or "Running"; attempt++)
+        {
+            Assert.True(attempt < 1200, "İçe aktarma bitmedi.");
+            await Task.Delay(100);
+            detail = (await admin.GetFromJsonAsync<ImportRunDetailDto>($"/api/imports/{detail.Run.Id}"))!;
+        }
+
+        detail = (await admin.GetFromJsonAsync<ImportRunDetailDto>($"/api/imports/{detail.Run.Id}"))!;
+        Assert.Equal((1, 1), (detail.Run.CreatedCount, detail.Run.FailedCount));
+        Assert.Equal(3, Assert.Single(detail.Issues.Items).RowNo);
+        var company = Assert.Single((await admin.GetFromJsonAsync<CrmPage<CompanyDto>>(Companies))!.Items);
+        Assert.Equal(("Bayi", "ETicaret", "Orta"), (company.CustomerGroup, company.SalesChannel, company.SizeBand));
     }
 
     private static async Task RetireAsync(HttpClient client, string key)

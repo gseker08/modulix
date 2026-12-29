@@ -2275,6 +2275,7 @@
   "crm.priceCalculator.field.company": "Company",
   "crm.priceCalculator.field.segment": "Customer group",
   "crm.priceCalculator.segmentFromCompany": "Taken from the company; you can change it.",
+  "crm.priceCalculator.segmentEmptyUsesCompany": "If left empty, the company's group is applied.",
   "crm.priceCalculator.field.manual": "Manual discount (%)",
   "crm.priceCalculator.field.display": "Display currency",
   "crm.priceCalculator.calculate": "Calculate",

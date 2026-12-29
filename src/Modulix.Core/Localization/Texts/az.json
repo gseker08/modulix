@@ -2275,6 +2275,7 @@
   "crm.priceCalculator.field.company": "Şirkət",
   "crm.priceCalculator.field.segment": "Müştəri qrupu",
   "crm.priceCalculator.segmentFromCompany": "Firmadan gəldi; dəyişə bilərsiniz.",
+  "crm.priceCalculator.segmentEmptyUsesCompany": "Boş saxlanılsa, firmanın qrupu tətbiq olunur.",
   "crm.priceCalculator.field.manual": "Əl ilə endirim (%)",
   "crm.priceCalculator.field.display": "Göstərmə valyutası",
   "crm.priceCalculator.calculate": "Hesabla",
