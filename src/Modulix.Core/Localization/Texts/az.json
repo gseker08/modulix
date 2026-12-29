@@ -6911,6 +6911,8 @@
   "admin.automationEditor.processNotLinked": "{0} (aktiv deyil və ya bu qeyd növünə bağlı deyil)",
   "admin.automationEditor.templateNotAvailable": "{0} (əlçatan deyil: aktiv təşkilat şablonu deyil və ya bu qeyd növünə uyğun deyil)",
   "admin.automationEditor.templateEmpty": "Bu qeyd növü üçün seçilə bilən aktiv təşkilat şablonu yoxdur.",
+  "admin.automationEditor.contentNotAvailable": "{0} (siyahıda yoxdur: məzmun silinib və ya oxuna bilmir)",
+  "admin.automationEditor.contentEmpty": "Seçilə bilən kampaniya məzmunu yoxdur. Əvvəlcə kampaniyaya məzmun əlavə edin.",
   "admin.automationEditor.addVariableLabel": "{0}: dəyişən əlavə et",
   "admin.automationEditor.addVariable": "Qeyd dəyişəni əlavə et…",
   "admin.automationEditor.stepCondition": "Addım {0} şərti",

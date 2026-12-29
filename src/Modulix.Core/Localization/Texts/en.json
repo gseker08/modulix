@@ -6911,6 +6911,8 @@
   "admin.automationEditor.processNotLinked": "{0} (inactive or not linked to this record type)",
   "admin.automationEditor.templateNotAvailable": "{0} (unavailable: not an active organization template or not suited to this record type)",
   "admin.automationEditor.templateEmpty": "There is no active organization template to choose for this record type.",
+  "admin.automationEditor.contentNotAvailable": "{0} (not in the list: the content was deleted or cannot be read)",
+  "admin.automationEditor.contentEmpty": "There is no campaign content to choose. Add content to a campaign first.",
   "admin.automationEditor.addVariableLabel": "{0}: insert variable",
   "admin.automationEditor.addVariable": "Insert record variable…",
   "admin.automationEditor.stepCondition": "Step {0} condition",
