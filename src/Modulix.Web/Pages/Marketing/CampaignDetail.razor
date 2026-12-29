@@ -627,7 +627,7 @@
 
     private int ErrorCount(params string[] fields) => generalErrors is null ? 0 : fields.Count(generalErrors.ContainsKey);
 
-    private static string Amount(decimal? value) => value is { } amount ? amount.ToString("N2") : "—";
+    private static string Amount(decimal? value) => value is { } amount ? amount.ToString("N2", Regional.Numbers) : "—";
 
     private void SetOwner(Guid? value)
     {
