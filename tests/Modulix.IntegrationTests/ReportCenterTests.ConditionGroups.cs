@@ -24,7 +24,12 @@ public partial class ReportCenterTests
 
     private static ReportSpecDto Titles(params ReportFilterDto[] filters) => new() { Dataset = Opportunities, Columns = ["title"], Filters = [.. filters] };
 
-    private static string[] TitlesOf(ReportResultDto result) => [.. result.Rows.Select(r => r.Cells[0].GetString()!).Order()];
+    /// <summary>Başlık sütunu adıyla bulunur: özet ayrıntısında (drill) sütun sırası tanımın sütun listesi değildir.</summary>
+    private static string[] TitlesOf(ReportResultDto result)
+    {
+        int titleAt = result.Columns.ToList().FindIndex(c => c.Key == "title");
+        return [.. result.Rows.Select(r => r.Cells[titleAt].GetString()!).Order()];
+    }
 
     /// <summary>"Açık A" ve "Açık B" açık, "Kazanılan" kazanılmıştır.</summary>
     private static async Task SeedConditionsAsync(Setup s)
