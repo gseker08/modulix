@@ -9,7 +9,7 @@
         var width = max > 0 && Slices[i].Value > 0 ? Math.Max(2, (double)(Slices[i].Value / max) * 100) : 0;
         <div class="bar-row">
             <span class="bar-label">@Slices[i].Label</span>
-            <span class="bar-track"><span class="bar-fill chart-bg-c@(i % 6)" style="width:@width.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></span>
+            <span class="bar-track"><span class="bar-fill @(Slices[i].Tone ?? $"chart-bg-c{i % 6}")" style="width:@width.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></span>
             <strong class="bar-value">@Slices[i].Value.ToString(ValueFormat, Regional.Numbers)</strong>
         </div>
     }
