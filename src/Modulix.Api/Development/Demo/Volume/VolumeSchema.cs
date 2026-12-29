@@ -248,7 +248,7 @@ internal static class VolumeSchema
         {
             VolumeTable table = tables[$"{reader.GetString(0)}.{reader.GetString(1)}"];
             string key = $"{table.FullName}/{reader.GetString(2)}";
-            if (!uniques.TryGetValue(key, out var entry))
+            if (!uniques.TryGetValue(key, out (VolumeTable Table, List<int> Columns, string? Filter, bool Primary) entry))
             {
                 string? filter = !reader.IsDBNull(4) ? reader.GetString(4) : reader.GetBoolean(6) ? modelFilters.GetValueOrDefault(key) : null;
                 uniques[key] = entry = (table, [], filter, reader.GetBoolean(5));
@@ -293,7 +293,7 @@ internal static class VolumeSchema
         {
             VolumeTable table = tables[$"{reader.GetString(0)}.{reader.GetString(1)}"];
             string key = $"{table.FullName}/{reader.GetString(2)}";
-            if (!keys.TryGetValue(key, out var entry))
+            if (!keys.TryGetValue(key, out (VolumeTable Table, VolumeTable Principal, List<(string Column, string PrincipalColumn)> Pairs, bool Cascade) entry))
             {
                 keys[key] = entry = (table, tables[$"{reader.GetString(4)}.{reader.GetString(5)}"], [], Convert.ToInt32(reader.GetValue(7), CultureInfo.InvariantCulture) == 1);
             }

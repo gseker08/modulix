@@ -8,7 +8,7 @@ namespace Modulix.Api.Development.Demo.Volume;
 /// boş yazılır, bütün tablolar bitince güncellenir. Toplu yazma hata verirse tablo satır satır yazılır; yazılamayan satır ve ona
 /// zorunlu bağlı satırlar atlanır ve günlüğe düşer (seed yarıda kalmaz).
 /// </summary>
-internal sealed class VolumeWriter(DbConnection connection, Action<string> log)
+internal sealed class VolumeWriter(DbConnection connection, Guid tenantId, Action<string> log)
 {
     private readonly HashSet<Guid> persisted = [];
     private readonly HashSet<Guid> skipped = [];
@@ -81,8 +81,14 @@ internal sealed class VolumeWriter(DbConnection connection, Action<string> log)
             }
 
             await using DbCommand command = connection.CreateCommand();
-            command.CommandText = $"UPDATE {table.Sql} SET [{table.Columns[column].Name}] = @v WHERE [{table.Columns[table.IdColumn].Name}] = @id";
+            command.CommandText = $"UPDATE {table.Sql} SET [{table.Columns[column].Name}] = @v WHERE [{table.Columns[table.IdColumn].Name}] = @id"
+                + (table.IsTenant ? $" AND [{table.Columns[table.TenantColumn].Name}] = @tenant" : string.Empty);
             Add(command, "@v", value);
+            if (table.IsTenant)
+            {
+                Add(command, "@tenant", tenantId);
+            }
+
             Add(command, "@id", id);
             try
             {

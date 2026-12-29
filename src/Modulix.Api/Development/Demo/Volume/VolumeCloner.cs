@@ -276,7 +276,7 @@ internal sealed class VolumeCloner(IReadOnlyDictionary<string, VolumeTable> tabl
         int[] references = [.. unique.Columns.Where(c => table.Columns[c].IsGuid).OrderByDescending(c => VolumeRules.IsPersonColumn(table.Columns[c]) ? 1 : 0).ThenByDescending(c => c)];
         foreach (int c in references)
         {
-            if (source[c] is Guid target && owners.TryGetValue(target, out var owner) && owner.Table != table
+            if (source[c] is Guid target && owners.TryGetValue(target, out (VolumeTable Table, object?[] Row) owner) && owner.Table != table
                 && Clone(owner.Table, owner.Row, generation, top: true) is { } clone)
             {
                 object? original = row[c];
@@ -488,11 +488,28 @@ internal static class VolumeRules
     };
 
     /// <summary>Kopyaya özel ayar: kural tablolarında kopya pasif yazılır; kopya özel alan arşivli doğar (formları kalabalıklaştırmaz).</summary>
+    /// <summary>
+    /// Bekleyen teslim satırının kopyası bitmiş duruma çekilir: uygulama açılınca kopya e-posta, kampanya iletisi
+    /// ya da webhook yeniden gönderilmesin (sütun, bekleyen değer, kopyadaki değer).
+    /// </summary>
+    private static readonly Dictionary<string, (string Column, string Pending, string Done)> Settled = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["platform.EmailMessages"] = ("Status", "1", "2"),
+        ["marketing.CampaignDeliveries"] = ("Status", "Queued", "Cancelled"),
+        ["core.WebhookDeliveries"] = ("Status", "0", "3"),
+    };
+
     public static void Adjust(VolumeTable table, object?[] row)
     {
         if (Passive.TryGetValue(table.FullName, out (string Column, object Value) rule) && table.Index.TryGetValue(rule.Column, out int c) && row[c] is not null)
         {
             row[c] = rule.Value;
+        }
+
+        if (Settled.TryGetValue(table.FullName, out (string Column, string Pending, string Done) settle) && table.Index.TryGetValue(settle.Column, out int s)
+            && row[s] is { } status && string.Equals(Convert.ToString(status, CultureInfo.InvariantCulture), settle.Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            row[s] = Convert.ChangeType(settle.Done, status.GetType(), CultureInfo.InvariantCulture);
         }
 
         if (table.FullName == "meta.CustomFields" && table.Index.TryGetValue("ArchivedAt", out int archived))

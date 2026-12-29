@@ -60,7 +60,7 @@ public sealed class VolumeDemoPart : IDemoSeedPart
             reader => members.Add((reader.GetGuid(0), reader.GetGuid(1))), cancellationToken);
 
         VolumeCloner cloner = new(tables, context.Tenant.Id, [.. members.Select(m => m.User)], [.. members.Select(m => m.Membership)]);
-        VolumeWriter writer = new(connection, Console.WriteLine);
+        VolumeWriter writer = new(connection, context.Tenant.Id, Console.WriteLine);
         foreach (VolumeTable table in tables.Values.OrderBy(t => t.FullName, StringComparer.Ordinal))
         {
             await LoadRowsAsync(connection, table, context.Tenant.Id, cloner, writer, cancellationToken);
