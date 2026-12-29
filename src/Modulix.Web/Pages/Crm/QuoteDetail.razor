@@ -520,6 +520,66 @@
                         </Modal>
                     }
 
+                    @if (CanEditPolicies || quote.DiscountPolicies is { Count: > 0 })
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="@Texts.Get("crm.discountPolicies.title")">
+                            <span class="form-label mb-0">@Texts.Get("crm.discountPolicies.title")</span>
+                            @foreach (var policy in quote.DiscountPolicies ?? [])
+                            {
+                                <span class="d-inline-flex align-items-center gap-1" @key="policy.PolicyId">
+                                    <span class="tag-chip">@policy.Name @QuotePolicySelection.Value(policy.Percent, policy.Amount, policy.Currency)</span>
+                                    @if (CanEditPolicies)
+                                    {
+                                        <ConfirmAction Icon="x" Disabled="@busy" AriaLabel="@Texts.Get("crm.quoteDetail.policy.remove", policy.Name)"
+                                                       Question="@Texts.Get("crm.quoteDetail.policy.removeConfirm")" OnConfirm="() => RemovePolicyAsync(policy.PolicyId)">@Texts.Get("crm.opp.remove")</ConfirmAction>
+                                    }
+                                </span>
+                            }
+                            @if (CanEditPolicies)
+                            {
+                                <button type="button" class="btn btn-tonal btn-sm" disabled="@busy" @onclick="OpenPolicyPickerAsync">@Texts.Get("crm.quoteDetail.policy.add")</button>
+                            }
+                        </div>
+                    }
+
+                    @if (policyPickerOpen)
+                    {
+                        <Modal KeepOpen="true" Open="true" Title="@Texts.Get("crm.discountPolicies.title")" Subtitle="@quote.QuoteNumber" OnClose="ClosePolicyPicker">
+                            <ChildContent>
+                                <p class="small text-muted">@Texts.Get("crm.quoteDetail.policy.hint", quote.Currency)</p>
+                                @if (policyError is not null) { <div class="invalid-feedback d-block mb-2" role="alert">@policyError</div> }
+                                @if (policyChoices is null)
+                                {
+                                    @if (policyError is null) { <LoadingState /> }
+                                }
+                                else if (policyChoices.Count == 0)
+                                {
+                                    <EmptyState Title="@Texts.Get("crm.quoteDetail.policy.empty")" />
+                                }
+                                else
+                                {
+                                    <div class="check-list d-block">
+                                        @foreach (var choice in policyChoices)
+                                        {
+                                            bool blocked = QuotePolicySelection.Blocked(choice, policyChoices, selectedPolicies);
+                                            <div class="form-check py-1" @key="choice.Id">
+                                                <input id="quote-policy-@choice.Id" type="checkbox" class="form-check-input" checked="@selectedPolicies.Contains(choice.Id)" disabled="@(blocked || busy)" @onchange="e => TogglePolicy(choice.Id, e)" />
+                                                <label class="form-check-label" for="quote-policy-@choice.Id">
+                                                    @choice.Name <strong>@QuotePolicySelection.Value(choice.Percent, choice.Amount, choice.Currency)</strong>
+                                                    <span class="d-block small text-muted">@QuotePolicySelection.Note(choice, blocked)</span>
+                                                </label>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </ChildContent>
+                            <Footer>
+                                <button type="button" class="btn btn-outline-secondary" @onclick="ClosePolicyPicker">@Texts.Get("common.dismiss")</button>
+                                <button type="button" class="btn btn-primary" disabled="@(busy || policyChoices is null)" aria-busy="@(busy ? "true" : "false")" @onclick="ApplyPolicyPickerAsync">@Texts.Get("crm.quoteDetail.policy.apply")</button>
+                            </Footer>
+                        </Modal>
+                    }
+
                     @if (lines.Count == 0)
                     {
                         <EmptyState Title="@Texts.Get("crm.quoteDetail.noLines")" />
@@ -533,6 +593,7 @@
                                     <tr>
                                         <th scope="col">#</th><th scope="col">@Texts.Get("crm.quoteDetail.col.line")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.unitPrice")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th>
+                                        @if (ShowPolicyColumn) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.policy.column")</th> }
                                         <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.line.discount")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.net")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.quotes.col.total")</th>
                                         @if (ShowCost) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.col.cost")</th> }
@@ -567,7 +628,8 @@
                                                 else if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
                                                 else { @VolumeDiscountText.Cell(line.VolumeDiscount, line.VolumeDiscountPercent, line.VolumeDiscountUnitAmount) }
                                             </td>
-                                            <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@(line.Role == "PackageChild" ? "—" : (line.LineDiscount + line.DocumentDiscountShare - line.VolumeDiscount).ToString("N2"))</td>
+                                            @if (ShowPolicyColumn) { <td data-label="@Texts.Get("crm.quoteDetail.policy.column")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.PolicyDiscount.ToString("N2"))</td> }
+                                            <td data-label="@Texts.Get("crm.quoteDetail.line.discount")" class="text-end">@(line.Role == "PackageChild" ? "—" : QuotePeriodTotals.OtherDiscount(line).ToString("N2"))</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.tax")" class="text-end">@line.TaxRatePercent.ToString("0.##")</td>
                                             <td data-label="@Texts.Get("crm.quoteDetail.col.net")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Net.ToString("N2"))</td>
                                             <td data-label="@Texts.Get("crm.quotes.col.total")" class="text-end">@(line.Role == "PackageChild" ? "—" : line.Gross.ToString("N2"))</td>
@@ -622,6 +684,8 @@
                         }
                     </div>
                     @if (quote.CalculatedAt is { } calculated) { <small class="text-muted">@Texts.Get("crm.quoteDetail.totals.calculatedAt", CrmLabels.Time(calculated))</small> }
+                    @if (quote.PolicyCapApplied) { <p class="small text-muted">@Texts.Get("crm.quoteDetail.policy.capNote")</p> }
+                    @if (quote.PolicyAmountShortfall > 0) { <p class="small text-muted">@Texts.Get("crm.quoteDetail.policy.shortfallNote", QuoteLabels.Money(quote.PolicyAmountShortfall, quote.Currency))</p> }
                 </section>
 
                 @* Ek ücret hesap dökümü (ADR-0018 devamı, dilim 2d): taslak teklifte etkin kuralların uygulanan ve uygulanmayan hâli; "kural neden çalışmadı" sorusunun yanıtı. *@
@@ -867,6 +931,10 @@
 
     private bool Draft => quote?.Status == "Draft";
 
+    private bool CanEditPolicies => Draft && !policiesForbidden && Session.Can(CrmAccess.QuotesWrite);
+
+    private bool ShowPolicyColumn => lines.Any(l => l.PolicyDiscount > 0);
+
     private bool CanEditHeader => quote is null ? Session.Can(CrmAccess.QuotesWrite) : Draft && Session.Can(CrmAccess.QuotesWrite);
 
     private bool ShowCost => Session.Can(CrmAccess.QuoteCostsRead) && lines.Any(l => l.UnitCost is not null);
@@ -881,6 +949,7 @@
             return;
         }
 
+        ClosePolicyPicker();
         await Lookups.LoadAsync();
         layout ??= await Layouts.ForAsync(CrmEntityKeys.Quote);
         if (Id is null)
@@ -939,16 +1008,7 @@
     {
         if (busy) { return; }
         busy = true;
-        // Gösterge para birimi değişmediyse mevcut kur ve tarihi geri gönderilir (sunucu, para birimi çifti değişmişse kuru yeniler); değiştiyse boş gider ve sunucu kuru kur defterinden alır.
-        var reportingSame = quote is not null && string.Equals(quote.ReportingCurrency, Blank(form.ReportingCurrency), StringComparison.OrdinalIgnoreCase);
-        string? reportingCode = Blank(form.ReportingCurrency)?.ToUpperInvariant();
-        decimal? reportingRateValue = reportingSame ? quote!.ExchangeRate : null;
-        DateOnly? reportingRateDay = reportingSame ? quote!.ExchangeRateDate : null;
-        var request = new SaveQuoteRequest(
-            form.Title, form.CompanyId ?? Guid.Empty, Blank(form.Description), form.ContactId, form.OpportunityId, form.PriceListId, form.OwnerId, null,
-            form.ValidUntil is { } until ? new DateTimeOffset(until) : null, form.Currency, reportingCode, reportingRateValue, reportingRateDay, form.PriceIncludesTax,
-            form.DocumentDiscountKind, form.DocumentDiscountValue, Blank(form.PaymentTerms), Blank(form.DeliveryTerms), Blank(form.CommercialTerms),
-            Blank(form.InternalNotes), quote?.Version, CustomFieldText.ForSave(HeaderCustomFields, form.Custom));
+        SaveQuoteRequest request = HeaderRequest(form);
         var result = quote is { } current
             ? await Api.PutAsync<QuoteDto>($"/api/crm/quotes/{current.Id}", request)
             : await Api.PostAsync<QuoteDto>("/api/crm/quotes", request);
@@ -972,6 +1032,131 @@
         quote = result.Value;
         Notify(Texts.Get("crm.quoteDetail.draftSaved"));
         await LoadAsync(quote!.Id);
+    }
+
+    // Gösterge para birimi değişmediyse mevcut kur ve tarihi geri gönderilir (sunucu, para birimi çifti değişmişse kuru yeniler); değiştiyse boş gider ve sunucu kuru kur defterinden alır.
+    private SaveQuoteRequest HeaderRequest(QuoteForm source)
+    {
+        var reportingSame = quote is not null && string.Equals(quote.ReportingCurrency, Blank(source.ReportingCurrency), StringComparison.OrdinalIgnoreCase);
+        string? reportingCode = Blank(source.ReportingCurrency)?.ToUpperInvariant();
+        decimal? reportingRateValue = reportingSame ? quote!.ExchangeRate : null;
+        DateOnly? reportingRateDay = reportingSame ? quote!.ExchangeRateDate : null;
+        return new SaveQuoteRequest(
+            source.Title, source.CompanyId ?? Guid.Empty, Blank(source.Description), source.ContactId, source.OpportunityId, source.PriceListId, source.OwnerId, null,
+            source.ValidUntil is { } until ? new DateTimeOffset(until) : null, source.Currency, reportingCode, reportingRateValue, reportingRateDay, source.PriceIncludesTax,
+            source.DocumentDiscountKind, source.DocumentDiscountValue, Blank(source.PaymentTerms), Blank(source.DeliveryTerms), Blank(source.CommercialTerms),
+            Blank(source.InternalNotes), quote?.Version, CustomFieldText.ForSave(HeaderCustomFields, source.Custom));
+    }
+
+    // ---- İndirim politikaları: seçim yalnız buradan değişir; başlık kaydı alanı boş gönderir ve seçim korunur.
+
+    private bool policyPickerOpen;
+    private bool policiesForbidden;
+    private string? policyError;
+    private IReadOnlyList<QuoteDiscountPolicyOptionDto>? policyChoices;
+    private HashSet<Guid> selectedPolicies = [];
+
+    private async Task OpenPolicyPickerAsync()
+    {
+        if (quote is not { } current) { return; }
+        policyPickerOpen = true;
+        policyError = null;
+        policyChoices = null;
+        selectedPolicies = [.. (current.DiscountPolicies ?? []).Select(p => p.PolicyId)];
+        var result = await Api.GetAsync<List<QuoteDiscountPolicyOptionDto>>($"/api/crm/quotes/discount-policy-options?currency={Uri.EscapeDataString(current.Currency)}");
+        if (result.Status == System.Net.HttpStatusCode.Forbidden)
+        {
+            policiesForbidden = true;
+            ClosePolicyPicker();
+            return;
+        }
+
+        if (!result.IsSuccess)
+        {
+            policyError = result.Error;
+            return;
+        }
+
+        policyChoices = QuotePolicySelection.Choices(current.DiscountPolicies ?? [], result.Value ?? []);
+    }
+
+    private void ClosePolicyPicker()
+    {
+        policyPickerOpen = false;
+        policyError = null;
+    }
+
+    private void TogglePolicy(Guid id, ChangeEventArgs e)
+    {
+        if (e.Value is true)
+        {
+            selectedPolicies.Add(id);
+        }
+        else
+        {
+            selectedPolicies.Remove(id);
+        }
+    }
+
+    private async Task ApplyPolicyPickerAsync()
+    {
+        if (quote is null) { return; }
+        if (selectedPolicies.SetEquals((quote.DiscountPolicies ?? []).Select(p => p.PolicyId)))
+        {
+            ClosePolicyPicker();
+            return;
+        }
+
+        policyError = await SavePoliciesAsync([.. selectedPolicies]);
+        if (policyError is null)
+        {
+            ClosePolicyPicker();
+        }
+    }
+
+    private async Task RemovePolicyAsync(Guid policyId)
+    {
+        if (quote is null) { return; }
+        string? error = await SavePoliciesAsync([.. (quote.DiscountPolicies ?? []).Select(p => p.PolicyId).Where(id => id != policyId)]);
+        if (error is not null)
+        {
+            Notify(error, failed: true);
+        }
+    }
+
+    // Başlıkta kaydedilmemiş değişiklikler sunucuya gitmez; başarıda ekranda korunur, çakışmada sunucudaki güncel değerler yüklenir
+    // (eski form yeni sürümle kaydedilip başkasının değişikliğini ezmesin). Başarıda null, aksi halde gösterilecek ileti döner.
+    private async Task<string?> SavePoliciesAsync(IReadOnlyList<Guid> ids)
+    {
+        if (busy || quote is not { } current) { return null; }
+        busy = true;
+        var result = await Api.PutAsync<QuoteDto>($"/api/crm/quotes/{current.Id}", HeaderRequest(QuoteForm.From(current)) with { DiscountPolicyIds = ids });
+        bool conflict = result.Status == System.Net.HttpStatusCode.Conflict;
+        if (result.IsSuccess || conflict)
+        {
+            QuoteForm? unsaved = dirty && !conflict ? form : null;
+            await LoadAsync(current.Id);
+            if (unsaved is not null)
+            {
+                form = unsaved;
+                dirty = true;
+            }
+        }
+
+        busy = false;
+        if (result.IsSuccess)
+        {
+            notice = null;
+            Toasts.Success(Texts.Get("crm.quoteDetail.policy.saved"));
+            return null;
+        }
+
+        if (conflict)
+        {
+            return Texts.Get("crm.quoteDetail.conflictReloaded", result.Error);
+        }
+
+        return result.FieldErrors.TryGetValue("discountPolicyIds", out string[]? messages) ? string.Join(" ", messages) : result.Error;
     }
 
     // ---- Öneriler paneli: seçilen ürünün ilişkili ürünleri ve (paketse) bileşenleri; 403/404'te sessizce çizilmez.
@@ -1325,10 +1510,17 @@
 
     private RenderFragment PeriodRows(QuotePeriodTotal total) => @<text>
         <div><dt>@Texts.Get("crm.quoteDetail.totals.list")</dt><dd>@QuoteLabels.Money(total.List, quote!.Currency)</dd></div>
-        @if (total.Volume > 0)
+        @if (total.Volume > 0 || total.Policy > 0)
         {
-            <div><dt>@Texts.Get("crm.volume.column")</dt><dd>@QuoteLabels.Money(total.Volume, quote.Currency)</dd></div>
-            <div><dt>@Texts.Get("crm.volume.otherDiscounts")</dt><dd>@QuoteLabels.Money(total.Discount - total.Volume, quote.Currency)</dd></div>
+            @if (total.Volume > 0)
+            {
+                <div><dt>@Texts.Get("crm.volume.column")</dt><dd>@QuoteLabels.Money(total.Volume, quote.Currency)</dd></div>
+            }
+            @if (total.Policy > 0)
+            {
+                <div><dt>@Texts.Get("crm.quoteDetail.policy.column")</dt><dd>@QuoteLabels.Money(total.Policy, quote.Currency)</dd></div>
+            }
+            <div><dt>@Texts.Get("crm.volume.otherDiscounts")</dt><dd>@QuoteLabels.Money(total.Discount - total.Volume - total.Policy, quote.Currency)</dd></div>
         }
         else
         {

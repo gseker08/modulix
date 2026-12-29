@@ -36,6 +36,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
     [
         "companyId", "contactId", "currency", "priceListId", "priceIncludesTax", "documentDiscountKind", "documentDiscountValue", "validUntil",
         "paymentTerms", "deliveryTerms", "commercialTerms", "title", "description", "reportingCurrency", "exchangeRate", "exchangeRateDate",
+        "discountPolicyIds",
     ];
 
     private bool creating;
@@ -87,6 +88,11 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         Field.Text<Quote>("deliveryTerms", Quote.TextMaxLength, q => q.DeliveryTerms, (q, v) => q.DeliveryTerms = v),
         Field.Text<Quote>("commercialTerms", Quote.TextMaxLength, q => q.CommercialTerms, (q, v) => q.CommercialTerms = v),
         Field.Text<Quote>("internalNotes", Quote.TextMaxLength, q => q.InternalNotes, (q, v) => q.InternalNotes = v),
+        Field.PendingJsonArray<Quote>("discountPolicyIds", (q, v) => q.PendingDiscountPolicyIds = v, CrmMessages.Quote.DiscountPoliciesInvalid),
+        QuotePolicyDiscount.PoliciesField("discountPolicies"),
+        Field.Money<Quote>("policyDiscountTotal", q => q.PolicyDiscountTotal, (q, v) => q.PolicyDiscountTotal = v ?? 0m).AsSystem(),
+        Field.ReadOnlyFlag<Quote>("policyCapApplied", q => QuotePolicyDiscount.Read(q.DiscountPolicies).CapApplied),
+        Field.Money<Quote>("policyAmountShortfall", q => QuotePolicyDiscount.Read(q.DiscountPolicies).AmountShortfall, (_, _) => { }).AsSystem(),
         Field.Money<Quote>("listTotal", q => q.ListTotal, (q, v) => q.ListTotal = v ?? 0m).AsSystem(),
         Field.Money<Quote>("discountTotal", q => q.DiscountTotal, (q, v) => q.DiscountTotal = v ?? 0m).AsSystem(),
         Field.Money<Quote>("netTotal", q => q.NetTotal, (q, v) => q.NetTotal = v ?? 0m).AsSystem(),
@@ -300,8 +306,16 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
             throw new RecordValidationException([new RecordFieldError("status", CrmMessages.Quote.NotDraftLocked)]);
         }
 
+        var policiesChanged = false;
         if (!workflow)
         {
+            if (isNew && copySource is { } origin)
+            {
+                await CopyDiscountPoliciesAsync(entity, origin, revision: copyMode == "revisionOfId", cancellationToken);
+            }
+
+            policiesChanged = await ApplyDiscountPoliciesAsync(entity, errors, cancellationToken);
+
             if (values.ContainsKey("documentDiscountKind") || values.ContainsKey("documentDiscountValue"))
             {
                 var wantsDiscount = entity.DocumentDiscountKind != "None" || entity.DocumentDiscountValue > 0m;
@@ -387,7 +401,7 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
             copySource = null;
             await QuoteTotals.RecalculateAsync(Context.Data, entity, pending, null, "documentDiscountValue", cancellationToken);
         }
-        else if (isNew || values.ContainsKey("documentDiscountKind") || values.ContainsKey("documentDiscountValue") || values.ContainsKey("priceIncludesTax")
+        else if (isNew || policiesChanged || values.ContainsKey("documentDiscountKind") || values.ContainsKey("documentDiscountValue") || values.ContainsKey("priceIncludesTax")
             || (entity.Status == QuoteStatus.Draft && (values.ContainsKey(RecordFields.Custom) || values.ContainsKey("currency"))))
         {
             await QuoteTotals.RecalculateAsync(Context.Data, entity, null, null, "documentDiscountValue", cancellationToken);
@@ -407,6 +421,105 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                 QuoteHistory.Add(Context, old, "Superseded", QuoteStatus.Presented, QuoteStatus.Superseded, old.StatusReason);
             }
         }
+    }
+
+    // Revizyon kaynağın kopyasını aynen taşır. Çoğaltma, istek açık bir seçim vermediyse kaynağın politikalarını güncel tanımla yeniden seçer:
+    // pasif, süresi dışı, para birimi uyumsuz, birleşemeyen ya da artık bulunmayan politika sessizce düşer.
+    private async Task CopyDiscountPoliciesAsync(Quote target, Quote source, bool revision, CancellationToken cancellationToken)
+    {
+        if (revision)
+        {
+            target.DiscountPolicies = source.DiscountPolicies;
+            return;
+        }
+
+        var ids = QuotePolicyDiscount.Read(source.DiscountPolicies).Items.Select(i => i.PolicyId).ToList();
+        if (target.PendingDiscountPolicyIds is not null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var found = await Context.Data.Set<DiscountPolicy>().AsNoTracking().Where(d => ids.Contains(d.Id)).ToListAsync(cancellationToken);
+        var usable = QuotePolicyDiscount.Eligible(found, DateOnly.FromDateTime(Context.Now.UtcDateTime), target.Currency);
+        target.PendingDiscountPolicyIds = new JsonArray([.. usable.Select(d => (JsonNode?)JsonValue.Create(d.Id.ToString()))]);
+    }
+
+    // Seçilen indirim politikalarını teklife kopyalar. Kopyada zaten olan politika yeniden doğrulanmaz ve tanımdan tazelenmez; geçerlilik yalnız yeni
+    // eklenenlere bakılır. Birleşebilirlik, adet sınırı ve tutarlı politikanın para birimi son kümenin tamamında denetlenir. Küme değiştiyse true döner.
+    private async Task<bool> ApplyDiscountPoliciesAsync(Quote entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
+    {
+        const string field = "discountPolicyIds";
+        var pending = entity.PendingDiscountPolicyIds;
+        entity.PendingDiscountPolicyIds = null;
+        var state = QuotePolicyDiscount.Read(entity.DiscountPolicies);
+        var items = state.Items.ToList();
+        var changed = false;
+
+        if (pending is not null)
+        {
+            if (QuotePolicyDiscount.ParseIds(pending) is not { } ids)
+            {
+                errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPoliciesInvalid));
+                return false;
+            }
+
+            if (ids.Count > QuotePolicyDiscount.MaxPolicies)
+            {
+                errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyLimit(QuotePolicyDiscount.MaxPolicies)));
+                return false;
+            }
+
+            var added = ids.Where(id => items.All(i => i.PolicyId != id)).ToList();
+            changed = added.Count > 0 || items.Any(i => !ids.Contains(i.PolicyId));
+            items.RemoveAll(i => !ids.Contains(i.PolicyId));
+            if (added.Count > 0)
+            {
+                var found = await Context.Data.Set<DiscountPolicy>().AsNoTracking().Where(d => added.Contains(d.Id)).ToListAsync(cancellationToken);
+                // Başka tenant'ın politikası da "bulunamadı" sayılır; adı belli edilmez.
+                if (found.Count != added.Count)
+                {
+                    errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyNotFound));
+                }
+
+                var today = DateOnly.FromDateTime(Context.Now.UtcDateTime);
+                foreach (var policy in found)
+                {
+                    if (!policy.IsActive)
+                    {
+                        errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyInactive(policy.Name)));
+                    }
+                    else if (policy.ValidFrom > today || policy.ValidTo < today)
+                    {
+                        errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyNotValid(policy.Name)));
+                    }
+
+                    items.Add(QuotePolicyDiscount.Copy(policy));
+                }
+            }
+        }
+
+        if (items.Count > 1 && items.FirstOrDefault(i => !i.Stackable) is { } exclusive)
+        {
+            errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyExclusive(exclusive.Name)));
+        }
+
+        if (items.FirstOrDefault(i => i.Amount is not null && i.Currency != entity.Currency) is { } foreign)
+        {
+            errors.Add(new RecordFieldError(field, CrmMessages.Quote.DiscountPolicyCurrency(foreign.Name, foreign.Currency ?? string.Empty)));
+        }
+
+        if (!changed || errors.Count > 0)
+        {
+            return false;
+        }
+
+        items = [.. items.OrderBy(i => i.Priority).ThenBy(i => i.PolicyId)];
+        entity.DiscountPolicies = QuotePolicyDiscount.Write(state with { Items = items });
+        var names = items.Count == 0 ? "Tüm indirim politikaları kaldırıldı." : string.Join(", ", items.Select(i => i.Name));
+        QuoteHistory.Add(
+            Context, entity, "DiscountPoliciesChanged", entity.Status, entity.Status,
+            names.Length <= Quote.ReasonMaxLength ? names : names[..Quote.ReasonMaxLength]);
+        return true;
     }
 
     // İki özel alan JSON'u arasında değeri değişen (eklenen, silinen ya da farklı) anahtarlar.
@@ -584,6 +697,7 @@ internal sealed class QuoteLineRecordStore(CrmStoreContext context, IPriceCalcul
         Field.Rate<QuoteLine>("volumeDiscountPercent", l => l.VolumeDiscountPercent, (_, _) => { }).AsSystem(),
         Field.Quantity<QuoteLine>("volumeDiscountUnitAmount", l => l.VolumeDiscountUnitAmount, (_, _) => { }).AsSystem(),
         Field.Money<QuoteLine>("volumeDiscount", l => l.VolumeDiscount, (_, _) => { }).AsSystem(),
+        Field.Money<QuoteLine>("policyDiscount", l => l.PolicyDiscount, (_, _) => { }).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<QuoteLine>> Filters { get; } = new Dictionary<string, RecordFilter<QuoteLine>>

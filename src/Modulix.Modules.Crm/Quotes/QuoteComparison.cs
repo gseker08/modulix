@@ -35,6 +35,7 @@ public static class QuoteComparer
         Add(header, "currency", "Para birimi", left.Currency, right.Currency);
         Add(header, "priceIncludesTax", "Fiyatlar vergi dahil", Bool(left.PriceIncludesTax), Bool(right.PriceIncludesTax));
         Add(header, "documentDiscount", "Genel indirim", Discount(left.DocumentDiscountKind, left.DocumentDiscountValue), Discount(right.DocumentDiscountKind, right.DocumentDiscountValue));
+        Add(header, "discountPolicies", "İndirim politikaları", PolicyNames(left), PolicyNames(right));
         Add(header, "paymentTerms", "Ödeme koşulları", left.PaymentTerms, right.PaymentTerms);
         Add(header, "deliveryTerms", "Teslimat koşulları", left.DeliveryTerms, right.DeliveryTerms);
         Add(header, "commercialTerms", "Ticari koşullar", left.CommercialTerms, right.CommercialTerms);
@@ -42,6 +43,7 @@ public static class QuoteComparer
         var totals = new List<QuoteFieldChange>();
         Add(totals, "listTotal", "Liste toplamı", Money(left.ListTotal), Money(right.ListTotal));
         Add(totals, "discountTotal", "Toplam indirim", Money(left.DiscountTotal), Money(right.DiscountTotal));
+        Add(totals, "policyDiscountTotal", "Politika indirimi", Money(left.PolicyDiscountTotal), Money(right.PolicyDiscountTotal));
         Add(totals, "netTotal", "Net toplam", Money(left.NetTotal), Money(right.NetTotal));
         Add(totals, "taxTotal", "Vergi", Money(left.TaxTotal), Money(right.TaxTotal));
         Add(totals, "grossTotal", "Genel toplam", Money(left.GrossTotal), Money(right.GrossTotal));
@@ -78,7 +80,8 @@ public static class QuoteComparer
         Add(changes, "quantity", "Miktar", Number(a.Quantity), Number(b.Quantity));
         Add(changes, "unit", "Birim", a.UnitName, b.UnitName);
         Add(changes, "unitPrice", "Birim fiyat", Money(a.UnitPrice), Money(b.UnitPrice));
-        Add(changes, "volumeDiscount", "Hacim indirimi", Volume(a.VolumeDiscount), Volume(b.VolumeDiscount));
+        Add(changes, "volumeDiscount", "Hacim indirimi", Positive(a.VolumeDiscount), Positive(b.VolumeDiscount));
+        Add(changes, "policyDiscount", "Politika indirimi", Positive(a.PolicyDiscount), Positive(b.PolicyDiscount));
         Add(changes, "discount", "İndirim", Discount(a.DiscountKind, a.DiscountValue), Discount(b.DiscountKind, b.DiscountValue));
         Add(changes, "taxRatePercent", "Vergi oranı", $"%{Number(a.TaxRatePercent)}", $"%{Number(b.TaxRatePercent)}");
         Add(changes, "role", "Rol", a.Role, b.Role);
@@ -100,7 +103,9 @@ public static class QuoteComparer
 
     private static string Money(decimal value) => value.ToString("N2", Numbers);
 
-    private static string? Volume(decimal value) => value > 0 ? Money(value) : null;
+    private static string? Positive(decimal value) => value > 0 ? Money(value) : null;
+
+    private static string PolicyNames(Quote quote) => string.Join(", ", QuotePolicyDiscount.Read(quote.DiscountPolicies).Items.Select(i => i.Name));
 
     private static string Number(decimal value) => value.ToString("0.####", Numbers);
 

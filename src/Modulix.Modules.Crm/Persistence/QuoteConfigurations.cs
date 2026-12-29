@@ -36,6 +36,8 @@ internal sealed class QuoteConfiguration : IEntityTypeConfiguration<Quote>
         builder.Property(q => q.DiscountPercent).HasPrecision(5, 2).HasComputedColumnSql(Quotes.QuoteDiscount.PercentSql, stored: false);
         builder.Property(q => q.CustomerNameSnapshot).HasMaxLength(300);
         builder.Property(q => q.ServiceScopeSnapshot).HasMaxLength(Quote.ServiceScopeSnapshotMaxLength);
+        builder.Property(q => q.PolicyDiscountTotal).HasPrecision(18, 2);
+        builder.Ignore(q => q.PendingDiscountPolicyIds);
 
         builder.HasIndex(q => new { q.TenantId, q.QuoteNumber, q.RevisionNo }).IsUnique().HasDatabaseName("UX_Quotes_NumberRevision");
         builder.HasIndex(q => new { q.TenantId, q.FamilyId, q.RevisionNo }).IsUnique().HasDatabaseName("UX_Quotes_FamilyRevision");
@@ -84,6 +86,7 @@ internal sealed class QuoteLineConfiguration : IEntityTypeConfiguration<QuoteLin
         builder.Property(l => l.VolumeDiscountPercent).HasPrecision(18, 4);
         builder.Property(l => l.VolumeDiscountUnitAmount).HasPrecision(18, 4);
         builder.Property(l => l.VolumeDiscount).HasPrecision(18, 2);
+        builder.Property(l => l.PolicyDiscount).HasPrecision(18, 2);
         builder.Property(l => l.ListAmount).HasPrecision(18, 2);
         builder.Property(l => l.LineDiscount).HasPrecision(18, 2);
         builder.Property(l => l.DocumentDiscountShare).HasPrecision(18, 2);

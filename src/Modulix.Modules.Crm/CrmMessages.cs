@@ -643,6 +643,27 @@ internal static class CrmMessages
 
         public static ServerMessage DiscountDenied => ServerMessage.Of("crm.server.quote.discount-denied", "İndirim uygulama yetkiniz yok.");
 
+        public static ServerMessage DiscountPoliciesInvalid =>
+            ServerMessage.Of("crm.server.quote.discount-policies-invalid", "İndirim politikası listesi geçersiz.");
+
+        public static ServerMessage DiscountPolicyNotFound =>
+            ServerMessage.Of("crm.server.quote.discount-policy-not-found", "İndirim politikası bulunamadı.");
+
+        public static ServerMessage DiscountPolicyInactive(string name) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-inactive", "'{0}' indirim politikası pasif.", name);
+
+        public static ServerMessage DiscountPolicyNotValid(string name) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-not-valid", "'{0}' indirim politikası bugün geçerli değil.", name);
+
+        public static ServerMessage DiscountPolicyExclusive(string name) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-exclusive", "'{0}' indirimi başka indirim politikasıyla birlikte uygulanamaz.", name);
+
+        public static ServerMessage DiscountPolicyCurrency(string name, string currency) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-currency", "'{0}' tutar indirimi {1} para birimindedir; teklifin para biriminden farklı.", name, currency);
+
+        public static ServerMessage DiscountPolicyLimit(int max) =>
+            ServerMessage.Of("crm.server.quote.discount-policy-limit", "En fazla {0} indirim politikası seçilebilir.", max);
+
         public static ServerMessage ExchangeRateTogether =>
             ServerMessage.Of("crm.server.quote.exchange-rate-together", "Kur, raporlama para birimi ve kur tarihi birlikte verilmelidir.");
 

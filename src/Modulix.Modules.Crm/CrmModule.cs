@@ -1438,7 +1438,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             ["validUntil"] = "Geçerlilik bitişi", ["currency"] = "Para birimi", ["priceIncludesTax"] = "Fiyatlar vergi dahil", ["documentDiscountKind"] = "Genel indirim türü",
             ["documentDiscountValue"] = "Genel indirim", ["paymentTerms"] = "Ödeme koşulları", ["deliveryTerms"] = "Teslimat koşulları",
             ["commercialTerms"] = "Ticari koşullar", ["internalNotes"] = "İç notlar", ["netTotal"] = "Net toplam", ["taxTotal"] = "Vergi", ["grossTotal"] = "Genel toplam",
-            ["serviceScopeSnapshot"] = "Sunumdaki hizmet kapsamı",
+            ["serviceScopeSnapshot"] = "Sunumdaki hizmet kapsamı", ["discountPolicies"] = "İndirim politikaları",
+            ["policyDiscountTotal"] = "Politika indirimi", ["policyCapApplied"] = "Politika indirim sınırı uygulandı",
+            ["policyAmountShortfall"] = "Uygulanmayan politika tutarı",
         }, "title")
         {
             References = new Dictionary<string, string>

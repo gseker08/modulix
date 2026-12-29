@@ -4,7 +4,7 @@ using Modulix.Shared.Crm;
 namespace Modulix.Web.Services;
 
 /// <summary>Teklifin bir döneminin (tek seferlik ya da aylık gibi) tutarları; hepsi aynı dönemin kalemlerinden gelir.</summary>
-public sealed record QuotePeriodTotal(string? Period, decimal List, decimal Discount, decimal Net, decimal Tax, decimal Gross, decimal Volume = 0m);
+public sealed record QuotePeriodTotal(string? Period, decimal List, decimal Discount, decimal Net, decimal Tax, decimal Gross, decimal Volume = 0m, decimal Policy = 0m);
 
 /// <summary>
 /// Teklif özetini döneme böler. Sunucudaki liste toplamı ve indirim bütün kalemleri, net/vergi/genel toplam ise yalnızca tek seferlik kalemleri içerir;
@@ -18,7 +18,8 @@ public static class QuotePeriodTotals
         var recurring = lines.Where(l => l.Included && !string.IsNullOrEmpty(l.RecurringPeriod)).ToList();
         return new QuotePeriodTotal(null, quote.ListTotal - recurring.Sum(l => l.ListAmount), quote.DiscountTotal - recurring.Sum(Discount),
             quote.NetTotal, quote.TaxTotal, quote.GrossTotal,
-            lines.Where(l => l.Included && string.IsNullOrEmpty(l.RecurringPeriod)).Sum(l => l.VolumeDiscount));
+            lines.Where(l => l.Included && string.IsNullOrEmpty(l.RecurringPeriod)).Sum(l => l.VolumeDiscount),
+            lines.Where(l => l.Included && string.IsNullOrEmpty(l.RecurringPeriod)).Sum(l => l.PolicyDiscount));
     }
 
     /// <summary>Tekrarlayan dönemler, sunucunun özetindeki sırayla.</summary>
@@ -37,11 +38,14 @@ public static class QuotePeriodTotals
             var own = lines.Where(l => l.Included && l.RecurringPeriod == period).ToList();
             totals.Add(new QuotePeriodTotal(period, own.Sum(l => l.ListAmount), own.Sum(Discount),
                 item.GetProperty("net").GetDecimal(), item.GetProperty("tax").GetDecimal(), item.GetProperty("gross").GetDecimal(),
-                own.Sum(l => l.VolumeDiscount)));
+                own.Sum(l => l.VolumeDiscount), own.Sum(l => l.PolicyDiscount)));
         }
 
         return totals;
     }
+
+    /// <summary>Satırın hacim ve politika dışındaki indirimi (elle satır indirimi ve belge indirimi payı).</summary>
+    public static decimal OtherDiscount(QuoteLineDto line) => Discount(line) - line.VolumeDiscount - line.PolicyDiscount;
 
     private static decimal Discount(QuoteLineDto line) => line.LineDiscount + line.DocumentDiscountShare;
 }
