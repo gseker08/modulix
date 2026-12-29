@@ -13,6 +13,20 @@ public static class WarehouseLabels
 {
     public const string CharacterSetGroup = "warehouse.character-set";
 
+    /// <summary>Bu yüzde ve üzeri doluluk uyarı tonuyla çizilir (depo panosu ve ana sayfa).</summary>
+    public const decimal HighOccupancy = 85m;
+
+    public static bool IsHighOccupancy(int occupied, int locations) => Share(occupied, locations) >= HighOccupancy;
+
+    /// <summary>"%69" biçiminde doluluk; lokasyon yoksa "—".</summary>
+    public static string Percent(int occupied, int locations) =>
+        locations == 0 ? "—" : $"%{Math.Round(Share(occupied, locations)).ToString("0", Regional.Numbers)}";
+
+    /// <summary>Doluluk oranında dolgu yüksekliği.</summary>
+    public static decimal FillHeight(int occupied, int locations, decimal full) => full * Share(occupied, locations) / 100m;
+
+    private static decimal Share(int occupied, int locations) => locations == 0 ? 0m : occupied / (decimal)locations * 100m;
+
     public static string KeyOf(string group, string key) => $"{group}.{key.Replace(':', '-').ToLowerInvariant()}";
 
     public static string Of(string group, string key, string fallback) => Texts.GetOr(KeyOf(group, key), fallback);

@@ -36,6 +36,16 @@ internal sealed partial class CampaignResponseRecordStore(MarketingStoreContext 
         Field.Text<CampaignResponse>("closedReason", CampaignResponse.ReasonMaxLength, r => r.ClosedReason, (r, v) => r.ClosedReason = v).AsSystem(),
         Field.Id<CampaignResponse>("createdBy", r => r.CreatedBy, (r, v) => r.CreatedBy = v).AsSystem(),
         Field.Id<CampaignResponse>("updatedBy", r => r.UpdatedBy, (r, v) => r.UpdatedBy = v).AsSystem(),
+        Field.OptionalChoice<CampaignResponse>("responderKind", ResponderKinds.All, r => r.ResponderKind, (r, v) => r.ResponderKind = v).AsSystem(),
+        Field.OptionalChoice<CampaignResponse>("channel", ResponseChannels.All, r => r.Channel, (r, v) => r.Channel = v).AsSystem(),
+        Field.Text<CampaignResponse>("promotionCode", Campaign.PromotionCodeMaxLength, r => r.PromotionCode, (r, v) => r.PromotionCode = v).AsSystem(),
+        Field.Id<CampaignResponse>("sourceActivityId", r => r.SourceActivityId, (r, v) => r.SourceActivityId = v).AsSystem(),
+        Field.Id<CampaignResponse>("opportunityId", r => r.OpportunityId, (r, v) => r.OpportunityId = v).AsSystem(),
+        Field.Text<CampaignResponse>("guestFirstName", CampaignResponse.GuestNameMaxLength, r => r.GuestFirstName, (r, v) => r.GuestFirstName = v).AsSystem(),
+        Field.Text<CampaignResponse>("guestLastName", CampaignResponse.GuestNameMaxLength, r => r.GuestLastName, (r, v) => r.GuestLastName = v).AsSystem(),
+        Field.Text<CampaignResponse>("guestCompanyName", CampaignResponse.GuestCompanyNameMaxLength, r => r.GuestCompanyName, (r, v) => r.GuestCompanyName = v).AsSystem(),
+        Field.Text<CampaignResponse>("guestEmail", CampaignResponse.GuestEmailMaxLength, r => r.GuestEmail, (r, v) => r.GuestEmail = v).AsSystem(),
+        Field.Text<CampaignResponse>("guestPhone", CampaignResponse.GuestPhoneMaxLength, r => r.GuestPhone, (r, v) => r.GuestPhone = v).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<CampaignResponse>> Filters { get; } = new Dictionary<string, RecordFilter<CampaignResponse>>

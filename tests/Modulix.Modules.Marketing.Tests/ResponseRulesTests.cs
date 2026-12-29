@@ -15,6 +15,12 @@ public class ResponseRulesTests
     [InlineData(ResponseActions.ConvertToLead, ResponseStatuses.New, ResponseKinds.NotInterested, false)]
     [InlineData(ResponseActions.ConvertToLead, ResponseStatuses.New, ResponseKinds.OptOut, false)]
     [InlineData(ResponseActions.ConvertToLead, ResponseStatuses.New, ResponseKinds.Complaint, false)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.New, ResponseKinds.Interested, true)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.InProgress, ResponseKinds.Question, true)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.Converted, ResponseKinds.Interested, false)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.Closed, ResponseKinds.Interested, false)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.New, ResponseKinds.OptOut, false)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.New, ResponseKinds.Complaint, false)]
     [InlineData(ResponseActions.CreateActivity, ResponseStatuses.Converted, ResponseKinds.Interested, true)]
     [InlineData(ResponseActions.CreateActivity, ResponseStatuses.Closed, ResponseKinds.Interested, false)]
     [InlineData(ResponseActions.ApplyOptOut, ResponseStatuses.New, ResponseKinds.OptOut, true)]
@@ -40,6 +46,7 @@ public class ResponseRulesTests
     [Theory]
     [InlineData(ResponseActions.Take, ResponseStatuses.New, ResponseStatuses.InProgress)]
     [InlineData(ResponseActions.ConvertToLead, ResponseStatuses.InProgress, ResponseStatuses.Converted)]
+    [InlineData(ResponseActions.ConvertToOpportunity, ResponseStatuses.New, ResponseStatuses.Converted)]
     [InlineData(ResponseActions.ApplyOptOut, ResponseStatuses.New, ResponseStatuses.Closed)]
     [InlineData(ResponseActions.Close, ResponseStatuses.Converted, ResponseStatuses.Closed)]
     [InlineData(ResponseActions.Reopen, ResponseStatuses.Closed, ResponseStatuses.New)]
@@ -53,7 +60,15 @@ public class ResponseRulesTests
     {
         Assert.True(ResponseTransitions.NeedsReason(ResponseActions.Close));
         Assert.True(ResponseTransitions.NeedsReason(ResponseActions.Reopen));
-        Assert.All(new[] { ResponseActions.Take, ResponseActions.ConvertToLead, ResponseActions.CreateActivity, ResponseActions.ApplyOptOut }, a => Assert.False(ResponseTransitions.NeedsReason(a)));
+        Assert.All(new[] { ResponseActions.Take, ResponseActions.ConvertToLead, ResponseActions.ConvertToOpportunity, ResponseActions.CreateActivity, ResponseActions.ApplyOptOut }, a => Assert.False(ResponseTransitions.NeedsReason(a)));
+    }
+
+    [Fact]
+    public void A_response_converted_to_a_lead_or_an_opportunity_cannot_be_converted_again()
+    {
+        Assert.False(ResponseTransitions.IsConverted(null, null));
+        Assert.True(ResponseTransitions.IsConverted(Guid.NewGuid(), null));
+        Assert.True(ResponseTransitions.IsConverted(null, Guid.NewGuid()));
     }
 
     [Theory]

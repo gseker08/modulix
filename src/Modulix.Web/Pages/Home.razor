@@ -38,34 +38,44 @@
             </div>
         }
 
-        @* Solda satış hunisi, sağda kullanıcının bugünkü işleri: aynı veri iki grafikle yinelenmez. *@
-        @if (stages.Count > 0 || showToday)
-        {
-            <div class="chart-grid">
-                @if (stages.Count > 0)
-                {
-                    <section class="chart-card">
-                        <h2>@Texts.Get("home.funnel.title")</h2>
-                        <BarChart Slices="stages" Title="@Texts.Get("home.funnel.chart")" />
-                    </section>
-                }
-                @if (showToday)
-                {
-                    <TodayActivities Items="todayItems" Error="@todayError" Lookups="Lookups" OnSelect="OpenActivities" />
-                }
-            </div>
-        }
     }
 
-    @* İK duyuruları (ADR-0042 bölüm 23a): duyuru okuma izni olan herkese, CRM açık olmasa da. *@
-    @if (ShowAnnouncements)
+    @* Depo kartı varsa: solda geniş depo doluluğu, sağda bugünkü işler; altında huni ve duyurular. Yoksa solda huni, sağda bugünkü işler.
+       Aynı veri iki grafikle yinelenmez. *@
+    @if (WarehouseCard || showToday || stages.Count > 0)
     {
-        <div class="chart-grid">
-            <AnnouncementsTile />
+        <div class="chart-grid @(WarehouseCard ? "home-wide-row" : null)">
+            @if (WarehouseCard)
+            {
+                <WarehouseOccupancyTile OnUnavailable="() => warehouseUnavailable = true" />
+            }
+            else if (stages.Count > 0)
+            {
+                @FunnelCard
+            }
+            @if (showToday)
+            {
+                <TodayActivities Items="todayItems" Error="@todayError" Lookups="Lookups" OnSelect="OpenActivities" />
+            }
         </div>
     }
 
-    @if (!Session.IsModuleEnabled(CrmAccess.ModuleKey) && !ShowAnnouncements)
+    @* İK duyuruları (ADR-0042 bölüm 23a): duyuru okuma izni olan herkese, CRM açık olmasa da. *@
+    @if (ShowAnnouncements || (WarehouseCard && stages.Count > 0))
+    {
+        <div class="chart-grid">
+            @if (WarehouseCard && stages.Count > 0)
+            {
+                @FunnelCard
+            }
+            @if (ShowAnnouncements)
+            {
+                <AnnouncementsTile />
+            }
+        </div>
+    }
+
+    @if (!Session.IsModuleEnabled(CrmAccess.ModuleKey) && !ShowAnnouncements && !WarehouseCard)
     {
         <p>@Texts.Get("home.noModule")</p>
     }
@@ -84,6 +94,19 @@
     private string? todayError;
     private bool showToday;
     private bool loaded;
+    private bool warehouseUnavailable;
+
+    // Sunucu doluluğu yalnız tesis, lokasyon ve hareket okuma izinleri birlikteyken hesaplar; eksikse istek atılmaz.
+    private bool CanSeeWarehouse => Session.IsModuleEnabled(WarehouseAccess.ModuleKey) && Session.Can(WarehouseAccess.FacilitiesRead)
+        && Session.Can(WarehouseAccess.LocationsRead) && Session.Can(WarehouseAccess.MovementsRead);
+
+    // Tesis ya da doluluk verisi yoksa kart çizilmez ve sayfa depo kartsız düzene döner.
+    private bool WarehouseCard => CanSeeWarehouse && !warehouseUnavailable;
+
+    private RenderFragment FunnelCard => @<section class="chart-card">
+        <h2>@Texts.Get("home.funnel.title")</h2>
+        <BarChart Slices="stages" Title="@Texts.Get("home.funnel.chart")" />
+    </section>;
 
     private string Greeting => Session.User?.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } name
         ? Texts.Get("home.greeting", name)
@@ -135,9 +158,10 @@
             var perStage = await Task.WhenAll(values.Select(async v =>
                 (Value: v, Result: await Api.GetAsync<CrmPage<object>>(
                     $"/api/crm/opportunities?stage={Uri.EscapeDataString(v.Key)}&pageSize=1"))));
-            stages = perStage
-                .Where(s => s.Result.Value is { TotalCount: > 0 } || s.Value.Active)
-                .Select(s => new ChartSlice(s.Value.Label, s.Result.Value?.TotalCount ?? 0))
+            var shown = perStage.Where(s => s.Result.Value is { TotalCount: > 0 } || s.Value.Active).ToList();
+            var tones = FunnelTones.For([.. shown.Select(s => s.Value.Category)]);
+            stages = shown
+                .Select((s, i) => new ChartSlice(s.Value.Label, s.Result.Value?.TotalCount ?? 0, tones[i]))
                 .ToList();
             if (stages.All(s => s.Value == 0))
             {

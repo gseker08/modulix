@@ -166,6 +166,14 @@ internal static class FilterValue
 {
     public static Guid? Id(string value) => Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
 
+    /// <summary>Virgülle ayrılmış kimlikler (toplu görünürlük sorgusu); biri bile geçersizse null.</summary>
+    public static List<Guid>? Ids(string value)
+    {
+        var parts = value.Split(',');
+        var ids = parts.Select(Id).OfType<Guid>().ToList();
+        return ids.Count == parts.Length ? ids : null;
+    }
+
     /// <summary>"me" isteği yapan kullanıcıdır; aksi halde kullanıcı kimliği beklenir.</summary>
     public static Guid? User(string value, CrmStoreContext context) =>
         string.Equals(value, "me", StringComparison.OrdinalIgnoreCase) ? context.CurrentUserId : Id(value);

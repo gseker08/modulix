@@ -82,7 +82,8 @@ internal sealed class CampaignReports(IRecordPipeline pipeline, MarketingStoreCo
 
         var leadResponses = await data.Set<CampaignResponse>().AsNoTracking().Where(r => ids.Contains(r.CampaignId) && r.LeadId != null)
             .Select(r => new { r.CampaignId, r.TargetId }).ToListAsync(cancellationToken);
-        var firstTouch = await FirstTouchAsync(leadResponses.Select(l => l.TargetId).Distinct().ToList(), cancellationToken);
+        // Kayıtsız kişinin hedefi yoktur (Guid.Empty): ilk temas aranmaz.
+        var firstTouch = await FirstTouchAsync(leadResponses.Select(l => l.TargetId).Where(t => t != Guid.Empty).Distinct().ToList(), cancellationToken);
 
         var rows = new List<CampaignReportRow>();
         foreach (var c in campaigns)

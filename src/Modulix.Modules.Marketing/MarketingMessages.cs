@@ -473,8 +473,26 @@ internal static class MarketingMessages
         public static ServerMessage NotFound =>
             ServerMessage.Of("marketing.server.response-service.not-found", "Yanıt bulunamadı.");
 
-        public static ServerMessage AlreadyLead =>
-            ServerMessage.Of("marketing.server.response-service.already-lead", "Bu yanıt zaten bir müşteri adayına bağlı.");
+        public static ServerMessage AlreadyConverted =>
+            ServerMessage.Of("marketing.server.response-service.already-converted", "Bu yanıt daha önce dönüştürüldü.");
+
+        public static ServerMessage OpportunityNeedsCompany =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-needs-company", "Fırsat yalnızca firma ya da kişi yanıtından açılır; önce müşteri adayına dönüştürün.");
+
+        public static ServerMessage CompanyRequired =>
+            ServerMessage.Of("marketing.server.response-service.company-required", "Fırsat için firma seçin.");
+
+        public static ServerMessage CompanyNotFound =>
+            ServerMessage.Of("marketing.server.response-service.company-not-found", "Firma bulunamadı ya da görme yetkiniz yok.");
+
+        public static ServerMessage OpportunityModuleMissing =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-module-missing", "Fırsat açılamıyor: bu firmada fırsat modülü kurulu değil.");
+
+        public static ServerMessage OpportunityModuleClosed =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-module-closed", "Fırsat açılamıyor: bu firmada fırsat modülü kapalı ya da salt okunur.");
+
+        public static ServerMessage OpportunityOpenFailed =>
+            ServerMessage.Of("marketing.server.response-service.opportunity-open-failed", "Fırsat açılamadı.");
 
         public static ServerMessage ActivityExists =>
             ServerMessage.Of("marketing.server.response-service.activity-exists", "Bu yanıt için zaten bir aktivite açıldı.");
@@ -502,6 +520,42 @@ internal static class MarketingMessages
 
         public static ServerMessage CampaignOrDeliveryMissing =>
             ServerMessage.Of("marketing.server.response-service.campaign-or-delivery-missing", "Kampanya ya da ileti bulunamadı.");
+
+        public static ServerMessage CampaignRequired =>
+            ServerMessage.Of("marketing.server.response-service.campaign-required", "Kampanya zorunludur.");
+
+        public static ServerMessage ChannelRequired =>
+            ServerMessage.Of("marketing.server.response-service.channel-required", "Kanal zorunludur.");
+
+        public static ServerMessage ChannelInvalid =>
+            ServerMessage.Of("marketing.server.response-service.channel-invalid", "Kanal geçersiz.");
+
+        public static ServerMessage ResponderRequired =>
+            ServerMessage.Of("marketing.server.response-service.responder-required", "Yanıt veren zorunludur.");
+
+        public static ServerMessage ResponderNotFound =>
+            ServerMessage.Of("marketing.server.response-service.responder-not-found", "Yanıt veren kayıt bulunamadı ya da görme yetkiniz yok.");
+
+        public static ServerMessage GuestNameRequired =>
+            ServerMessage.Of("marketing.server.response-service.guest-name-required", "Soyad ya da firma adı zorunludur.");
+
+        public static ServerMessage GuestContactRequired =>
+            ServerMessage.Of("marketing.server.response-service.guest-contact-required", "E-posta ya da telefon zorunludur.");
+
+        public static ServerMessage EmailInvalid =>
+            ServerMessage.Of("marketing.server.response-service.email-invalid", "E-posta adresi geçersiz.");
+
+        public static ServerMessage PhoneInvalid =>
+            ServerMessage.Of("marketing.server.response-service.phone-invalid", "Telefon numarası geçersiz.");
+
+        public static ServerMessage TooLong(int max) =>
+            ServerMessage.Of("marketing.server.response-service.too-long", "En fazla {0} karakter olabilir.", max);
+
+        public static ServerMessage SourceActivityNotFound =>
+            ServerMessage.Of("marketing.server.response-service.source-activity-not-found", "Etkinlik bu kampanyada bulunamadı.");
+
+        public static ServerMessage OptOutNeedsDelivery =>
+            ServerMessage.Of("marketing.server.response-service.opt-out-needs-delivery", "Bu yanıtta adres yok; yanıtı ilgili iletiye bağlayarak kaydedin ya da çıkışı iletişim tercihleri ekranından uygulayın.");
     }
 
     /// <summary>Kampanya raporları.</summary>
