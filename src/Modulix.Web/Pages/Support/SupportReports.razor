@@ -1,4 +1,5 @@
 @page "/destek/raporlar"
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionState Session
 @inject CrmLookups Lookups
@@ -6,94 +7,177 @@
 <PageTitle>@Texts.Get("support.reports.title") · Modulix</PageTitle>
 
 <AuthGate Module="@SupportAccess.ModuleKey" Permission="@SupportAccess.ReportsRead">
-    <PageHeader Title="@Texts.Get("support.reports.title")" Icon="list" SubtitleMarkup="@Texts.Strong("support.reports.intro", Texts.Get("support.reports.introOpened"))">
-        <a class="btn btn-outline-secondary" href="destek/sikayetler">@Texts.Get("nav.app.support.complaints")</a>
+    <PageHeader Title="@Texts.Get("support.reports.title")" Icon="chart-column" SubtitleMarkup="@Texts.Strong("support.reports.introShort")">
+        <SubtitleAction>
+            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => showHelp = true"><AppIcon Name="info" Size="16" /> @Texts.Get("support.reports.howCalculated")</button>
+        </SubtitleAction>
     </PageHeader>
 
-    <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault aria-label="@Texts.Get("support.reports.filters")">
-        <label class="visually-hidden" for="rp-from">@Texts.Get("support.reports.from")</label>
-        <input id="rp-from" type="date" class="form-control form-control-sm filter-select" @bind="from" />
-        <label class="visually-hidden" for="rp-to">@Texts.Get("support.reports.to")</label>
-        <input id="rp-to" type="date" class="form-control form-control-sm filter-select" @bind="to" />
-        <label class="visually-hidden" for="rp-gran">@Texts.Get("support.reports.granularity")</label>
-        <select id="rp-gran" class="form-select form-select-sm filter-select" @bind="granularity">
-            @foreach (var g in new[] { "day", "week", "month" }) { <option value="@g">@ReportLabels.Granularity(g)</option> }
-        </select>
-        <label class="visually-hidden" for="rp-type">@Texts.Get("common.field.kind")</label>
-        <select id="rp-type" class="form-select form-select-sm filter-select" @bind="typeKey">
-            <option value="">@Texts.Get("crm.act.allTypes")</option>
-            @foreach (var t in Lookups.Choices(SupportLabels.TicketTypeList)) { <option value="@t.Key">@t.Label</option> }
-        </select>
-        <label class="visually-hidden" for="rp-priority">@Texts.Get("crm.leads.col.priority")</label>
-        <select id="rp-priority" class="form-select form-select-sm filter-select" @bind="priority">
-            <option value="">@Texts.Get("crm.act.allPriorities")</option>
-            @foreach (var p in SupportLabels.Priorities) { <option value="@p.Key">@p.Label</option> }
-        </select>
-        <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@busy">@Texts.Get("support.reports.load")</button>
-    </form>
+    <Modal Open="showHelp" Title="@Texts.Get("support.reports.howCalculated")" OnClose="() => showHelp = false">
+        <p>@Texts.Strong("support.reports.intro", Texts.Get("support.reports.introOpened"))</p>
+        <p>@Texts.Get("support.reports.comparisonHelp")</p>
+        <p>@Texts.Get("support.reports.backlogHelp")</p>
+        <p>@Texts.Strong("support.reports.timesHelp", Texts.Get("support.reports.calendarTime"), Texts.Get("support.reports.businessTime"))</p>
+        <p>@Texts.Get("support.reports.slaHelp")</p>
+        <p>@Texts.Get("support.reports.comments")</p>
+    </Modal>
+
+    <div class="list-toolbar" role="group" aria-label="@Texts.Get("support.reports.filters")">
+        <div class="segmented segmented-neutral" role="group" aria-label="@Texts.Get("support.reports.period")">
+            @foreach (var key in Presets)
+            {
+                <button type="button" class="chip @(preset == key ? "active" : null)" aria-pressed="@(preset == key ? "true" : "false")" @onclick="() => SelectPresetAsync(key)">@PresetLabel(key)</button>
+            }
+        </div>
+        @if (preset == Custom)
+        {
+            <label class="visually-hidden" for="rp-from">@Texts.Get("support.reports.from")</label>
+            <input id="rp-from" type="date" class="form-control form-control-sm filter-select w-auto" @bind="from" @bind:after="LoadAsync" />
+            <label class="visually-hidden" for="rp-to">@Texts.Get("support.reports.to")</label>
+            <input id="rp-to" type="date" class="form-control form-control-sm filter-select w-auto" @bind="to" @bind:after="LoadAsync" />
+        }
+        <FilterToggle @bind-Open="filtersOpen" Count="FilterCount" />
+        @if (report is not null)
+        {
+            <a class="btn btn-ghost" href="api/support/reports/overview/export?@loadedQuery" download="destek-raporu.csv"><AppIcon Name="download" Size="16" /> @Texts.Get("support.reports.export")</a>
+        }
+        @* Dönem metni ile yenile düğmesi birlikte sarar, sağda kalır. *@
+        <span class="d-inline-flex align-items-center gap-2 ms-auto">
+            @if (report is not null)
+            {
+                <span class="small text-muted" role="status">
+                    @Date(report.Meta.From) – @Date(report.Meta.To) · @Texts.Get("support.reports.generatedAt", CrmLabels.Time(report.Meta.GeneratedAt))
+                </span>
+            }
+            <IconAction Icon="refresh" Label="@Texts.Get("support.reports.refresh")" OnClick="LoadAsync" aria-busy="@(busy ? "true" : "false")" />
+        </span>
+    </div>
+
+    @if (filtersOpen || FilterCount > 0)
+    {
+        <div class="filters">
+            <label class="visually-hidden" for="rp-type">@Texts.Get("common.field.kind")</label>
+            <select id="rp-type" class="form-select form-select-sm filter-select" @bind="typeKey" @bind:after="LoadAsync">
+                <option value="">@Texts.Get("crm.act.allTypes")</option>
+                @foreach (var t in Lookups.Choices(SupportLabels.TicketTypeList)) { <option value="@t.Key">@t.Label</option> }
+            </select>
+            <label class="visually-hidden" for="rp-priority">@Texts.Get("crm.leads.col.priority")</label>
+            <select id="rp-priority" class="form-select form-select-sm filter-select" @bind="priority" @bind:after="LoadAsync">
+                <option value="">@Texts.Get("crm.act.allPriorities")</option>
+                @foreach (var p in SupportLabels.Priorities) { <option value="@p.Key">@p.Label</option> }
+            </select>
+        </div>
+    }
 
     <Notice Text="@error" Failed="true" />
 
-    @if (report is null && error is null)
+    @if (report is null)
     {
-        <LoadingState />
+        @if (error is null)
+        {
+            <LoadingState />
+        }
     }
-    else if (report is not null)
+    else
     {
-        <p class="small text-muted" role="status">
-            @report.Meta.From.ToString("dd.MM.yyyy") – @report.Meta.To.ToString("dd.MM.yyyy") · @Texts.Strong("support.reports.ticketCount", report.Meta.TicketCount.ToString()) · @ReportLabels.Granularity(report.Meta.Granularity) · @Texts.Get("support.reports.generatedAt", CrmLabels.Time(report.Meta.GeneratedAt))
-        </p>
         @if (report.Meta.Truncated)
         {
             <div class="alert alert-warning" role="alert">@Texts.Get("support.reports.truncated")</div>
         }
 
+        <div class="kpi-strip compact kpi-metrics">
+            @foreach (var kpi in Kpis())
+            {
+                <button type="button" class="kpi-item kpi-metric @(tabs.Active == kpi.Tab ? "active" : null)" aria-pressed="@(tabs.Active == kpi.Tab ? "true" : "false")" @onclick="() => tabs.Select(kpi.Tab)">
+                    <span class="kpi-item-label">@kpi.Label</span>
+                    <strong>@kpi.Value</strong>
+                    @if (kpi.Detail is not null)
+                    {
+                        <small>@kpi.Detail</small>
+                    }
+                    @if (kpi.Change is { } change)
+                    {
+                        <small class="kpi-trend @change.Tone">
+                            <b>@if (change.Icon is not null) { <AppIcon Name="@change.Icon" Size="12" /> } @change.Text</b>
+                            @Texts.Get("support.reports.change.versus", PeriodDays)
+                        </small>
+                    }
+                </button>
+            }
+        </div>
+
         <TabBar Tabs="TabsItems" State="tabs" Label="@Texts.Get("common.reportSections")" Changed="_ => StateHasChanged()" />
 
         <TabPanel State="tabs" Key="hacim">
-            <section aria-labelledby="rp-volume"><h2 id="rp-volume">@Texts.Get("support.reports.volume")</h2>
-                <p>@Texts.Get("support.reports.openedInPeriod") <strong><a href="@ReportLabels.Drill(report.Volume.DrillDown)">@report.Volume.Total</a></strong></p>
-                @{ var max = Math.Max(1, report.Volume.Series.Max(p => p.Created)); }
-                <div class="table-frame">
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("support.reports.seriesCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("support.reports.col.bucketStart", ReportLabels.Granularity(report.Meta.Granularity))</th><th scope="col">@Texts.Get("support.reports.col.opened")</th><th scope="col">@Texts.Get("support.reports.col.distribution")</th></tr></thead>
-                        <tbody>
-                            @foreach (var point in report.Volume.Series)
+            <section class="chart-card" aria-labelledby="rp-volume">
+                <div class="chart-card-head">
+                    <h2 id="rp-volume">@Texts.Get("support.reports.openedTitle")</h2>
+                    <div class="chart-card-actions">
+                        <div class="segmented segmented-neutral segmented-small" role="group" aria-label="@Texts.Get("support.reports.granularity")">
+                            @foreach (var g in new[] { "day", "week", "month" })
                             {
-                                <tr><td data-label="@Texts.Get("support.reports.from")">@point.Bucket.ToString("dd.MM.yyyy")</td><td data-label="@Texts.Get("support.reports.col.opened")">@point.Created</td><td data-label="@Texts.Get("support.reports.col.distribution")"><progress value="@point.Created" max="@max" aria-label="@Texts.Get("support.reports.tickets", point.Created)"></progress></td></tr>
+                                <button type="button" class="chip @(granularity == g ? "active" : null)" aria-pressed="@(granularity == g ? "true" : "false")" @onclick="() => SelectGranularityAsync(g)">@ReportLabels.Granularity(g)</button>
                             }
-                        </tbody>
-                    </table>
+                        </div>
+                        <div class="segmented segmented-neutral segmented-small" role="group" aria-label="@Texts.Get("support.reports.viewAs")">
+                            <button type="button" class="chip @(asTable ? null : "active")" aria-pressed="@(asTable ? "false" : "true")" @onclick="() => asTable = false">@Texts.Get("support.reports.asChart")</button>
+                            <button type="button" class="chip @(asTable ? "active" : null)" aria-pressed="@(asTable ? "true" : "false")" @onclick="() => asTable = true">@Texts.Get("support.reports.asTable")</button>
+                        </div>
+                    </div>
                 </div>
-                <div class="form-grid">
-                    <div class="span-3"><h3 class="h6">@Texts.Get("support.reports.byStatus")</h3><ul class="plain-list">@foreach (var c in report.Volume.ByStatus) { <li><a href="@ReportLabels.Drill(c.DrillDown)">@SupportLabels.Label(SupportLabels.Statuses, c.Key)</a>: @c.Count</li> }</ul></div>
-                    <div class="span-3"><h3 class="h6">@Texts.Get("support.reports.byType")</h3><ul class="plain-list">@foreach (var c in report.Volume.ByType) { <li><a href="@ReportLabels.Drill(c.DrillDown)">@Lookups.Label(SupportLabels.TicketTypeList, c.Key)</a>: @c.Count</li> }</ul></div>
-                    <div class="span-3"><h3 class="h6">@Texts.Get("support.reports.byChannel")</h3><ul class="plain-list">@foreach (var c in report.Volume.ByChannel) { <li><a href="@ReportLabels.Drill(c.DrillDown)">@SupportLabels.Label(SupportLabels.Channels, c.Key)</a>: @c.Count</li> }</ul></div>
-                    <div class="span-3"><h3 class="h6">@Texts.Get("support.reports.byPriority")</h3><ul class="plain-list">@foreach (var c in report.Volume.ByPriority) { <li><a href="@ReportLabels.Drill(c.DrillDown)">@SupportLabels.Label(SupportLabels.Priorities, c.Key)</a>: @c.Count</li> }</ul></div>
-                </div>
+                @if (report.Volume.Total == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("support.reports.noTickets")" />
+                }
+                else if (asTable)
+                {
+                    var max = Math.Max(1, report.Volume.Series.Max(p => p.Created));
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <caption class="visually-hidden">@Texts.Get("support.reports.seriesCaption")</caption>
+                            <thead><tr><th scope="col">@Texts.Get("support.reports.col.bucketStart", ReportLabels.Granularity(report.Meta.Granularity))</th><th scope="col">@Texts.Get("support.reports.col.opened")</th><th scope="col">@Texts.Get("support.reports.col.distribution")</th></tr></thead>
+                            <tbody>
+                                @foreach (var point in report.Volume.Series)
+                                {
+                                    <tr><td data-label="@Texts.Get("support.reports.from")">@Date(point.Bucket)</td><td data-label="@Texts.Get("support.reports.col.opened")"><a href="@ReportLabels.Drill(point.DrillDown)">@point.Created</a></td><td data-label="@Texts.Get("support.reports.col.distribution")"><progress value="@point.Created" max="@max" aria-label="@Texts.Get("support.reports.tickets", point.Created)"></progress></td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <ColumnChart Dense="true" Title="@Texts.Get("support.reports.seriesCaption")" Items="SeriesColumns()" />
+                    <p class="small text-muted mt-2 mb-0">@Texts.Get("support.reports.chartHelp")</p>
+                }
             </section>
+
+            @if (report.Volume.Total > 0)
+            {
+                <div class="chart-grid chart-grid-4">
+                    @foreach (var group in Distributions())
+                    {
+                        <section class="chart-card">
+                            <h2>@group.Title</h2>
+                            <BarList Title="@group.Title" Total="report.Volume.Total" Items="group.Items" />
+                        </section>
+                    }
+                </div>
+            }
         </TabPanel>
 
         <TabPanel State="tabs" Key="birikim">
-            <section aria-labelledby="rp-backlog"><h2 id="rp-backlog">@Texts.Get("support.reports.backlog")</h2>
-                <p class="small text-muted">@Texts.Get("support.reports.backlogHelp")</p>
-                <p>@Texts.Strong("support.reports.backlogOpen", report.Backlog.Open.ToString()) · @Texts.Get("support.reports.backlogUnassigned", report.Backlog.Unassigned) · @Texts.Get("support.reports.oldest", report.Backlog.OldestDays is { } oldest ? Texts.Get("support.reports.days", oldest.ToString("0.#")) : "—")</p>
-                <div class="table-frame">
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("support.reports.backlogCaption")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("support.tickets.col.age")</th><th scope="col">@Texts.Get("support.tickets.col.ticket")</th></tr></thead>
-                        <tbody>@foreach (var b in report.Backlog.Buckets) { <tr><td data-label="@Texts.Get("support.tickets.col.age")">@b.Label</td><td data-label="@Texts.Get("support.tickets.col.ticket")"><a href="@ReportLabels.Drill(b.DrillDown)">@b.Count</a></td></tr> }</tbody>
-                    </table>
-                </div>
+            <section class="chart-card" aria-labelledby="rp-backlog">
+                <h2 id="rp-backlog">@Texts.Get("support.reports.backlog")</h2>
+                <p>@Texts.Strong("support.reports.backlogOpen", report.Backlog.Open.ToString()) · @Texts.Get("support.reports.backlogUnassigned", report.Backlog.Unassigned) · @Texts.Get("support.reports.oldest", OldestText)</p>
+                <BarList Title="@Texts.Get("support.reports.backlogCaption")" Total="report.Backlog.Open"
+                         Items="@([.. report.Backlog.Buckets.Select(b => new BarList.Item(b.Label, b.Count, ReportLabels.Drill(b.DrillDown)))])" />
+                <p class="small text-muted mt-2 mb-0">@Texts.Get("support.reports.backlogHelp")</p>
             </section>
         </TabPanel>
 
         <TabPanel State="tabs" Key="sure">
-            <section aria-labelledby="rp-times"><h2 id="rp-times">@Texts.Get("support.reports.times")</h2>
-                <p class="small text-muted">
-                    @Texts.Strong("support.reports.timesHelp", Texts.Get("support.reports.calendarTime"), Texts.Get("support.reports.businessTime"))
-                </p>
+            <section aria-labelledby="rp-times"><h2 id="rp-times" class="visually-hidden">@Texts.Get("support.reports.times")</h2>
                 <div class="table-frame">
                     <table class="table record-table">
                         <caption class="visually-hidden">@Texts.Get("support.reports.timesCaption")</caption>
@@ -117,46 +201,71 @@
         </TabPanel>
 
         <TabPanel State="tabs" Key="sla">
-            <section aria-labelledby="rp-sla"><h2 id="rp-sla">@Texts.Get("support.reports.sla")</h2>
-                <p class="small text-muted">@Texts.Get("support.reports.slaHelp")</p>
-                <div class="table-frame">
-                    <table class="table record-table">
-                        <caption class="visually-hidden">@Texts.Get("support.reports.sla")</caption>
-                        <thead><tr><th scope="col">@Texts.Get("support.reports.col.metric")</th><th scope="col">@Texts.Get("support.reports.col.met")</th><th scope="col">@Texts.Get("support.reports.col.missed")</th><th scope="col">@Texts.Get("support.reports.col.breached")</th><th scope="col">@Texts.Get("support.reports.col.decided")</th><th scope="col">@Texts.Get("support.reports.col.compliance")</th><th scope="col">@Texts.Get("support.reports.col.inProgress")</th><th scope="col">@Texts.Get("common.cancel")</th></tr></thead>
-                        <tbody>
-                            @foreach (var s in report.Sla)
-                            {
-                                <tr><td data-label="@Texts.Get("support.reports.col.metric")">@ReportLabels.Metric(s.Metric)</td><td data-label="@Texts.Get("support.reports.col.met")">@s.Counts.Met</td><td data-label="@Texts.Get("support.reports.col.missed")">@s.Counts.Missed</td>
-                                    <td data-label="@Texts.Get("support.reports.col.breached")">@s.Counts.Breached</td><td data-label="@Texts.Get("support.reports.col.decided")">@s.Counts.Decided</td>
-                                    <td data-label="@Texts.Get("support.reports.col.compliance")"><strong>@ReportLabels.Percent(s.CompliancePercent)</strong> <small class="text-muted">(@s.Counts.Met / @s.Counts.Decided)</small></td>
-                                    <td data-label="@Texts.Get("support.reports.col.inProgress")">@s.Counts.InProgress</td><td data-label="@Texts.Get("common.cancel")">@s.Counts.Cancelled</td></tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-                <a class="small" href="@ReportLabels.Drill(report.Sla[0].DrillDown)">@Texts.Get("support.reports.breachedOpen")</a>
-            </section>
+            <div class="chart-grid">
+                @foreach (var s in report.Sla)
+                {
+                    var c = s.Counts;
+                    // Çubuk yalnız sonuçlanmışları gösterir; dolu kısım uyum yüzdesiyle örtüşür.
+                    var total = c.Met + c.Missed + c.Breached;
+                    <section class="chart-card">
+                        <div class="chart-card-head">
+                            <h2>@ReportLabels.Metric(s.Metric)</h2>
+                            <a class="btn btn-ghost btn-sm" href="@ReportLabels.Drill(s.DrillDown)">@Texts.Get("support.reports.breachedOpen") <AppIcon Name="arrow-up-right" Size="14" /></a>
+                        </div>
+                        <p class="chart-figure mb-0"><strong>@ReportLabels.Percent(s.CompliancePercent)</strong> <span class="text-muted">@Texts.Get("support.reports.onTarget", c.Met, c.Decided)</span></p>
+                        <div class="stack-bar" aria-hidden="true">
+                            <i class="chart-bg-c0" style="width:@Share(c.Met, total)"></i>
+                            <i class="chart-bg-c2" style="width:@Share(c.Missed, total)"></i>
+                            <i class="chart-bg-c4" style="width:@Share(c.Breached, total)"></i>
+                        </div>
+                        <p class="stack-legend">
+                            <span><i class="chart-dot chart-bg-c0" aria-hidden="true"></i>@Texts.Get("support.reports.col.met") <strong>@c.Met</strong></span>
+                            <span><i class="chart-dot chart-bg-c2" aria-hidden="true"></i>@Texts.Get("support.reports.col.missed") <strong>@c.Missed</strong></span>
+                            <span><i class="chart-dot chart-bg-c4" aria-hidden="true"></i>@Texts.Get("support.reports.col.breached") <strong>@c.Breached</strong></span>
+                            <span>@Texts.Get("support.reports.col.inProgress") <strong>@c.InProgress</strong></span>
+                            <span>@Texts.Get("common.cancel") <strong>@c.Cancelled</strong></span>
+                        </p>
+                    </section>
+                }
+            </div>
+            <p class="small text-muted mt-2">@Texts.Get("support.reports.slaHelp")</p>
         </TabPanel>
 
         <TabPanel State="tabs" Key="memnuniyet">
-            <section aria-labelledby="rp-csat"><h2 id="rp-csat">@Texts.Get("support.reports.csat")</h2>
-                @if (report.Csat.SmallSample)
-                {
-                    <div class="alert alert-warning" role="status">@Texts.Get("support.reports.smallSample", report.Csat.Answered)</div>
-                }
-                <p>
-                    @(report.Csat.NotSent > 0 ? Texts.Strong("support.reports.sentWithFailed", report.Csat.Sent.ToString(), report.Csat.NotSent.ToString()) : Texts.Strong("support.reports.sent", report.Csat.Sent.ToString())) · @Texts.Strong("support.reports.answered", report.Csat.Answered.ToString())
-                    · @Texts.Strong("support.reports.responseRate", ReportLabels.Percent(report.Csat.ResponseRatePercent)) · @Texts.Strong("support.reports.averageRating", report.Csat.AverageRating is { } avg ? avg.ToString("0.##") : "—")
-                    · @Texts.Get("support.reports.lowRating") <a href="@ReportLabels.Drill(report.Csat.DrillDown)">@report.Csat.Low</a>
-                </p>
-                <ul class="plain-list">@foreach (var d in report.Csat.Distribution) { <li>@Texts.Get("support.reports.ratingCount", d.Key, d.Count)</li> }</ul>
-                <p class="small text-muted">@Texts.Get("support.reports.comments")</p>
-            </section>
+            @if (report.Csat.SmallSample)
+            {
+                <div class="alert alert-warning" role="status">@Texts.Get("support.reports.smallSample", report.Csat.Answered)</div>
+            }
+            <div class="chart-grid">
+                <section class="chart-card">
+                    <h2>@Texts.Get("support.reports.ratingDistribution")</h2>
+                    <BarList Title="@Texts.Get("support.reports.ratingDistribution")" Total="report.Csat.Answered"
+                             Items="@([.. report.Csat.Distribution.Reverse().Select(d => new BarList.Item(Texts.Get("support.reports.stars", d.Key), d.Count))])" />
+                </section>
+                <section class="chart-card">
+                    <h2>@Texts.Get("support.reports.surveySummary")</h2>
+                    <p class="chart-figure mb-0"><strong>@Rating(report.Csat.AverageRating)</strong> <span class="text-muted">@Texts.Get("support.reports.averageOf", report.Csat.Answered)</span></p>
+                    <div class="stack-bar" aria-hidden="true"><i class="chart-bg-c0" style="width:@Share(report.Csat.ResponseRatePercent ?? 0, 100)"></i></div>
+                    <p class="stack-legend">
+                        <span>@(report.Csat.NotSent > 0 ? Texts.Strong("support.reports.sentWithFailed", report.Csat.Sent.ToString(), report.Csat.NotSent.ToString()) : Texts.Strong("support.reports.sent", report.Csat.Sent.ToString()))</span>
+                        <span>@Texts.Strong("support.reports.answered", report.Csat.Answered.ToString())</span>
+                        <span>@Texts.Strong("support.reports.responseRate", ReportLabels.Percent(report.Csat.ResponseRatePercent))</span>
+                        <span>@Texts.Get("support.reports.lowRating") <a href="@ReportLabels.Drill(report.Csat.DrillDown)">@report.Csat.Low</a></span>
+                    </p>
+                </section>
+            </div>
+            <p class="small text-muted mt-2">@Texts.Get("support.reports.comments")</p>
         </TabPanel>
     }
 </AuthGate>
 
 @code {
+    private const string Custom = "custom";
+
+    private static readonly string[] Presets = ["today", "7d", "30d", "month", "lastMonth", "year", Custom];
+
+    private sealed record Kpi(string Tab, string Label, string Value, string? Detail, ReportChange? Change);
+
     private readonly TabState tabs = new("hacim");
 
     private IReadOnlyList<TabItem> TabsItems =>
@@ -171,14 +280,30 @@
     private ReportOverviewDto? report;
     private string? error;
     private bool busy;
-    private DateOnly from = DateOnly.FromDateTime(DateTime.Today.AddDays(-29));
-    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+    private bool showHelp;
+    private bool asTable;
+    private bool filtersOpen;
+    private int sequence;
+    private string loadedQuery = string.Empty;
+    private string preset = "30d";
+    private DateOnly? from;
+    private DateOnly? to;
     private string granularity = "day";
     private string typeKey = string.Empty;
     private string priority = string.Empty;
 
+    private int FilterCount => (typeKey.Length > 0 ? 1 : 0) + (priority.Length > 0 ? 1 : 0);
+
+    private int PeriodDays => report!.Meta.To.DayNumber - report.Meta.From.DayNumber + 1;
+
+    private string OldestText => report!.Backlog.OldestDays is { } oldest ? Texts.Get("support.reports.days", oldest.ToString("0.#", Regional.Numbers)) : "—";
+
+    /// <summary>Rapor günleri Türkiye saatine göredir (sabit UTC+3).</summary>
+    private static DateOnly Today => DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3)).DateTime);
+
     protected override async Task OnInitializedAsync()
     {
+        (from, to) = Range(preset);
         await Session.EnsureLoadedAsync();
         if (Session.Can(SupportAccess.ReportsRead))
         {
@@ -187,23 +312,164 @@
         }
     }
 
+    private static (DateOnly From, DateOnly To) Range(string key)
+    {
+        var today = Today;
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        return key switch
+        {
+            "today" => (today, today),
+            "7d" => (today.AddDays(-6), today),
+            "month" => (monthStart, today),
+            "lastMonth" => (monthStart.AddMonths(-1), monthStart.AddDays(-1)),
+            "year" => (new DateOnly(today.Year, 1, 1), today),
+            _ => (today.AddDays(-29), today),
+        };
+    }
+
+    private static string PresetLabel(string key) => key switch
+    {
+        "today" => Texts.Get("support.reports.preset.today"),
+        "7d" => Texts.Get("support.reports.preset.days", 7),
+        "30d" => Texts.Get("support.reports.preset.days", 30),
+        "month" => Texts.Get("support.reports.preset.month"),
+        "lastMonth" => Texts.Get("support.reports.preset.lastMonth"),
+        "year" => Texts.Get("support.reports.preset.year"),
+        _ => Texts.Get("support.reports.preset.custom"),
+    };
+
+    private async Task SelectPresetAsync(string key)
+    {
+        preset = key;
+        // Özel aralık görünen tarihlerle başlar; tarih değişene kadar yeniden yüklenmez.
+        if (key != Custom)
+        {
+            (from, to) = Range(key);
+            await LoadAsync();
+        }
+    }
+
+    private async Task SelectGranularityAsync(string key)
+    {
+        granularity = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (from is not { } start || to is not { } end)
+        {
+            return;
+        }
+
+        var current = ++sequence;
+        busy = true;
+        var parts = new List<string> { $"from={start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}", $"to={end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}", $"granularity={granularity}" };
+        if (typeKey.Length > 0) { parts.Add($"typeKey={Uri.EscapeDataString(typeKey)}"); }
+        if (priority.Length > 0) { parts.Add($"priority={Uri.EscapeDataString(priority)}"); }
+        var query = string.Join('&', parts);
+        var result = await Api.GetAsync<ReportOverviewDto>($"/api/support/reports/overview?{query}");
+
+        // Geç gelen eski yanıt yeni seçimin üstüne yazılmaz; yüklenirken eski rapor ekranda kalır.
+        if (current != sequence)
+        {
+            return;
+        }
+
+        busy = false;
+        error = result.IsSuccess ? null : result.Error;
+        if (result.IsSuccess)
+        {
+            report = result.Value;
+            loadedQuery = query;
+        }
+    }
+
+    private static string Date(DateOnly day) => day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    private static string Rating(double? value) => value is { } v ? v.ToString("0.##", Regional.Numbers) : "—";
+
+    private static string Share(double part, double total) =>
+        (total > 0 ? Math.Clamp(part * 100d / total, 0, 100) : 0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    private IEnumerable<Kpi> Kpis()
+    {
+        var r = report!;
+        var previous = r.Comparison;
+        var resolution = r.Sla.FirstOrDefault(s => s.Metric == "Resolution");
+
+        yield return new("hacim", Texts.Get("support.reports.kpi.opened"), r.Volume.Total.ToString("N0", Regional.Numbers), null,
+            previous is null ? null : CountChange(r.Volume.Total, previous.Created));
+        yield return new("birikim", Texts.Get("support.reports.kpi.backlog"), r.Backlog.Open.ToString("N0", Regional.Numbers),
+            $"{Texts.Get("support.reports.backlogUnassigned", r.Backlog.Unassigned)} · {Texts.Get("support.reports.oldest", OldestText)}", null);
+        yield return new("sure", Texts.Get("support.reports.kpi.firstResponse"), ReportLabels.Minutes(r.Times.FirstResponseCalendar.Median), null,
+            DurationChange(r.Times.FirstResponseCalendar.Median, previous?.FirstResponseMedianMinutes));
+        yield return new("sure", Texts.Get("support.reports.kpi.resolution"), ReportLabels.Minutes(r.Times.ResolutionCalendar.Median), null,
+            DurationChange(r.Times.ResolutionCalendar.Median, previous?.ResolutionMedianMinutes));
+        yield return new("sla", Texts.Get("support.reports.sla"), ReportLabels.Percent(resolution?.CompliancePercent),
+            resolution is null ? null : Texts.Get("support.reports.onTarget", resolution.Counts.Met, resolution.Counts.Decided),
+            PointChange(resolution?.CompliancePercent, previous?.ResolutionCompliancePercent, "support.reports.change.pointsUp", "support.reports.change.pointsDown"));
+        yield return new("memnuniyet", Texts.Get("support.reports.csat"), r.Csat.AverageRating is null ? "—" : $"{Rating(r.Csat.AverageRating)} / 5",
+            $"{Texts.Get("support.reports.answered", r.Csat.Answered)} · {Texts.Get("support.reports.lowRating")} {r.Csat.Low}",
+            PointChange(r.Csat.AverageRating, previous?.AverageRating, "support.reports.change.pointsUp", "support.reports.change.pointsDown"));
+    }
+
+    /// <summary>Talep sayısının artması iyi ya da kötü sayılmaz. Önceki dönem sıfırsa yüzde hesaplanamaz, adet yazılır.</summary>
+    private static ReportChange CountChange(int current, int previous)
+    {
+        var difference = current - previous;
+        var amount = previous > 0
+            ? Texts.Get("support.percent", Math.Round(Math.Abs(difference) * 100d / previous, MidpointRounding.AwayFromZero))
+            : Math.Abs(difference).ToString("N0", Regional.Numbers);
+        return ReportLabels.Change(difference, amount, null, "support.reports.change.up", "support.reports.change.down");
+    }
+
+    private static ReportChange? DurationChange(double? current, double? previous)
+    {
+        if (current is not { } now || previous is not { } before)
+        {
+            return null;
+        }
+
+        var difference = Math.Round(now - before, MidpointRounding.AwayFromZero);
+        return ReportLabels.Change(difference, ReportLabels.Minutes(Math.Abs(difference)), false, "support.reports.change.slower", "support.reports.change.faster");
+    }
+
+    private static ReportChange? PointChange(double? current, double? previous, string upKey, string downKey)
+    {
+        if (current is not { } now || previous is not { } before)
+        {
+            return null;
+        }
+
+        var difference = Math.Round(now - before, 2, MidpointRounding.AwayFromZero);
+        return ReportLabels.Change(difference, Math.Abs(difference).ToString("0.##", Regional.Numbers), true, upKey, downKey);
+    }
+
+    private IReadOnlyList<ColumnChart.Item> SeriesColumns()
+    {
+        var format = report!.Meta.Granularity == "month" ? "MM.yyyy" : "dd.MM";
+        return [.. report.Volume.Series.Select(p => new ColumnChart.Item(
+            p.Bucket.ToString(format, CultureInfo.InvariantCulture), Date(p.Bucket), p.Created, p.Created.ToString("N0", Regional.Numbers), ReportLabels.Drill(p.DrillDown)))];
+    }
+
+    private IEnumerable<(string Title, IReadOnlyList<BarList.Item> Items)> Distributions()
+    {
+        var volume = report!.Volume;
+        IReadOnlyList<BarList.Item> Rows(IReadOnlyList<ReportCountDto> counts, Func<string, string> label) =>
+            [.. counts.Select(c => new BarList.Item(label(c.Key), c.Count, ReportLabels.Drill(c.DrillDown)))];
+
+        yield return (Texts.Get("support.reports.byStatus"), Rows(volume.ByStatus, k => SupportLabels.Label(SupportLabels.Statuses, k)));
+        yield return (Texts.Get("support.reports.byType"), Rows(volume.ByType, k => Lookups.Label(SupportLabels.TicketTypeList, k)));
+        yield return (Texts.Get("support.reports.byChannel"), Rows(volume.ByChannel, k => SupportLabels.Label(SupportLabels.Channels, k)));
+        yield return (Texts.Get("support.reports.byPriority"), Rows(volume.ByPriority, k => SupportLabels.Label(SupportLabels.Priorities, k)));
+    }
+
     private IEnumerable<(string Label, ReportDurationDto Stats)> DurationRows()
     {
         yield return (Texts.Get("support.reports.firstResponseCalendar"), report!.Times.FirstResponseCalendar);
         yield return (Texts.Get("support.reports.firstResponseBusiness"), report.Times.FirstResponseBusiness);
         yield return (Texts.Get("support.reports.resolutionCalendar"), report.Times.ResolutionCalendar);
         yield return (Texts.Get("support.reports.resolutionBusiness"), report.Times.ResolutionBusiness);
-    }
-
-    private async Task LoadAsync()
-    {
-        busy = true;
-        var query = new List<string> { $"from={from:yyyy-MM-dd}", $"to={to:yyyy-MM-dd}", $"granularity={granularity}" };
-        if (typeKey.Length > 0) { query.Add($"typeKey={Uri.EscapeDataString(typeKey)}"); }
-        if (priority.Length > 0) { query.Add($"priority={Uri.EscapeDataString(priority)}"); }
-        var result = await Api.GetAsync<ReportOverviewDto>($"/api/support/reports/overview?{string.Join('&', query)}");
-        busy = false;
-        error = result.IsSuccess ? null : result.Error;
-        if (result.IsSuccess) { report = result.Value; }
     }
 }

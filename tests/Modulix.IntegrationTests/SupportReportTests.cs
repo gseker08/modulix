@@ -5,10 +5,12 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Platform;
 using Modulix.Infrastructure.Identity;
 using Modulix.Infrastructure.Persistence;
+using Modulix.Modules.Support;
 using Modulix.Modules.Support.Lifecycle;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Settings;
@@ -291,6 +293,129 @@ public class SupportReportTests : IClassFixture<ModulixApiFactory>
         await OverviewAsync(manager, "priority=Urgent", HttpStatusCode.UnprocessableEntity);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await manager.GetAsync("/api/support/reports/complaints?minOccurrences=1")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await manager.GetAsync("/api/support/reports/complaints?from=2026-10-10&to=2026-10-01")).StatusCode);
+    }
+
+    // ---- Önceki dönem ve dışa aktarma
+
+    [Fact]
+    public async Task The_overview_compares_with_the_previous_period_of_equal_length_and_exports_the_same_summary_as_audited_csv()
+    {
+        var s = await SetUpAsync();
+        var other = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var lead = await LoginAsync(s.Lead);
+        using var reporter = await LoginAsync(s.Reporter);
+        using var viewer = await LoginAsync(s.Viewer);
+        using var foreign = await LoginAsync(other.Manager);
+        using var foreignLead = await LoginAsync(other.Lead);
+        var calendar = await CreateAsync<SlaCalendarDto>(manager, "sla-calendars", new SaveSlaCalendarRequest(Name: "7/24", IsAlwaysOpen: true));
+        await CreateAsync<SlaPolicyDto>(manager, "sla-policies", new SaveSlaPolicyRequest(Name: "Varsayılan", IsDefault: true, FirstResponseMinutes: 60, ResolutionMinutes: 480, CalendarId: calendar.Id));
+        var now = DateTimeOffset.UtcNow;
+
+        var current = await TicketAsync(lead, s, "Güncel dönem talebi");
+        var earlier = await WorkAsync(lead, await TicketAsync(lead, s, "Önceki dönem talebi"));
+        await ActAsync(lead, earlier.Id, "resolve", resolve: true);
+        var foreignTicket = await TicketAsync(foreignLead, other, "Başka tenant önceki dönem");
+        await SetTimesAsync(s.Tenant.Id, current.Id, now.AddDays(-2), null, null);
+        await SetTimesAsync(s.Tenant.Id, earlier.Id, now.AddDays(-12), 30, 120);
+        await SetTimesAsync(other.Tenant.Id, foreignTicket.Id, now.AddDays(-12), null, null);
+
+        // 10 günlük dönemin öncesi, hemen önceki 10 gündür.
+        var query = $"from={Day(now.AddDays(-9))}&to={Day(now)}";
+        var report = await OverviewAsync(manager, query);
+        var previous = report.Comparison!;
+        Assert.Equal((Day(now.AddDays(-19)), Day(now.AddDays(-10))), (previous.PreviousFrom.ToString("yyyy-MM-dd"), previous.PreviousTo.ToString("yyyy-MM-dd")));
+        Assert.Equal((1, 30d, 120d, 100d), (previous.Created, previous.FirstResponseMedianMinutes, previous.ResolutionMedianMinutes, previous.ResolutionCompliancePercent));
+        Assert.Null(previous.AverageRating);
+        Assert.Equal(1, report.Meta.TicketCount);
+
+        // Veri kapsamı önceki döneme de uygulanır; başka tenant yalnızca kendi kaydını görür.
+        Assert.Equal(0, (await OverviewAsync(reporter, query)).Comparison!.Created);
+        Assert.Equal((1, 0), ((await OverviewAsync(foreign, query)).Comparison!.Created, (await OverviewAsync(foreign, query)).Meta.TicketCount));
+
+        // Seri dilimlerinin kırılımı dönem sınırlarında kırpılır ve aynı sayıyı verir.
+        foreach (var granularity in new[] { "day", "week", "month" })
+        {
+            foreach (var point in (await OverviewAsync(manager, $"{query}&granularity={granularity}")).Volume.Series)
+            {
+                Assert.Equal(point.Created, await ListCountAsync(manager, point.DrillDown));
+            }
+        }
+
+        // Dışa aktarma: aynı özet, UTF-8 BOM'lu CSV; talep konusu dosyada yoktur.
+        var response = await manager.GetAsync($"/api/support/reports/overview/export?{query}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/csv", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("destek-raporu.csv", response.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(Encoding.UTF8.GetPreamble(), bytes[..3]);
+        var lines = Encoding.UTF8.GetString(bytes[3..]).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal("section,measure,key,value", lines[0]);
+        Assert.Contains("volume,created,total,1", lines);
+        Assert.Contains("previous,created,total,1", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("talebi", StringComparison.Ordinal));
+        Assert.Contains("volume,created,total,0", (await foreign.GetStringAsync($"/api/support/reports/overview/export?{query}")).Split('\n', StringSplitOptions.TrimEntries));
+
+        // Yetki ve doğrulama.
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.GetAsync("/api/support/reports/overview/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/support/reports/overview/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Anonymous().GetAsync("/api/support/reports/overview/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await manager.GetAsync("/api/support/reports/overview/export?from=2026-10-10&to=2026-10-01")).StatusCode);
+
+        // Yalnızca başarılı çıkış denetim kaydına yazılır.
+        using var scope = factory.OpenScope(s.Tenant.Id);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var entry = Assert.Single(await db.AuditLog.Where(a => a.Action == AuditAction.Exported).ToListAsync());
+        Assert.Equal((SupportModule.Entities.Ticket, s.Manager.Id), (entry.EntityKey, entry.UserId));
+    }
+
+    [Fact]
+    public async Task The_previous_period_obeys_the_same_filters_as_the_current_one()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var lead = await LoginAsync(s.Lead);
+        var now = DateTimeOffset.UtcNow;
+        // Öncelik etki ve aciliyetten türer: yüksek/yüksek talep Critical olur.
+        var earlier = await TicketAsync(lead, s, "Önceki dönem kritik", priority: "High");
+        var current = await TicketAsync(lead, s, "Güncel dönem normal");
+        await SetTimesAsync(s.Tenant.Id, earlier.Id, now.AddDays(-12), null, null);
+        await SetTimesAsync(s.Tenant.Id, current.Id, now.AddDays(-2), null, null);
+
+        var query = $"from={Day(now.AddDays(-9))}&to={Day(now)}";
+        Assert.Equal(1, (await OverviewAsync(manager, query)).Comparison!.Created);
+
+        // Süzgeç hem güncel hem önceki döneme uygulanır: Critical önceki dönemde 1, güncel dönemde 0; Normal tersi.
+        var critical = await OverviewAsync(manager, $"{query}&priority=Critical");
+        Assert.Equal((0, 1), (critical.Meta.TicketCount, critical.Comparison!.Created));
+        var normal = await OverviewAsync(manager, $"{query}&priority=Normal");
+        Assert.Equal((1, 0), (normal.Meta.TicketCount, normal.Comparison!.Created));
+    }
+
+    [Fact]
+    public async Task The_previous_period_is_marked_truncated_at_the_row_limit()
+    {
+        var s = await SetUpAsync();
+        using var manager = await LoginAsync(s.Manager);
+        using var lead = await LoginAsync(s.Lead);
+        var now = DateTimeOffset.UtcNow;
+        var template = await TicketAsync(lead, s, "Şablon talep");
+        await SetTimesAsync(s.Tenant.Id, template.Id, now.AddDays(-15), null, null);
+
+        // Önceki dönemde sınırın (MaxRows) üstünde talep: sayfalı okuma keser, Meta.Truncated işaretlenir ve sayı sınırda kalır.
+        await SqlAsync(s.Tenant.Id, """
+            DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CAST(QUOTENAME(c.name) AS nvarchar(max)), N',') FROM sys.columns c
+                WHERE c.object_id = OBJECT_ID(N'support.Tickets') AND c.is_computed = 0 AND c.is_identity = 0 AND c.system_type_id <> 189
+                AND c.name NOT IN (N'Id', N'Number', N'CreatedAt'));
+            DECLARE @sql nvarchar(max) = N'INSERT INTO support.Tickets (Id, Number, CreatedAt, ' + @cols + N') SELECT NEWID(), CONCAT(N''P'', n.n), @created, '
+                + @cols + N' FROM support.Tickets t CROSS JOIN (SELECT TOP (10001) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b) n WHERE t.Id = @tpl';
+            EXEC sp_executesql @sql, N'@tpl uniqueidentifier, @created datetimeoffset', @tpl = {0}, @created = {1};
+            """, template.Id, now.AddDays(-15));
+
+        var report = await OverviewAsync(manager, $"from={Day(now.AddDays(-9))}&to={Day(now)}");
+        Assert.True(report.Meta.Truncated);
+        Assert.Equal(ISupportReports.MaxRows, report.Comparison!.Created);
+        Assert.Equal(0, report.Meta.TicketCount);
     }
 
     // ---- Memnuniyet

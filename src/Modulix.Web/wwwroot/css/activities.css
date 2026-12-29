@@ -816,6 +816,48 @@ button.pipeline-label {
         color: var(--mx-text-secondary);
     }
 
+/* Tıklanır gösterge (rapor): ilgili sekmeyi açar; alt çizgi rengi dışında aria-pressed ile de bildirilir. */
+button.kpi-item.kpi-metric {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: var(--mx-space-1);
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    button.kpi-item.kpi-metric:hover {
+        background: var(--mx-surface-hover);
+    }
+
+    button.kpi-item.kpi-metric.active {
+        box-shadow: inset 0 -3px 0 var(--mx-text-primary);
+    }
+
+    button.kpi-item.kpi-metric:focus-visible {
+        outline: 2px solid var(--mx-text-primary);
+        outline-offset: -2px;
+    }
+
+    .kpi-item.kpi-metric > span:last-child {
+        display: block;
+    }
+
+    .kpi-item.kpi-metric strong {
+        font-size: var(--mx-fs-kpi);
+        line-height: 1.2;
+    }
+
+.kpi-trend {
+    color: var(--mx-text-secondary);
+}
+
+    .kpi-trend.is-good b { color: var(--mx-tone-success-fg); }
+    .kpi-trend.is-bad b { color: var(--mx-tone-danger-fg); }
+
 .kpi-item-icon {
     display: grid;
     place-items: center;
@@ -1015,7 +1057,8 @@ button.pipeline-label {
         flex: 1 0 auto;
     }
 
-    .kpi-strip {
+    .kpi-strip,
+    .kpi-strip.compact.kpi-metrics {
         grid-template-columns: minmax(0, 1fr);
     }
 

@@ -20,7 +20,7 @@
             }
             else if (SubtitleMarkup is not null)
             {
-                <p class="page-subtitle">@SubtitleMarkup</p>
+                <p class="page-subtitle">@SubtitleMarkup @SubtitleAction</p>
             }
         </div>
     </div>
@@ -50,6 +50,10 @@
     /// <summary>Vurgu içeren açıklama (<c>Texts.Strong</c>); <see cref="Subtitle"/> verilmediğinde kullanılır.</summary>
     [Parameter]
     public MarkupString? SubtitleMarkup { get; set; }
+
+    /// <summary><see cref="SubtitleMarkup"/> sonunda duran küçük eylem (ör. "Nasıl hesaplanır?").</summary>
+    [Parameter]
+    public RenderFragment? SubtitleAction { get; set; }
 
     /// <summary>Sağdaki aksiyon düğmeleri.</summary>
     [Parameter]

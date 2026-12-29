@@ -829,6 +829,29 @@ tr.done td.primary {
         border: 0;
     }
 
+/* Parçalı seçim (dönem, gruplama, görünüm): seçili parça dolu siyah değil, nötr zemin ve güçlü çerçeve. */
+.segmented.segmented-neutral .chip {
+    border: 1px solid transparent;
+}
+
+    .segmented.segmented-neutral .chip.active {
+        border-color: var(--mx-border-strong);
+        background: var(--mx-tone-neutral-bg);
+        color: var(--mx-text-primary);
+    }
+
+.segmented.segmented-small .chip {
+    min-height: 28px;
+    padding: 0.15rem 0.6rem;
+    font-size: var(--mx-fs-helper);
+}
+
+@media (pointer: coarse) {
+    .segmented.segmented-small .chip {
+        min-height: 44px;
+    }
+}
+
 .chip {
     min-height: 36px;
     padding: 0.35rem 0.9rem;
