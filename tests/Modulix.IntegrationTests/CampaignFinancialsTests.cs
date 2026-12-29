@@ -69,7 +69,7 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
     {
         var (tenant, writer) = await SetUpAsync();
         var editor = await UserClientAsync(tenant, [CampaignsRead, CampaignsWrite]);
-        var campaign = await CreateAsync(writer, "fin-2", budget: 7000m, cost: 700m);
+        var campaign = await CreateAsync(writer, "fin-2", budget: 7000m, cost: 700m, revenue: 9500m);
         var seen = (await editor.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!;
 
         // Ekranın boş gönderdiği tutar kayıttakini silmez.
@@ -78,10 +78,13 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
         var after = (await writer.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!;
         Assert.Equal("Yeniden adlandı", after.Name);
         Assert.Equal((7000m, 700m), (after.Budget, after.ActualCost));
+        Assert.Equal((700m, 9500m), (after.MiscCost, after.ExpectedRevenue));
 
         // Değer vermek yasaktır (güncelleme ve oluşturma).
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync($"{Campaigns}/{campaign.Id}", Save(after.Version, "fin-2", "Yeniden adlandı", 1m, null, "EUR"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsJsonAsync(Campaigns, Save(0, "fin-3", "Yeni", null, 2m, "EUR"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync($"{Campaigns}/{campaign.Id}", Save(after.Version, "fin-2", "Yeniden adlandı", null, null, "EUR", 3m))).StatusCode);
+        Assert.Equal(9500m, (await writer.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!.ExpectedRevenue);
         Assert.Equal(HttpStatusCode.Created, (await editor.PostAsJsonAsync(Campaigns, Save(0, "fin-4", "Tutarsız", null, null, "EUR"))).StatusCode);
         Assert.Equal((7000m, 700m), ((await writer.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!.Budget, (await writer.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaign.Id}"))!.ActualCost));
     }
@@ -99,12 +102,12 @@ public class CampaignFinancialsTests(ModulixApiFactory factory) : IClassFixture<
         Assert.NotEqual(tenantA.Id, tenantB.Id);
     }
 
-    private static SaveCampaignRequest Save(long version, string code, string name, decimal? budget, decimal? cost, string currency) =>
-        new(Version: version, Code: code, Name: name, Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact", Budget: budget, MiscCost: cost, CostCurrency: currency);
+    private static SaveCampaignRequest Save(long version, string code, string name, decimal? budget, decimal? cost, string currency, decimal? revenue = null) =>
+        new(Version: version, Code: code, Name: name, Target: "Company", Channel: "Email", RecipientRule: "PrimaryContact", Budget: budget, MiscCost: cost, CostCurrency: currency, ExpectedRevenue: revenue);
 
-    private static async Task<CampaignDto> CreateAsync(HttpClient client, string code, decimal budget, decimal cost)
+    private static async Task<CampaignDto> CreateAsync(HttpClient client, string code, decimal budget, decimal cost, decimal? revenue = null)
     {
-        var response = await client.PostAsJsonAsync(Campaigns, Save(0, code, $"Kampanya {code}", budget, cost, "EUR"));
+        var response = await client.PostAsJsonAsync(Campaigns, Save(0, code, $"Kampanya {code}", budget, cost, "EUR", revenue));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CampaignDto>())!;
     }

@@ -12,7 +12,7 @@ internal static class MarketingReportDatasets
     public const string Campaigns = "marketing.campaigns";
 
     private static readonly IReadOnlyList<DatasetOption> Statuses =
-        [new("Proposed", "Öneri"), new("ReadyToLaunch", "Başlatmaya hazır"), new("Launched", "Başlatıldı"), new("Completed", "Tamamlandı"), new("Cancelled", "İptal edildi"), new("Suspended", "Askıda"), new("Archived", "Arşiv")];
+        [new("Proposed", "Önerildi"), new("ReadyToLaunch", "Başlatmaya hazır"), new("Launched", "Başlatıldı"), new("Completed", "Tamamlandı"), new("Cancelled", "İptal"), new("Suspended", "Askıda"), new("Archived", "Arşiv")];
 
     private static readonly IReadOnlyList<DatasetOption> Types =
         [new("Advertisement", "Reklam"), new("DirectMarketing", "Doğrudan pazarlama"), new("Event", "Etkinlik"), new("CoBranding", "Ortak marka"), new("Other", "Diğer")];

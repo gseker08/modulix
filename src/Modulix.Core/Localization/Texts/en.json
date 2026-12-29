@@ -10764,7 +10764,6 @@
   "meta.field.marketing.campaign.code": "Code",
   "meta.field.marketing.campaign.name": "Name",
   "meta.field.marketing.campaign.description": "Description",
-  "meta.field.marketing.campaign.purpose": "Purpose",
   "meta.field.marketing.campaign.target": "Target type",
   "meta.field.marketing.campaign.channel": "Channel",
   "meta.field.marketing.campaign.recipientRule": "Contact selection rule",

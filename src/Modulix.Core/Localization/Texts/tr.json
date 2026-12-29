@@ -10764,7 +10764,6 @@
   "meta.field.marketing.campaign.code": "Kod",
   "meta.field.marketing.campaign.name": "Ad",
   "meta.field.marketing.campaign.description": "Açıklama",
-  "meta.field.marketing.campaign.purpose": "Amaç",
   "meta.field.marketing.campaign.target": "Hedef türü",
   "meta.field.marketing.campaign.channel": "Kanal",
   "meta.field.marketing.campaign.recipientRule": "Kişi seçme kuralı",

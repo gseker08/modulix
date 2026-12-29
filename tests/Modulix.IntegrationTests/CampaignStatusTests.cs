@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
 using Modulix.Infrastructure.Identity;
+using Modulix.Shared.Audit;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Marketing;
 using Modulix.Shared.Records;
@@ -47,6 +48,32 @@ public class CampaignStatusTests(ModulixApiFactory factory) : IClassFixture<Modu
         var old = await client.PutAsJsonAsync($"{Campaigns}/{full.Id}", body);
         Assert.Equal(HttpStatusCode.OK, old.StatusCode);
         Assert.Equal("Event", (await old.Content.ReadFromJsonAsync<CampaignDto>())!.Type);
+    }
+
+    [Fact]
+    public async Task New_fields_are_audited_with_turkish_labels_and_amounts_stay_hidden_without_the_financial_permission()
+    {
+        var (tenant, client) = await SetUpAsync();
+        var campaign = await CreateAsync(client, Request("denetim") with
+        {
+            Type = "Event", Offer = "Teklif metni", Message = "Mesaj", PromotionCode = "KOD", ActualStartsOn = new DateOnly(2026, 1, 1),
+            ActualEndsOn = new DateOnly(2026, 2, 1), ExpectedResponsePercent = 12, MiscCost = 4321m, ExpectedRevenue = 8765m,
+        });
+        string history = $"/api/records/marketing.campaign/{campaign.Id}/history";
+
+        var changes = (await client.GetFromJsonAsync<AuditPageResponse>(history))!.Items.SelectMany(e => e.Changes).ToDictionary(c => c.Field, c => c.Label);
+        var expected = new Dictionary<string, string>
+        {
+            ["type"] = "Kampanya türü", ["offer"] = "Teklif", ["message"] = "Mesaj", ["promotionCode"] = "Promosyon kodu",
+            ["miscCost"] = "Çeşitli maliyet", ["expectedRevenue"] = "Tahmini gelir", ["actualCost"] = "Toplam maliyet",
+        };
+        Assert.All(expected, e => Assert.Equal(e.Value, changes.GetValueOrDefault(e.Key)));
+        Assert.All(["actualStartsOn", "actualEndsOn", "expectedResponsePercent"], f => Assert.NotEqual(f, changes.GetValueOrDefault(f, f)));
+
+        var reader = await UserClientAsync(tenant, [CampaignsRead]);
+        string hidden = await reader.GetStringAsync(history);
+        Assert.DoesNotContain("4321", hidden);
+        Assert.DoesNotContain("8765", hidden);
     }
 
     [Fact]

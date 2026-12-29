@@ -40,6 +40,51 @@ public partial class CampaignRunTests
         Assert.Equal(waiting.Total, (await SummaryAsync(w.Approver, run.Id)).Total);
     }
 
+    [Theory]
+    [InlineData("Suspended")]
+    [InlineData("Cancelled")]
+    [InlineData("Completed")]
+    public async Task A_closed_campaign_blocks_resuming_a_paused_run(string status)
+    {
+        var w = await WorldAsync();
+        await SetSettingAsync(w.Preparer, MarketingModule.SettingKeys.Provider, "fake");
+        var run = await PreparedRunAsync(w);
+        await ApproveAsync(w, run);
+        await ActAsync(w.Approver, run.Id, "start");
+        await ActAsync(w.Approver, run.Id, "pause");
+
+        await CampaignStatusAsync(w, status);
+        Assert.Equal("Paused", (await ActAsync(w.Approver, run.Id, "resume", expectStatus: HttpStatusCode.Conflict)).Status);
+
+        await CampaignStatusAsync(w, "Launched");
+        Assert.Equal("Running", (await ActAsync(w.Approver, run.Id, "resume")).Status);
+    }
+
+    [Theory]
+    [InlineData("Suspended")]
+    [InlineData("Cancelled")]
+    [InlineData("Completed")]
+    public async Task The_worker_skips_the_running_run_of_a_closed_campaign_keeps_the_queue_and_sends_it_after_reopening(string status)
+    {
+        var w = await WorldAsync();
+        await SetSettingAsync(w.Preparer, MarketingModule.SettingKeys.Provider, "fake");
+        var run = await PreparedRunAsync(w);
+        await ApproveAsync(w, run);
+        await ActAsync(w.Approver, run.Id, "start");
+
+        await CampaignStatusAsync(w, status);
+        var (blocked, _) = await Worker.RunTenantAsync(w.Tenant.Id, CancellationToken.None);
+        Assert.Empty(blocked);   // kapalı kampanyanın çalıştırması tura hiç alınmaz (hata da sayılmaz)
+        var waiting = await SummaryAsync(w.Approver, run.Id);
+        Assert.Equal(("Running", 5, 5), (waiting.Status, waiting.Total, waiting.Statuses["Queued"]));
+
+        await CampaignStatusAsync(w, "Launched");
+        var (processed, completed) = await WorkUntilDoneAsync(w.Tenant.Id);
+        Assert.True(completed);
+        Assert.True(processed >= 5);
+        Assert.Equal("Completed", (await SummaryAsync(w.Approver, run.Id)).Status);
+    }
+
     private static async Task CampaignStatusAsync(World w, string status)
     {
         var current = (await w.Preparer.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{w.Campaign.Id}"))!;

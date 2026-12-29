@@ -85,6 +85,23 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"{Activities}/{Guid.NewGuid()}/distribute", null)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("Suspended")]
+    [InlineData("Completed")]
+    [InlineData("Cancelled")]
+    public async Task Distribute_is_rejected_for_a_closed_campaign_and_works_after_reopening(string status)
+    {
+        var w = await WorldAsync(2);
+        await SetStatusAsync(w.Client, w.Campaign.Id, status);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Client.PostAsync($"{Activities}/{w.Activity.Id}/distribute", null)).StatusCode);
+        Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
+        Assert.Null((await w.Client.GetFromJsonAsync<CampaignActivityDto>($"{Activities}/{w.Activity.Id}"))!.DistributedAt);
+
+        await SetStatusAsync(w.Client, w.Campaign.Id, "Launched");
+        Assert.Equal(2, (await DistributeAsync(w.Client, w.Activity.Id)).Created);
+    }
+
     [Fact]
     public async Task Distribute_rejects_more_than_200_targets_and_creates_no_activity()
     {
@@ -151,6 +168,13 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
     }
 
     // ---- Yardımcılar ----
+
+    private static async Task SetStatusAsync(HttpClient client, Guid campaignId, string status)
+    {
+        var current = (await client.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{campaignId}"))!;
+        var response = await client.PostAsJsonAsync($"{Campaigns}/{campaignId}/status", new CampaignStatusRequest(current.Version, status));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
     private async Task<DistributeResult> DistributeAsync(HttpClient client, Guid activityId)
     {
