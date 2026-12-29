@@ -123,7 +123,7 @@ else if (view is not null)
                 {
                     <section @key="@(period.Period ?? "one-time")">
                         <h2 class="h6">@Texts.Get(PeriodKey("period-title", period.Period))</h2>
-                        @Totals(content.Currency, period.ListTotal, period.DiscountTotal, period.NetTotal, period.TaxGroups, Texts.Get(PeriodKey("period-total", period.Period)), period.GrossTotal)
+                        @Totals(content.Currency, period.ListTotal, period.DiscountTotal, period.PolicyDiscount, period.NetTotal, period.TaxGroups, Texts.Get(PeriodKey("period-total", period.Period)), period.GrossTotal)
                     </section>
                 }
                 </div>
@@ -132,7 +132,7 @@ else if (view is not null)
             else
             {
                 <div class="public-totals">
-                    @Totals(content.Currency, content.ListTotal, content.DiscountTotal, content.NetTotal, content.TaxGroups, Texts.Get("crm.public-quote.gross-total"), content.GrossTotal)
+                    @Totals(content.Currency, content.ListTotal, content.DiscountTotal, content.PolicyDiscount, content.NetTotal, content.TaxGroups, Texts.Get("crm.public-quote.gross-total"), content.GrossTotal)
                 </div>
             }
             @if (content.OptionalNet > 0)
@@ -353,11 +353,16 @@ else if (view is not null)
     };
 
     /// <summary>Tek blok: liste, indirim, net, KDV oranları ve toplam.</summary>
-    private static RenderFragment Totals(string currency, decimal list, decimal discount, decimal net, IReadOnlyList<PublicQuoteTax> taxes, string totalLabel, decimal gross) => @<dl class="summary-list">
+    private static RenderFragment Totals(string currency, decimal list, decimal discount, decimal policy, decimal net, IReadOnlyList<PublicQuoteTax> taxes, string totalLabel, decimal gross) => @<dl class="summary-list">
         <div><dt>@Texts.Get("crm.public-quote.list-total")</dt><dd>@QuoteLabels.Money(list, currency)</dd></div>
         @if (discount > 0)
         {
             <div><dt>@Texts.Get("crm.public-quote.discount-total")</dt><dd>-@QuoteLabels.Money(discount, currency)</dd></div>
+        }
+        @if (policy > 0)
+        {
+            @* Toplam indirimin içindeki politika payı; adı ve oranı gösterilmez (PDF ile aynı). *@
+            <div><dt>@Texts.Get("crm.quote-pdf.policy-discount")</dt><dd>@QuoteLabels.Money(policy, currency)</dd></div>
         }
         <div><dt>@Texts.Get("crm.public-quote.net-total")</dt><dd>@QuoteLabels.Money(net, currency)</dd></div>
         @foreach (PublicQuoteTax tax in taxes)

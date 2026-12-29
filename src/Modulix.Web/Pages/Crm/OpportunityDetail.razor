@@ -364,7 +364,7 @@
                                                 @if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
                                                 else { @VolumeDiscountText.Cell(line.VolumeDiscount, line.VolumeDiscountPercent, line.VolumeDiscountUnitAmount) }
                                             </td>
-                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare - line.VolumeDiscount, lineQuote.Currency)</td>
+                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(QuotePeriodTotals.OtherDiscount(line), lineQuote.Currency)</td>
                                             <td data-label="@Texts.Get("crm.opp.line.tax")" class="text-end">%@(line.TaxRatePercent.ToString("0.##", Regional.Numbers))</td>
                                             <td data-label="@Texts.Get("crm.opp.line.total")" class="text-end">@QuoteLabels.Money(line.Gross, lineQuote.Currency)</td>
                                         </tr>

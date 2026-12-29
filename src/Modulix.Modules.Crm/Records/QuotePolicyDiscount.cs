@@ -110,6 +110,8 @@ internal static class QuotePolicyDiscount
     /// İç onay gerekçesi: kopyalardaki en küçük onay eşiği toplam indirim yüzdesiyle aşılmışsa politika adlarıyla metin, aşılmamışsa (eşitlik dahil)
     /// null. Eşik değeri metne yazılmaz; teklifi okuyan herkese açılmaz.
     /// </summary>
+    private static readonly System.Globalization.NumberFormatInfo Numbers = new() { NumberDecimalSeparator = "," };
+
     public static string? ApprovalReason(QuoteDiscountState state, decimal discountPercent)
     {
         if (state.Items.Min(i => i.ApprovalAbovePercent) is not { } limit || discountPercent <= limit)
@@ -118,7 +120,7 @@ internal static class QuotePolicyDiscount
         }
 
         string names = string.Join(", ", state.Items.Where(i => i.ApprovalAbovePercent == limit).Select(i => i.Name));
-        return $"İndirim politikası ({names}): indirim %{discountPercent:0.##} onay eşiğini aşıyor";
+        return $"İndirim politikası ({names}): indirim %{discountPercent.ToString("0.##", Numbers)} onay eşiğini aşıyor";
     }
 
     public static bool Applies(QuoteLine line) =>
