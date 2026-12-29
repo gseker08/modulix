@@ -271,6 +271,7 @@
     private bool notFound;
     private string kind = "reply";
     private string body = string.Empty;
+    private string? insertedTemplate;
     private bool sending;
     private string? sendMessage;
     private IReadOnlyDictionary<string, string[]>? sendErrors;
@@ -338,9 +339,14 @@
 
     private void InsertTemplate(string text)
     {
-        var next = TemplateText.AppendToReply(body, text, 8000);
+        // Yeni şablon öncekinin yerine geçer; kullanıcının yazdığı ya da değiştirdiği metin silinmez.
+        var next = TemplateText.PlaceInReply(body, insertedTemplate, text, 8000);
         sendMessage = next is null ? Texts.Get("templates.use.tooLong", 8000) : null;
-        body = next ?? body;
+        if (next is not null)
+        {
+            body = next;
+            insertedTemplate = TemplateText.NormalizeLines(text);
+        }
     }
 
     private async Task SendAsync()
@@ -359,6 +365,7 @@
         }
 
         body = string.Empty;
+        insertedTemplate = null;
         await ReloadAsync();
     }
 

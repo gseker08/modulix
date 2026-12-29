@@ -90,6 +90,29 @@ public static class TemplateText
         return result.Length > maxLength ? null : result;
     }
 
+    /// <summary>
+    /// Yanıta şablon koyar: önceki şablonun metni yanıtta değişmeden duruyorsa yerine yenisi geçer (şablon değiştirme),
+    /// yoksa ya da kullanıcı o metni düzenlediyse yazılan silinmez, yenisi sona eklenir. Sınır aşılırsa null.
+    /// </summary>
+    public static string? PlaceInReply(string body, string? previous, string text, int maxLength)
+    {
+        // Tarayıcı metin kutusunda satır sonu "\n" olur; karşılaştırma da öyle yapılır.
+        string current = NormalizeLines(body);
+        string next = NormalizeLines(text);
+        string old = NormalizeLines(previous ?? string.Empty);
+        int at = old.Length == 0 ? -1 : current.LastIndexOf(old, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return AppendToReply(current, next, maxLength);
+        }
+
+        string result = current[..at] + next + current[(at + old.Length)..];
+        return result.Length > maxLength ? null : result;
+    }
+
+    /// <summary>Satır sonlarını tarayıcının metin kutusundaki biçime ("\n") çevirir.</summary>
+    public static string NormalizeLines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
     /// <summary>Gövdeye eklenen alan işareti: <c>{{anahtar}}</c>.</summary>
     public static string Tag(string fieldName) => "{{" + fieldName + "}}";
 

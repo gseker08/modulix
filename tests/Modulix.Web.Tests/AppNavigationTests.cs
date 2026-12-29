@@ -385,6 +385,17 @@ public class AppNavigationTests
     }
 
     [Fact]
+    public void Ticket_detail_keeps_the_support_menu_with_tickets_active()
+    {
+        var nav = Nav([SupportAccess.ModuleKey], [SupportAccess.TicketsRead, SupportAccess.TicketsCreate]);
+
+        MenuContext detail = nav.Context("destek/talepler/01a2c07b-ab66-7f50-ab0b-6238cb0b25f5")!;
+        Assert.Equal(AppCatalog.Support, detail.Root.Id);
+        Assert.Equal("support.tickets", detail.Active.Id);
+        Assert.Equal("support.new", nav.Context("destek/talepler/yeni")!.Active.Id);
+    }
+
+    [Fact]
     public void Entry_route_of_an_app_without_own_route_is_its_first_menu_screen()
     {
         var nav = Nav(AllModules, SalesUser);

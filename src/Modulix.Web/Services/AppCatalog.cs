@@ -289,7 +289,7 @@ public static class AppCatalog
         // Sekme ev sahipleri (bkz. İK): menüde tek satır, bağlı ekranlar sayfada sekmedir.
         new("support.insights", Support, "Raporlar", "list", null, 30, SupportAccess.ModuleKey),
         new("support.setup", Support, "Destek ayarları", "wrench", null, 40, SupportAccess.ModuleKey),
-        new("support.tickets", Support, "Talepler", "inbox", "destek/talepler", 10, SupportAccess.ModuleKey, SupportAccess.TicketsRead, ExactMatch: true),
+        new("support.tickets", Support, "Talepler", "inbox", "destek/talepler", 10, SupportAccess.ModuleKey, SupportAccess.TicketsRead),
         new("support.new", Support, "Yeni talep", "clipboard-list", "destek/talepler/yeni", 20, SupportAccess.ModuleKey, SupportAccess.TicketsCreate, ExactMatch: true),
         new("support.settings", Support, "Kuyruklar ve kategoriler", "wrench", "destek/ayarlar", 90, SupportAccess.ModuleKey, SupportAccess.SettingsManage, MenuParentId: "support.setup"),
         new("support.routing", Support, "Öncelik ve yönlendirme", "list", "destek/yonlendirme", 91, SupportAccess.ModuleKey, SupportAccess.SettingsManage, MenuParentId: "support.setup"),

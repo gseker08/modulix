@@ -100,6 +100,22 @@ public class TemplateScreenTests
     public void AppendToReply_YazilaniSilmez_SiniriAsmaz(string body, string text, int max, string? expected) =>
         Assert.Equal(expected, TemplateText.AppendToReply(body, text, max));
 
+    [Theory]
+    // İlk şablon: boş yanıta konur, yazılanın sonuna eklenir.
+    [InlineData("", null, "yeni", 100, "yeni")]
+    [InlineData("yazı", null, "yeni", 100, "yazı\n\nyeni")]
+    // Şablon değişince öncekinin yerine geçer; aynı şablon ikinci kez seçilince çoğalmaz.
+    [InlineData("eski", "eski", "yeni", 100, "yeni")]
+    [InlineData("eski", "eski", "eski", 100, "eski")]
+    [InlineData("yazı\n\neski\n\nsonra", "eski", "yeni", 100, "yazı\n\nyeni\n\nsonra")]
+    // Satır sonu farkı (sunucu "\r\n", metin kutusu "\n") eşleşmeyi bozmaz.
+    [InlineData("bir\niki", "bir\r\niki", "yeni", 100, "yeni")]
+    // Kullanıcı şablon metnini düzenlediyse silinmez, yenisi sona eklenir.
+    [InlineData("eski, düzenlendi", "eski metin", "yeni", 100, "eski, düzenlendi\n\nyeni")]
+    [InlineData("eski", "eski", "çok uzun şablon", 8, null)]
+    public void PlaceInReply_OncekiSablonunYerineKoyar_YazilaniSilmez(string body, string? previous, string text, int max, string? expected) =>
+        Assert.Equal(expected, TemplateText.PlaceInReply(body, previous, text, max));
+
     [Fact]
     public void Tag_AlanIsaretiniKurar()
     {
