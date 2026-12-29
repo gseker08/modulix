@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Modulix.Modules.Crm.Domain;
 
 // Fiyat listeleri, vergi, kur, paket bileşenleri ve indirim politikaları (ADR-0018). Kayıt boru hattından geçer; tenant iş veritabanında (RLS'li).
@@ -45,6 +47,10 @@ public sealed class PriceList : CrmEntity
     public Guid? CompanyId { get; internal set; }
 
     public string? Segment { get; internal set; }
+
+    /// <summary><see cref="Segment"/> değerinin ait olduğu fiyat alanı; boşsa müşteri grubu. Sunucu atar.</summary>
+    [MaxLength(20)]
+    public string? SegmentField { get; internal set; }
 
     public DateTimeOffset? ValidFrom { get; internal set; }
 

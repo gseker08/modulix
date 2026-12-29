@@ -71,10 +71,13 @@ public sealed class Company : CrmEntity, IOwnedEntity
     /// <summary>Müşterinin bize nereden geldiği.</summary>
     public string? Source { get; internal set; }
 
-    /// <summary>Müşteri grubu (<c>crm.customer-group</c>): fiyat hesabında segment verilmezse kullanılır.</summary>
+    /// <summary>Müşteri sınıfı anahtarı (segmentasyon politikasındaki sınıflar).</summary>
+    public string? CustomerClass { get; internal set; }
+
+    /// <summary>Müşteri grubu (<c>crm.customer-group</c>): fiyat alanı buysa, fiyat hesabında segment verilmezse kullanılır.</summary>
     public string? CustomerGroup { get; internal set; }
 
-    /// <summary>Satış kanalı (<c>crm.sales-channel</c>); fiyata etkisi yoktur.</summary>
+    /// <summary>Satış kanalı (<c>crm.sales-channel</c>); fiyata yalnızca fiyat alanı olarak seçilirse etkir.</summary>
     public string? SalesChannel { get; internal set; }
 
     /// <summary>Büyüklük (<c>crm.company-size</c>); fiyata etkisi yoktur.</summary>

@@ -67,6 +67,7 @@ internal static class CrmEndpoints
         QuickCampaignEndpoints.Map(crm);
         ProductStarterPackEndpoints.Map(crm);
         PricingEndpoints.Map(crm);
+        SegmentationEndpoints.Map(crm);
         ProductRelationshipEndpoints.Map(crm);
         ProductFamilyEndpoints.Map(crm);
         OpportunityEndpoints.Map(crm);

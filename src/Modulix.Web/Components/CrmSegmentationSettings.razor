@@ -1,0 +1,205 @@
+@inject ApiClient Api
+@inject ToastService Toasts
+
+@* CRM ayarlarının "Segmentasyon" sekmesi: fiyatı belirleyen alan ve müşteri sınıfları. Fiyat alanı değişiyorsa kaydetmeden önce
+   etkisi (/preview) onay penceresinde gösterilir. *@
+@if (message is not null)
+{
+    <div class="alert alert-danger" role="alert">@message</div>
+}
+
+@if (settings is null)
+{
+    if (message is null)
+    {
+        <LoadingState />
+    }
+}
+else
+{
+    <form class="record-form settings-group" novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <FieldError Field="pricingField" Errors="errors" />
+        <FieldError Field="classes" Errors="errors" />
+
+        <FormSection Title="@Texts.Get("crm.segmentation.pricing.title")" Description="@Texts.Get("crm.segmentation.pricing.help")">
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="pricing-field">@Texts.Get("crm.segmentation.pricing.label")</label>
+                    <select id="pricing-field" class="form-select" @bind="pricingField">
+                        @foreach (var field in Fields)
+                        {
+                            <option value="@field">@PricingLabels.FieldLabel(field)</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <span class="form-label d-block">@Texts.Get("crm.segmentation.pricing.published")</span>
+                    <span class="text-muted">@PublishedSummary</span>
+                </div>
+            </div>
+        </FormSection>
+
+        <FormSection Title="@Texts.Get("crm.segmentation.classes.title")" Description="@Texts.Get("crm.segmentation.classes.help")">
+            <Actions>
+                <button type="button" class="btn btn-tonal" @onclick="Add"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.segmentation.classes.add")</button>
+            </Actions>
+            <ChildContent>
+                @if (rows.Count == 0)
+                {
+                    <EmptyState Compact="true" Title="@Texts.Get("crm.segmentation.classes.empty")" />
+                }
+                else
+                {
+                    <div class="table-frame">
+                        <table class="record-table">
+                            <thead>
+                                <tr>
+                                    <th>@Texts.Get("crm.segmentation.classes.order")</th>
+                                    <th>@Texts.Get("common.field.name")</th>
+                                    <th>@Texts.Get("crm.segmentation.classes.active")</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int index = 0; index < rows.Count; index++)
+                                {
+                                    var row = rows[index];
+                                    <tr @key="row">
+                                        <td data-label="@Texts.Get("crm.segmentation.classes.order")">@(index + 1)</td>
+                                        <td data-label="@Texts.Get("common.field.name")">
+                                            <input class="form-control" maxlength="60" aria-label="@Texts.Get("common.field.name")" @bind="row.Name" />
+                                        </td>
+                                        <td data-label="@Texts.Get("crm.segmentation.classes.active")">
+                                            <input class="form-check-input" type="checkbox" aria-label="@Texts.Get("crm.segmentation.classes.active")" @bind="row.Active" />
+                                        </td>
+                                        <td class="actions">
+                                            <ConfirmAction Icon="trash" AriaLabel="@Texts.Get("crm.segmentation.classes.remove")" OnConfirm="() => rows.Remove(row)">@Texts.Get("common.delete")</ConfirmAction>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </ChildContent>
+        </FormSection>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+        </div>
+    </form>
+
+    <Modal Open="preview is not null" Title="@Texts.Get("crm.segmentation.confirm.title")" KeepOpen="true" OnClose="CloseConfirm">
+        <ChildContent>
+            @if (preview is { } effect)
+            {
+                <p>@Texts.Get("crm.segmentation.confirm.intro", PricingLabels.FieldLabel(settings.PricingField), PricingLabels.FieldLabel(pricingField))</p>
+                <dl class="detail-list">
+                    <div>
+                        <dt>@Texts.Get("crm.segmentation.confirm.inactive")</dt>
+                        <dd>
+                            @(effect.InactiveLists == 0
+                                ? Texts.Get("crm.segmentation.confirm.none")
+                                : Texts.Get("crm.segmentation.confirm.inactiveValue", effect.InactiveLists, PricingLabels.FieldLabel(settings.PricingField), string.Join(", ", effect.InactiveValues)))
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>@Texts.Get("crm.segmentation.confirm.newLists")</dt>
+                        <dd>@(effect.NewFieldLists == 0 ? Texts.Get("crm.segmentation.confirm.noneYet") : Texts.Get("crm.segmentation.confirm.newListsValue", effect.NewFieldLists))</dd>
+                    </div>
+                    <div>
+                        <dt>@Texts.Get("crm.segmentation.confirm.empty")</dt>
+                        <dd>@Texts.Get("crm.segmentation.confirm.emptyValue", effect.CompaniesWithoutValue)</dd>
+                    </div>
+                    <div class="span-all">
+                        <dt>@Texts.Get("crm.segmentation.confirm.result")</dt>
+                        <dd>@Texts.Get("crm.segmentation.confirm.resultText")</dd>
+                    </div>
+                </dl>
+                <p class="text-muted">@Texts.Get("crm.segmentation.confirm.note")</p>
+            }
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseConfirm">@Texts.Get("common.confirm.cancel")</button>
+            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SaveAsync">@Texts.Get("crm.segmentation.confirm.apply")</button>
+        </Footer>
+    </Modal>
+}
+
+@code {
+    private const string Url = "/api/crm/segmentation";
+
+    private static readonly string[] Fields = [SegmentationFields.CustomerGroup, SegmentationFields.CustomerClass, SegmentationFields.SalesChannel];
+
+    private SegmentationSettingsDto? settings;
+    private SegmentationPreviewDto? preview;
+    private string pricingField = SegmentationFields.CustomerGroup;
+    private List<ClassRow> rows = [];
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string? message;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.GetAsync<SegmentationSettingsDto>(Url);
+        message = result.Error;
+        if (result.Value is { } loaded)
+        {
+            Apply(loaded);
+        }
+    }
+
+    private string PublishedSummary => string.Join(" · ", Fields.Select(f =>
+        Texts.Get("crm.segmentation.pricing.publishedItem", PricingLabels.FieldLabel(f), settings?.PublishedLists.GetValueOrDefault(f) ?? 0)));
+
+    private void Apply(SegmentationSettingsDto loaded)
+    {
+        settings = loaded;
+        pricingField = loaded.PricingField;
+        rows = [.. loaded.Classes.Select(c => new ClassRow { Key = c.Key, Name = c.Name, Active = c.Active })];
+    }
+
+    private void Add() => rows.Add(new ClassRow { Active = true });
+
+    private void CloseConfirm() => preview = null;
+
+    private async Task SubmitAsync()
+    {
+        if (pricingField == settings!.PricingField)
+        {
+            await SaveAsync();
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<SegmentationPreviewDto>($"{Url}/preview", new SegmentationPreviewRequest(pricingField));
+        busy = false;
+        preview = result.Value;
+        message = result.Error;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        var result = await Api.PutAsync<SegmentationSettingsDto>(Url, new SaveSegmentationRequest(
+            pricingField, [.. rows.Select(r => new CustomerClassDto(r.Key, r.Name, r.Active))], settings!.Version));
+        busy = false;
+        preview = null;
+        errors = result.FieldErrors;
+        message = result.Error;
+        if (result.Value is { } saved)
+        {
+            Apply(saved);
+            Toasts.Success(Texts.Get("common.saved"));
+        }
+    }
+
+    private sealed class ClassRow
+    {
+        public string? Key { get; init; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public bool Active { get; set; }
+    }
+}

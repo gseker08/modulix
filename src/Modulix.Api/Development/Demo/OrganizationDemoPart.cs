@@ -447,16 +447,20 @@ public sealed partial class OrganizationDemoPart : IDemoSeedPart
     private static async Task SeedCustomizationAsync(DemoSeedContext context, Setup setup, CancellationToken ct)
     {
         string entityKey = context.HasModule("crm") ? "crm.company" : "logistics.shipment";
-        await context.Api.PostAsync("/api/customization/fields", new
+        // CRM'de müşteri sınıfı firmanın kendi alanıdır (segmentasyon); özel alan yalnızca sevkiyatta açılır.
+        if (!context.HasModule("crm"))
         {
-            entityKey,
-            label = context.HasModule("crm") ? "Müşteri sınıfı" : "Yük sınıfı",
-            type = 6, // CustomFieldType.Choice
-            required = false,
-            showInList = true,
-            options = (context.HasModule("crm") ? new[] { "A (stratejik)", "B (gelişen)", "C (standart)" } : new[] { "Paletli", "Dökme", "Soğuk zincir", "Tehlikeli madde (ADR)" })
-                .Select(label => new { key = (string?)null, label, active = true }).ToArray(),
-        }, ct);
+            await context.Api.PostAsync("/api/customization/fields", new
+            {
+                entityKey,
+                label = "Yük sınıfı",
+                type = 6, // CustomFieldType.Choice
+                required = false,
+                showInList = true,
+                options = new[] { "Paletli", "Dökme", "Soğuk zincir", "Tehlikeli madde (ADR)" }
+                    .Select(label => new { key = (string?)null, label, active = true }).ToArray(),
+            }, ct);
+        }
         await context.Api.PostAsync("/api/customization/fields", new
         {
             entityKey,

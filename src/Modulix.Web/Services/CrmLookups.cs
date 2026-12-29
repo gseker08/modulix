@@ -13,6 +13,9 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
 {
     private const int Size = 200;
 
+    /// <summary>Müşteri sınıfları seçim listesi değildir (segmentasyon ayarı); ekranlar aynı yardımcıları kullansın diye liste gibi sunulur.</summary>
+    public const string CustomerClassList = "crm.customer-class";
+
     // Atanabilir üye listesi aktivitenin "Yeniden ata" eylemi içindir. Kapsam kayıt türüne göre (istisna ve platform tavanı dahil)
     // çözüldüğü için aktivitenin kendi türüyle sorulur; oturumdaki tek varsayılan kapsamdan çıkarım yapılmaz (ADR-0030).
     private const string AssignableEntityKey = CrmEntityKeys.Activity;
@@ -113,6 +116,9 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
         var choiceLists = api.GetAsync<List<ChoiceListDto>>("/api/choice-lists");
         var members = api.GetAsync<List<TenantMemberResponse>>("/api/tenant/members");
         var assignable = api.GetAsync<List<TenantMemberResponse>>($"/api/tenant/members?assignable=true&entityKey={AssignableEntityKey}");
+        var segmentation = session.Can(CrmAccess.CompaniesRead)
+            ? api.GetAsync<SegmentationOptionsDto>("/api/crm/segmentation/options")
+            : null;
         var companies = session.Can(CrmAccess.CompaniesRead)
             ? api.GetAsync<CrmPage<CompanyDto>>($"/api/crm/companies?pageSize={Size}")
             : null;
@@ -124,7 +130,14 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
             : null;
 
         CustomFields = (await customFields).Value ?? [];
-        ChoiceLists = (await choiceLists).Value ?? [];
+        IReadOnlyList<ChoiceListDto> lists = (await choiceLists).Value ?? [];
+        if (segmentation is not null && (await segmentation).Value is { } options
+            && PricingLabels.FieldValues(SegmentationFields.CustomerClass, lists, options.Classes) is { } classes)
+        {
+            lists = [.. lists, classes with { Key = CustomerClassList }];
+        }
+
+        ChoiceLists = lists;
         Members = (await members).Value ?? [];
         AssignableMembers = (await assignable).Value ?? [];
 

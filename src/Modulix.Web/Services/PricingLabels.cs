@@ -1,3 +1,4 @@
+using Modulix.Shared.Crm;
 using Modulix.Shared.Customization;
 
 namespace Modulix.Web.Services;
@@ -109,6 +110,24 @@ public static class PricingLabels
 
         return options;
     }
+
+    /// <summary>Fiyat alanının görünen adı.</summary>
+    public static string FieldLabel(string? field) => field switch
+    {
+        SegmentationFields.CustomerClass => Texts.Get("crm.segmentation.field.customerClass"),
+        SegmentationFields.SalesChannel => Texts.Get("crm.segmentation.field.salesChannel"),
+        _ => Texts.Get("crm.segmentation.field.customerGroup"),
+    };
+
+    /// <summary>Fiyat alanının değer listesi: grup ve kanal seçim listesidir, sınıflar segmentasyon ayarından gelir.</summary>
+    public static ChoiceListDto? FieldValues(string? field, IReadOnlyList<ChoiceListDto> lists, IReadOnlyList<CustomerClassDto> classes) => field switch
+    {
+        SegmentationFields.CustomerClass => new ChoiceListDto(
+            field, FieldLabel(field), string.Empty, string.Empty, false, [],
+            [.. classes.Select(c => new ChoiceValueDto(c.Key!, c.Name, null, c.Active, false))], null, false),
+        SegmentationFields.SalesChannel => lists.FirstOrDefault(l => l.Key == CrmLists.SalesChannel),
+        _ => lists.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup),
+    };
 
     public static string ListBadge(string? status) => status switch
     {
