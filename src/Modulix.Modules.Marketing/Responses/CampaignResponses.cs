@@ -23,7 +23,7 @@ public interface ICampaignResponses
     /// </summary>
     Task<RecordResult<RecordData>> RegisterAsync(RegisterCampaignResponseRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Yanıt veren adlarını sayfa başına, tür başına tek sorguyla doldurur; ortak kaydı okuma yetkisi olmayana ad verilmez.</summary>
+    /// <summary>Yanıt veren adlarını sayfa başına, tür başına tek sorguyla doldurur; ortak kaydı okuma yetkisi olmayana ve CRM kaydını göremeyene ad verilmez.</summary>
     Task<IReadOnlyList<CampaignResponseDto>> WithResponderNamesAsync(IReadOnlyList<CampaignResponseDto> items, CancellationToken cancellationToken);
 
     /// <summary>
@@ -39,6 +39,7 @@ internal sealed class CampaignResponses(
     IEnumerable<IAddressLookup> lookups,
     IEnumerable<ICampaignLeads> leads,
     IEnumerable<ICampaignOpportunities> opportunities,
+    IEnumerable<ICampaignResponderVisibility> responderVisibility,
     IFollowUpActivities followUps,
     IOptOutRecorder optOuts,
     ITransactionLock locks,
@@ -144,7 +145,8 @@ internal sealed class CampaignResponses(
                 targetId = request.ResponderId!.Value;
 
                 // Görünürlük çağıranın izni ve veri kapsamıyla denetlenir; başka tenant'ın kaydı da "bulunamadı"dır.
-                if (await ReadAsync(ResponderEntity(request.ResponderKind!), targetId, cancellationToken) is null)
+                if (await ReadAsync(ResponderEntity(request.ResponderKind!), targetId, cancellationToken) is null
+                    || (await HiddenRespondersAsync(request.ResponderKind!, [targetId], cancellationToken)).Contains(targetId))
                 {
                     return Fail<RecordData>(RecordErrorCode.ValidationFailed, MarketingMessages.ResponseService.Invalid, ("responderId", MarketingMessages.ResponseService.ResponderNotFound));
                 }
@@ -196,8 +198,8 @@ internal sealed class CampaignResponses(
 
     public async Task<IReadOnlyList<CampaignResponseDto>> WithResponderNamesAsync(IReadOnlyList<CampaignResponseDto> items, CancellationToken cancellationToken)
     {
-        var companies = await labels.LabelsAsync(SegmentTarget.Company, Targets(ResponderKinds.Company), cancellationToken);
-        var people = await labels.LabelsAsync(SegmentTarget.Person, Targets(ResponderKinds.Person), cancellationToken);
+        var companies = await VisibleLabelsAsync(SegmentTarget.Company, Targets(ResponderKinds.Company), cancellationToken);
+        var people = await VisibleLabelsAsync(SegmentTarget.Person, Targets(ResponderKinds.Person), cancellationToken);
         return
         [
             .. items.Select(i => i with
@@ -397,7 +399,7 @@ internal sealed class CampaignResponses(
         {
             // Kayıtlı firma ya da kişi: yalnızca adı taşınır; iletişim bilgisi kaydın kendisindedir.
             var isCompany = response.ResponderKind == ResponderKinds.Company;
-            var label = (await labels.LabelsAsync(isCompany ? SegmentTarget.Company : SegmentTarget.Person, [response.TargetId], cancellationToken)).GetValueOrDefault(response.TargetId);
+            var label = (await VisibleLabelsAsync(isCompany ? SegmentTarget.Company : SegmentTarget.Person, [response.TargetId], cancellationToken)).GetValueOrDefault(response.TargetId);
             if (label is null || await ReadAsync(ResponderEntity(response.ResponderKind!), response.TargetId, cancellationToken) is null)
             {
                 return (null, Fail<RecordData>(RecordErrorCode.NotFound, MarketingMessages.ResponseService.ResponderNotFound));
@@ -463,7 +465,7 @@ internal sealed class CampaignResponses(
             return (null, Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.ResponseService.OpportunityModuleMissing));
         }
 
-        var label = (await labels.LabelsAsync(target.Value, [responderId], cancellationToken)).GetValueOrDefault(responderId);
+        var label = (await VisibleLabelsAsync(target.Value, [responderId], cancellationToken)).GetValueOrDefault(responderId);
         var result = await creator.CreateAsync(new CampaignOpportunityRequest(
             label is null ? campaign.Name : $"{campaign.Name}: {label}",
             response.Note,
@@ -661,6 +663,26 @@ internal sealed class CampaignResponses(
         }
 
         return text;
+    }
+
+    /// <summary>Firma/kişi yanıt verenlerden, CRM kaydı olup çağıranın göremedikleri; sağlayan modül yoksa boş.</summary>
+    private async Task<IReadOnlySet<Guid>> HiddenRespondersAsync(string kind, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        responderVisibility.FirstOrDefault() is not { } visibility ? new HashSet<Guid>()
+            : kind == ResponderKinds.Company ? await visibility.HiddenCompaniesAsync(ids, cancellationToken)
+            : kind == ResponderKinds.Person ? await visibility.HiddenPeopleAsync(ids, cancellationToken)
+            : new HashSet<Guid>();
+
+    /// <summary>Ortak kayıt adları; CRM kaydını göremeyene ad verilmez (tür başına tek görünürlük çağrısı).</summary>
+    private async Task<IReadOnlyDictionary<Guid, string?>> VisibleLabelsAsync(SegmentTarget target, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var names = await labels.LabelsAsync(target, ids, cancellationToken);
+        if (names.Count == 0)
+        {
+            return names;
+        }
+
+        var hidden = await HiddenRespondersAsync(target == SegmentTarget.Company ? ResponderKinds.Company : ResponderKinds.Person, ids, cancellationToken);
+        return names.Where(n => !hidden.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value);
     }
 
     private static string ResponderEntity(string kind) => kind switch
