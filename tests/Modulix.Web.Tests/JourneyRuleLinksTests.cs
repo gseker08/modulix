@@ -101,7 +101,7 @@ public class JourneyRuleLinksTests
         CampaignContentDto first = new(Guid.NewGuid(), 1, spring, 1, "Hoş geldiniz", "Metin", null);
         CampaignContentDto second = new(Guid.NewGuid(), 1, spring, 2, " Yeni konu ", "Metin", null);
         CampaignContentDto orphan = new(Guid.NewGuid(), 1, lost, 3, null, "SMS", null);
-        CampaignDto campaign = new(spring, 1, "BHR", "Bahar", null, null, "Company", "Email", "PrimaryContact", null, null, null, null, null, "Active", null, null);
+        CampaignDto campaign = new(spring, 1, "BHR", "Bahar", null, "Company", "Email", "PrimaryContact", null, null, null, null, null, "Proposed", null, null);
 
         var choices = JourneyRuleLinks.ContentChoices([orphan, first, second], [campaign]);
 
