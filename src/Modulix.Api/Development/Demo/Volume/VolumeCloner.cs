@@ -487,7 +487,6 @@ internal static class VolumeRules
         ["support.SlaPolicies"] = ("IsActive", false),
     };
 
-    /// <summary>Kopyaya özel ayar: kural tablolarında kopya pasif yazılır; kopya özel alan arşivli doğar (formları kalabalıklaştırmaz).</summary>
     /// <summary>
     /// Bekleyen teslim satırının kopyası bitmiş duruma çekilir: uygulama açılınca kopya e-posta, kampanya iletisi
     /// ya da webhook yeniden gönderilmesin (sütun, bekleyen değer, kopyadaki değer).
@@ -499,6 +498,7 @@ internal static class VolumeRules
         ["core.WebhookDeliveries"] = ("Status", "0", "3"),
     };
 
+    /// <summary>Kopyaya özel ayar: kural tablolarında kopya pasif yazılır; kopya özel alan arşivli doğar (formları kalabalıklaştırmaz).</summary>
     public static void Adjust(VolumeTable table, object?[] row)
     {
         if (Passive.TryGetValue(table.FullName, out (string Column, object Value) rule) && table.Index.TryGetValue(rule.Column, out int c) && row[c] is not null)
