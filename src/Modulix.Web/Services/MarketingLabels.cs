@@ -85,7 +85,7 @@ public static class MarketingLabels
     ];
 
     internal static readonly (string Key, string Label)[] ResponseStatusSource =
-        [("New", "Yeni"), ("InProgress", "İşlemde"), ("Converted", "Müşteri adayına dönüştü"), ("Closed", "Kapalı")];
+        [("New", "Yeni"), ("InProgress", "İşlemde"), ("Converted", "Dönüştürüldü"), ("Closed", "Kapalı")];
 
     internal static readonly (string Key, string Label)[] ActivityChannelSource =
         [("Phone", "Telefon"), ("Appointment", "Randevu"), ("Letter", "Mektup"), ("Email", "E-posta"), ("Other", "Diğer")];

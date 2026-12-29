@@ -28,7 +28,11 @@ public class CampaignFinancialsPermissionTests
     public void Budget_and_actual_cost_are_sensitive_but_the_currency_is_not()
     {
         // Kampanya ve kampanya etkinliği (planlama, dilim 6a) aynı izin ve alanlarla hassastır.
-        Assert.Equal(2, Module.SensitiveFields.Count);
+        // Üçüncü kayıt kampanya yanıtıdır: kayıtsız kişinin iletişim bilgisi alıcıları görme iznine bağlıdır.
+        Assert.Equal(3, Module.SensitiveFields.Count);
+        SensitiveFields response = Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.CampaignResponse);
+        Assert.Equal(MarketingModule.Permissions.RecipientsRead, response.Permission);
+        Assert.Equal(["guestEmail", "guestPhone"], response.Fields.Order(StringComparer.Ordinal));
         Assert.Equal(["actualCost", "budget"], Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.CampaignActivity).Fields.Order(StringComparer.Ordinal));
         var sensitive = Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.Campaign);
 

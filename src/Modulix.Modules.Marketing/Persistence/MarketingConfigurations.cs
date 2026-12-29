@@ -262,6 +262,14 @@ internal sealed class CampaignResponseConfiguration : IEntityTypeConfiguration<C
         builder.Property(r => r.Status).HasMaxLength(20).IsRequired();
         builder.Property(r => r.Note).HasMaxLength(CampaignResponse.NoteMaxLength);
         builder.Property(r => r.ClosedReason).HasMaxLength(CampaignResponse.ReasonMaxLength);
+        builder.Property(r => r.ResponderKind).HasMaxLength(10);
+        builder.Property(r => r.Channel).HasMaxLength(20);
+        builder.Property(r => r.PromotionCode).HasMaxLength(Campaign.PromotionCodeMaxLength);
+        builder.Property(r => r.GuestFirstName).HasMaxLength(CampaignResponse.GuestNameMaxLength);
+        builder.Property(r => r.GuestLastName).HasMaxLength(CampaignResponse.GuestNameMaxLength);
+        builder.Property(r => r.GuestCompanyName).HasMaxLength(CampaignResponse.GuestCompanyNameMaxLength);
+        builder.Property(r => r.GuestEmail).HasMaxLength(CampaignResponse.GuestEmailMaxLength);
+        builder.Property(r => r.GuestPhone).HasMaxLength(CampaignResponse.GuestPhoneMaxLength);
         builder.HasIndex(r => new { r.TenantId, r.CampaignId, r.Status });
         builder.HasIndex(r => new { r.TenantId, r.OwnerId, r.Status });
         builder.HasIndex(r => new { r.TenantId, r.DeliveryId });

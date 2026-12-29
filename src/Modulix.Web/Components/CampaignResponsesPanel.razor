@@ -1,9 +1,12 @@
-@* Kampanya yanıtları çalışma alanı (ADR-0025, dilim 7): gönderilmiş bir iletiye gelen yanıtı kaydet, üstlen, lead ve takip aktivitesi aç, "iletişim istemiyorum" yanıtının çıkışını uygula, kapat.
-   Adres gösterilmez. Lead ve aktivite için ayrıca CRM izni gerekir; yetki yoksa sunucu reddeder ve yanıt değişmez. Otomatik yanıt toplama (webhook) bu sürümde yoktur. *@
+@* Kampanya yanıtları çalışma alanı (ADR-0025, dilim 7): yanıtı kaydet (elle ya da gönderilmiş iletiye bağlı), üstlen, müşteri adayı, fırsat ve takip aktivitesi aç,
+   "iletişim istemiyorum" yanıtının çıkışını uygula, kapat. Müşteri adayı, fırsat ve aktivite için ayrıca CRM izni gerekir; yetki yoksa sunucu reddeder ve yanıt değişmez.
+   Otomatik yanıt toplama (webhook) bu sürümde yoktur. *@
+@using Modulix.Shared.Crm
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
-<Notice Text="@message" Failed="@failed" />
+<Notice Text="@message" Failed="true" />
 <div class="alert alert-info" role="note">
     @Texts.Strong("marketing.responsesPanel.info", Texts.Get("marketing.responsesPanel.notAutomatic"))
     @Texts.Get("marketing.responsesPanel.noConvert")
@@ -13,103 +16,174 @@
     <h2 id="resp-title" class="h5">@Texts.Get("marketing.campaignDetail.tab.responses")</h2>
     @if (responses is null)
     {
-        <LoadingState />
-    }
-    else if (responses.Count == 0)
-    {
-        <EmptyState Compact="true" Title="@Texts.Get("marketing.responsesPanel.empty")" />
+        <LoadingState Kind="LoadingKind.Table" />
     }
     else
     {
-        @foreach (var r in responses)
+        @if (CanWrite)
         {
-            <article class="run-card" aria-label="@Texts.Get("marketing.responsesPanel.response")">
-                <h3 class="h6">@MarketingLabels.ResponseKind(r.Kind) · @MarketingLabels.ResponseStatus(r.Status)</h3>
-                <p class="mb-1 small text-muted">
-                    @CrmLabels.Time(r.ReceivedAt)
-                    @(r.LeadId is null ? null : " · " + Texts.Get("marketing.responsesPanel.leadOpened"))
-                    @(r.ActivityId is null ? null : " · " + Texts.Get("marketing.responsesPanel.activityOpened"))
-                    @(r.OptOutAppliedAt is null ? null : " · " + Texts.Get("marketing.responsesPanel.optOutApplied"))
-                    @(r.ClosedReason is null ? null : " · " + r.ClosedReason)
-                </p>
-                @if (!string.IsNullOrWhiteSpace(r.Note)) { <p class="mb-1">@r.Note</p> }
-                @if (CanWrite)
-                {
-                    <div class="form-actions">
-                        @if (r.Status == "New") { <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick='() => ActAsync(r, "take")'>@Texts.Get("marketing.responsesPanel.take")</button> }
-                        @if (r.Status is "New" or "InProgress" && r.Kind is "Interested" or "Question" or "MeetingRequest") { <button type="button" class="btn btn-sm btn-primary" disabled="@busy" @onclick='() => ActAsync(r, "convert-to-lead")'>@Texts.Get("marketing.responsesPanel.convert")</button> }
-                        @if (r.Status != "Closed" && r.ActivityId is null) { <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick='() => ActAsync(r, "create-activity")'>@Texts.Get("marketing.responsesPanel.createActivity")</button> }
-                        @if (r.Status != "Closed" && r.Kind == "OptOut") { <button type="button" class="btn btn-sm btn-primary" disabled="@busy" @onclick='() => ActAsync(r, "apply-opt-out")'>@Texts.Get("marketing.responsesPanel.applyOptOut")</button> }
-                        @if (r.Status != "Closed") { <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick='() => AskReason(r, "close")'>@Texts.Get("common.close")</button> }
-                        @if (r.Status == "Closed") { <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick='() => AskReason(r, "reopen")'>@Texts.Get("support.action.reopen")</button> }
-                    </div>
-                }
-                @if (askReason == r.Id)
-                {
-                    <div class="filters">
-                        <label class="visually-hidden" for="resp-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
-                        <input id="resp-reason" class="form-control" maxlength="500" placeholder="@Texts.Get("orders.change.reason")" @bind="reason" />
-                        <button type="button" class="btn btn-sm btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(reason))" @onclick="ConfirmReasonAsync">@Texts.Get("crm.quoteApprovals.approve")</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => askReason = null">@Texts.Get("common.dismiss")</button>
-                    </div>
-                }
-            </article>
+            <div class="form-actions"><button type="button" class="btn btn-tonal" @onclick="() => adding = true">@Texts.Get("marketing.responsesPanel.add")</button></div>
+        }
+
+        @if (responses.Count == 0)
+        {
+            <EmptyState Compact="true" Title="@Texts.Get("marketing.responsesPanel.empty")" />
+        }
+        else
+        {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("marketing.campaignDetail.tab.responses")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("marketing.responsesPanel.responder")</th>
+                            <th scope="col">@Texts.Get("marketing.responsesPanel.kind")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("marketing.activities.channel")</th>
+                            <th scope="col">@Texts.Get("marketing.responsesPanel.promotionCode")</th>
+                            <th scope="col">@Texts.Get("marketing.responsesPanel.receivedAt")</th>
+                            <th scope="col">@Texts.Get("common.field.notes")</th>
+                            <th scope="col">@Texts.Get("marketing.responsesPanel.result")</th>
+                            @if (CanWrite) { <th scope="col">@Texts.Get("common.actions")</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in responses)
+                        {
+                            <tr>
+                                <td data-label="@Texts.Get("marketing.responsesPanel.responder")" class="primary">
+                                    @if (r.ResponderKind == "Lead")
+                                    {
+                                        <a href="crm/leadler/@r.TargetId">@Texts.Get("marketing.responsesPanel.lead")</a>
+                                    }
+                                    else
+                                    {
+                                        @Responder(r)
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("marketing.responsesPanel.kind")">@MarketingLabels.ResponseKind(r.Kind)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge stage-@StatusTone(r.Status)">@MarketingLabels.ResponseStatus(r.Status)</span></td>
+                                <td data-label="@Texts.Get("marketing.activities.channel")">@(r.Channel is null ? "—" : MarketingLabels.ActivityChannel(r.Channel))</td>
+                                <td data-label="@Texts.Get("marketing.responsesPanel.promotionCode")">@(r.PromotionCode ?? "—")</td>
+                                <td data-label="@Texts.Get("marketing.responsesPanel.receivedAt")">@CrmLabels.Time(r.ReceivedAt)</td>
+                                <td data-label="@Texts.Get("common.field.notes")">@(r.Note ?? "—")</td>
+                                <td data-label="@Texts.Get("marketing.responsesPanel.result")">
+                                    @if (r.OpportunityId is { } opportunityId)
+                                    {
+                                        <a href="crm/firsatlar/@opportunityId">@Texts.Get("marketing.responsesPanel.opportunityOpened")</a>
+                                    }
+                                    @if (r.LeadId is { } leadId)
+                                    {
+                                        <a href="crm/leadler/@leadId">@Texts.Get("marketing.responsesPanel.leadOpened")</a>
+                                    }
+                                    @(r.ActivityId is null ? null : " · " + Texts.Get("marketing.responsesPanel.activityOpened"))
+                                    @(r.OptOutAppliedAt is null ? null : " · " + Texts.Get("marketing.responsesPanel.optOutApplied"))
+                                    @(r.ClosedReason is null ? null : " · " + r.ClosedReason)
+                                </td>
+                                @if (CanWrite)
+                                {
+                                    <td data-label="@Texts.Get("common.actions")" class="actions">
+                                        <RowMenu Label="@Texts.Get("common.rowActionsOf", MarketingLabels.ResponseKind(r.Kind))">
+                                            @if (r.Status == "New")
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick='() => ActAsync(r, "take")'><AppIcon Name="check" Size="16" /> <span>@Texts.Get("marketing.responsesPanel.take")</span></button>
+                                            }
+                                            @if (CanConvert(r))
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick='() => ActAsync(r, "convert-to-lead")'><AppIcon Name="users" Size="16" /> <span>@Texts.Get("marketing.responsesPanel.convert")</span></button>
+                                                @if (CanOpportunity && OpportunityTarget(r) == "Company")
+                                                {
+                                                    <RowMenuAsk Icon="target" Label="@Texts.Get("marketing.responsesPanel.toOpportunity")" Question="@Texts.Get("marketing.responsesPanel.opportunityQuestion")" Disabled="busy" OnConfirm='() => ActAsync(r, "convert-to-opportunity")' />
+                                                }
+                                                else if (CanOpportunity && OpportunityTarget(r) == "Person")
+                                                {
+                                                    <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => AskCompany(r)"><AppIcon Name="target" Size="16" /> <span>@Texts.Get("marketing.responsesPanel.toOpportunity")</span></button>
+                                                }
+                                            }
+                                            @if (r.Status != "Closed" && r.ActivityId is null)
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick='() => ActAsync(r, "create-activity")'><AppIcon Name="calendar" Size="16" /> <span>@Texts.Get("marketing.responsesPanel.createActivity")</span></button>
+                                            }
+                                            @if (r.Status != "Closed" && r.Kind == "OptOut")
+                                            {
+                                                <RowMenuAsk Label="@Texts.Get("marketing.responsesPanel.applyOptOut")" Question="@Texts.Get("marketing.responsesPanel.optOutQuestion")" Disabled="busy" OnConfirm='() => ActAsync(r, "apply-opt-out")' />
+                                            }
+                                            @if (r.Status != "Closed")
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick='() => AskReason(r, "close")'><AppIcon Name="x" Size="16" /> <span>@Texts.Get("common.close")</span></button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick='() => AskReason(r, "reopen")'><AppIcon Name="square-pen" Size="16" /> <span>@Texts.Get("support.action.reopen")</span></button>
+                                            }
+                                        </RowMenu>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
-
-    @if (CanWrite)
-    {
-        <form class="record-form" novalidate @onsubmit="RegisterAsync" @onsubmit:preventDefault>
-            <fieldset disabled="@busy">
-                <legend class="h6">@Texts.Get("marketing.responsesPanel.register")</legend>
-                <div class="form-grid">
-                    <div class="span-6">
-                        <label class="form-label" for="rs-delivery">@Texts.Get("marketing.responsesPanel.delivery")</label>
-                        <select id="rs-delivery" class="form-select" @bind="deliveryChoice" @onfocus="LoadDeliveriesAsync">
-                            <option value="">@Texts.Get("support.choose")</option>
-                            @foreach (var d in deliveries ?? []) { <option value="@d.Id">@d.Label</option> }
-                        </select>
-                        <small class="text-muted">@Texts.Get("marketing.responsesPanel.deliveryHelp")</small>
-                        <FieldError Field="deliveryId" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="rs-kind">@Texts.Get("marketing.responsesPanel.kind")</label>
-                        <select id="rs-kind" class="form-select" @bind="kind">
-                            @foreach (var k in MarketingLabels.ResponseKinds) { <option value="@k.Key">@k.Label</option> }
-                        </select>
-                        <FieldError Field="kind" Errors="errors" />
-                    </div>
-                    <div class="span-12">
-                        <label class="form-label" for="rs-note">@Texts.Get("marketing.responsesPanel.noteOptional")</label>
-                        <textarea id="rs-note" class="form-control" rows="2" maxlength="2000" @bind="note"></textarea>
-                        <FieldError Field="note" Errors="errors" />
-                    </div>
-                </div>
-            </fieldset>
-            <div class="form-actions"><button type="submit" class="btn btn-primary" disabled="@(busy || deliveryChoice.Length == 0)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("marketing.responsesPanel.save")</button></div>
-        </form>
-    }
 </section>
+
+@if (adding)
+{
+    <CampaignResponseDialog Campaign="Campaign" OnClose="() => adding = false" OnSaved="SavedAsync" />
+}
+
+@if (reasonFor is { } reasonTarget)
+{
+    <Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@(pendingAction == "close" ? Texts.Get("common.close") : Texts.Get("support.action.reopen"))" OnClose="() => reasonFor = null">
+        <ChildContent>
+            <label class="form-label" for="resp-reason">@Texts.Get("crm.quoteApprovals.reasonLabel")</label>
+            <input id="resp-reason" class="form-control" maxlength="500" placeholder="@Texts.Get("orders.change.reason")" @bind="reason" @bind:event="oninput" />
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => reasonFor = null">@Texts.Get("common.cancel")</button>
+            <button type="button" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(reason))" aria-busy="@(busy ? "true" : "false")" @onclick="() => ConfirmReasonAsync(reasonTarget)">@Texts.Get("crm.quoteApprovals.approve")</button>
+        </Footer>
+    </Modal>
+}
+
+@if (companyFor is { } companyTarget)
+{
+    <Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@Texts.Get("marketing.responsesPanel.toOpportunity")" OnClose="() => companyFor = null">
+        <ChildContent>
+            @if (dialogError is not null) { <div class="alert alert-danger" role="alert">@dialogError</div> }
+            <label class="form-label" for="resp-company">@Texts.Get("marketing.responsesPanel.opportunityCompany")</label>
+            <CampaignResponderPicker Id="resp-company" Kind="Company" @bind-Value="companyPartyId" />
+            <FieldError Field="companyPartyId" Errors="errors" />
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => companyFor = null">@Texts.Get("common.cancel")</button>
+            <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="() => ConfirmCompanyAsync(companyTarget)">@Texts.Get("marketing.responsesPanel.toOpportunity")</button>
+        </Footer>
+    </Modal>
+}
 
 @code {
     [Parameter, EditorRequired] public CampaignDto Campaign { get; set; } = default!;
 
-    private sealed record DeliveryChoice(Guid Id, string Label);
+    /// <summary>Liste toplamı değişince sekme sayacı için bildirilir.</summary>
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
 
     private List<CampaignResponseDto>? responses;
-    private List<DeliveryChoice>? deliveries;
     private string? message;
-    private bool failed;
     private bool busy;
-    private string deliveryChoice = string.Empty;
-    private string kind = "Interested";
-    private string note = string.Empty;
-    private IReadOnlyDictionary<string, string[]>? errors;
-    private Guid? askReason;
+    private bool adding;
+    private CampaignResponseDto? reasonFor;
     private string pendingAction = string.Empty;
     private string reason = string.Empty;
+    private CampaignResponseDto? companyFor;
+    private Guid? companyPartyId;
+    private string? dialogError;
+    private IReadOnlyDictionary<string, string[]>? errors;
 
     private bool CanWrite => Session.Can(MarketingAccess.ResponsesWrite);
+
+    private bool CanOpportunity => Session.Can(CrmAccess.OpportunitiesWrite);
 
     protected override async Task OnInitializedAsync()
     {
@@ -121,85 +195,111 @@
     {
         var result = await Api.GetAsync<PagedResult<CampaignResponseDto>>($"/api/marketing/campaign-responses?campaignId={Campaign.Id}&pageSize=100");
         responses = result.Value?.Items.ToList() ?? [];
-        if (!result.IsSuccess) { Report(result.Error, true); }
+        if (result.IsSuccess)
+        {
+            await OnCountChanged.InvokeAsync(result.Value!.TotalCount);
+        }
+        else
+        {
+            message = result.Error;
+        }
     }
 
-    /// <summary>Çalıştırmaların kabul edilmiş ve sonucu belirsiz iletileri; alıcı adı, anlık görüntüdeki alıcı listesinden gelir (görme izni yoksa yalnızca sıra numarası).</summary>
-    private async Task LoadDeliveriesAsync()
+    private async Task SavedAsync()
     {
-        if (deliveries is not null) { return; }
-        var list = new List<DeliveryChoice>();
-        var runs = (await Api.GetAsync<PagedResult<CampaignRunDto>>($"/api/marketing/campaign-runs?campaignId={Campaign.Id}&pageSize=50")).Value?.Items ?? [];
-        foreach (var run in runs.Where(r => r.Status is "Running" or "Paused" or "Completed" or "Cancelled"))
-        {
-            var labels = new Dictionary<Guid, string?>();
-            if (run.SnapshotId is { } snapshotId)
-            {
-                var recipients = await Api.GetAsync<AudienceRecipientsPageDto>($"/api/marketing/audience-snapshots/{snapshotId}/recipients?pageSize=100");
-                foreach (var r in recipients.Value?.Items ?? []) { labels[r.TargetId] = r.Label; }
-            }
+        adding = false;
+        message = null;
+        await LoadAsync();
+    }
 
-            foreach (var status in new[] { "Accepted", "Unknown" })
-            {
-                var page = await Api.GetAsync<CampaignDeliveryPageDto>($"/api/marketing/campaign-runs/{run.Id}/deliveries?status={status}&pageSize=100");
-                var index = 0;
-                foreach (var d in page.Value?.Items ?? [])
-                {
-                    index++;
-                    var who = labels.GetValueOrDefault(d.TargetId) ?? Texts.Get("marketing.responsesPanel.recipientNo", index);
-                    var started = run.StartedAt is { } at ? CrmLabels.Time(at) : Texts.Get("marketing.responsesPanel.startUnknown");
-                    list.Add(new DeliveryChoice(d.Id, status == "Unknown"
-                        ? Texts.Get("marketing.responsesPanel.deliveryOptionUnknown", who, started)
-                        : Texts.Get("marketing.responsesPanel.deliveryOption", who, started)));
-                }
-            }
+    private static string StatusTone(string status) => status switch { "Converted" => "won", "Closed" => "cancelled", "InProgress" => "negotiation", _ => "lead" };
+
+    /// <summary>Yanıt verenin adı; sunucu vermezse kayıtsız kişinin adı, iletiye bağlı yanıtta "ileti alıcısı". E-posta ve telefon yalnızca izinle gelir.</summary>
+    private static string Responder(CampaignResponseDto r)
+    {
+        if (r.ResponderKind is null)
+        {
+            return Texts.Get("marketing.responsesPanel.fromDelivery");
         }
 
-        deliveries = list;
+        var name = r.ResponderName;
+        if (string.IsNullOrWhiteSpace(name) && r.ResponderKind == "New")
+        {
+            name = $"{r.GuestFirstName} {r.GuestLastName}".Trim();
+            name = name.Length > 0 ? name : r.GuestCompanyName;
+        }
+
+        var parts = new[] { string.IsNullOrWhiteSpace(name) ? MarketingLabels.Label(MarketingLabels.Targets, r.ResponderKind) : name, r.GuestEmail, r.GuestPhone };
+        return string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
     }
 
-    private async Task RegisterAsync()
-    {
-        if (busy || !Guid.TryParse(deliveryChoice, out var deliveryId)) { return; }
-        busy = true;
-        errors = null;
-        var result = await Api.PostAsync<CampaignResponseDto>("/api/marketing/campaign-responses",
-            new RegisterCampaignResponseRequest(deliveryId, kind, string.IsNullOrWhiteSpace(note) ? null : note.Trim()));
-        busy = false;
-        if (result.IsSuccess) { note = string.Empty; deliveryChoice = string.Empty; Report(Texts.Get("marketing.responsesPanel.saved"), false); await LoadAsync(); }
-        else { errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors; Report(result.Error, true); }
-    }
+    private static bool CanConvert(CampaignResponseDto r) =>
+        r.Status is "New" or "InProgress" && r.Kind is "Interested" or "Question" or "MeetingRequest" && r.LeadId is null && r.OpportunityId is null;
+
+    // İletiye bağlı yanıtta yanıt verenin türü kampanyanın hedef türüdür; müşteri adayı ve kayıtsız kişide fırsat sunulmaz.
+    private string OpportunityTarget(CampaignResponseDto r) => r.ResponderKind ?? Campaign.Target;
 
     private void AskReason(CampaignResponseDto response, string action)
     {
-        askReason = response.Id;
+        reasonFor = response;
         pendingAction = action;
         reason = string.Empty;
     }
 
-    private async Task ConfirmReasonAsync()
+    private async Task ConfirmReasonAsync(CampaignResponseDto response)
     {
-        if (responses?.FirstOrDefault(r => r.Id == askReason) is { } response)
+        await ActAsync(response, pendingAction, reason.Trim());
+        reasonFor = null;
+    }
+
+    private void AskCompany(CampaignResponseDto response)
+    {
+        companyFor = response;
+        companyPartyId = null;
+        dialogError = null;
+        errors = null;
+    }
+
+    private async Task ConfirmCompanyAsync(CampaignResponseDto response)
+    {
+        if (busy) { return; }
+        busy = true;
+        dialogError = null;
+        errors = null;
+        var result = await PostActionAsync(response, "convert-to-opportunity", new ResponseActionRequest(response.Version, null, companyPartyId));
+        busy = false;
+        if (!result.IsSuccess)
         {
-            await ActAsync(response, pendingAction, reason.Trim());
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+            dialogError = errors is null ? result.Error : null;
+            return;
         }
 
-        askReason = null;
+        companyFor = null;
+        message = null;
+        Toasts.Success(Texts.Get("marketing.responsesPanel.done"));
+        await LoadAsync();
     }
+
+    private Task<ApiResult<CampaignResponseDto>> PostActionAsync(CampaignResponseDto response, string action, ResponseActionRequest request) =>
+        Api.PostAsync<CampaignResponseDto>($"/api/marketing/campaign-responses/{response.Id}/{action}", request);
 
     private async Task ActAsync(CampaignResponseDto response, string action, string? why = null)
     {
         if (busy) { return; }
         busy = true;
-        var result = await Api.PostAsync<CampaignResponseDto>($"/api/marketing/campaign-responses/{response.Id}/{action}", new ResponseActionRequest(response.Version, why));
+        message = null;
+        var result = await PostActionAsync(response, action, new ResponseActionRequest(response.Version, why));
         busy = false;
-        Report(result.IsSuccess ? Texts.Get("marketing.responsesPanel.done") : result.Error, !result.IsSuccess);
-        await LoadAsync();
-    }
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("marketing.responsesPanel.done"));
+        }
+        else
+        {
+            message = result.FieldErrors.Count == 0 ? result.Error : string.Join(" ", result.FieldErrors.Values.SelectMany(v => v));
+        }
 
-    private void Report(string? text, bool isFailure)
-    {
-        message = text;
-        failed = isFailure;
+        await LoadAsync();
     }
 }

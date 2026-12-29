@@ -435,7 +435,7 @@
         @if (tabState.Rendered("yanitlar"))
         {
             <div id="tabpanel-yanitlar" role="tabpanel" aria-labelledby="tab-yanitlar" hidden="@tabState.Hidden("yanitlar")">
-                <CampaignResponsesPanel Campaign="campaign" />
+                <CampaignResponsesPanel Campaign="campaign" OnCountChanged="c => responseCount = c" />
             </div>
         }
 
@@ -603,6 +603,7 @@
 
     private int? taskCount;
     private int? activityCount;
+    private int? responseCount;
 
     private bool IsArchived => campaign?.Status == "Archived";
 
@@ -639,7 +640,7 @@
     [
         new("genel", Texts.Get("crm.quoteDetail.tab.general")), new("kitle", Texts.Get("marketing.campaignDetail.tab.audience")), new("onizleme", Texts.Get("marketing.campaignDetail.previewTitle")),
         new("dondurulmus", Texts.Get("marketing.campaignDetail.tab.snapshots")), new("calistirmalar", Texts.Get("marketing.campaignDetail.tab.runs")),
-        .. (Session.Can(MarketingAccess.ResponsesRead) ? new[] { new TabItem("yanitlar", Texts.Get("marketing.campaignDetail.tab.responses")) } : []),
+        .. (Session.Can(MarketingAccess.ResponsesRead) ? new[] { new TabItem("yanitlar", Texts.Get("marketing.campaignDetail.tab.responses"), responseCount) } : []),
         .. (Session.Can(MarketingAccess.CampaignTasksRead) ? new[] { new TabItem("planlama", Texts.GetOr("marketing.campaignDetail.tab.planning", "Planlama"), taskCount) } : []),
         .. (Session.Can(MarketingAccess.CampaignActivitiesRead) ? new[] { new TabItem("etkinlikler", Texts.GetOr("marketing.campaignDetail.tab.activities", "Etkinlikler"), activityCount) } : []),
         .. (CampaignLinkedRecordsPanel.Visible(Session) ? new[] { new TabItem("bagli", Texts.Get("marketing.campaignDetail.tab.linked")) } : []),
@@ -658,6 +659,11 @@
         if (Session.Can(MarketingAccess.CampaignTasksRead))
         {
             taskCount = (await Api.GetAsync<PagedResult<CampaignTaskDto>>($"/api/marketing/campaign-tasks?campaignId={Id}&pageSize=1")).Value?.TotalCount;
+        }
+
+        if (Session.Can(MarketingAccess.ResponsesRead))
+        {
+            responseCount = (await Api.GetAsync<PagedResult<CampaignResponseDto>>($"/api/marketing/campaign-responses?campaignId={Id}&pageSize=1")).Value?.TotalCount;
         }
 
         if (Session.Can(MarketingAccess.CampaignActivitiesRead))

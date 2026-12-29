@@ -1,0 +1,252 @@
+@* Kampanya yanıtı penceresi (ADR-0025): elle yanıt (firma, kişi, müşteri adayı ya da kayıtsız kişi) ya da gönderilmiş bir iletiye bağlı yanıt.
+   İleti seçilirse yanıt veren iletiden gelir, ilgili alanlar gizlenir. Doğrulama sunucudadır; alan hataları alanın yanında gösterilir. *@
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+<Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@Texts.Get("marketing.responsesPanel.formTitle")" Subtitle="@Campaign.Name" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+        <form class="record-form" novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+            <FormTabs Title="@Texts.Get("marketing.responsesPanel.response")">
+                <fieldset disabled="@busy">
+                    <div class="form-grid">
+                        <div class="span-12">
+                            <label class="form-label" for="rs-delivery">@Texts.Get("marketing.responsesPanel.delivery")</label>
+                            <select id="rs-delivery" class="form-select" @bind="deliveryChoice" @bind:after="ApplyDefaultChannel" @onfocus="LoadDeliveriesAsync">
+                                <option value="">@Texts.Get("common.none")</option>
+                                @foreach (var d in deliveries ?? []) { <option value="@d.Id">@d.Label</option> }
+                            </select>
+                            <small class="text-muted">@Texts.Get("marketing.responsesPanel.deliveryHelp")</small>
+                            <FieldError Field="deliveryId" Errors="errors" />
+                        </div>
+                        @if (Manual)
+                        {
+                            <div class="span-4">
+                                <label class="form-label" for="rs-responder">@Texts.Get("marketing.responsesPanel.responder")</label>
+                                <select id="rs-responder" class="form-select" @bind="responderKind" @bind:after="() => responderId = null">
+                                    @foreach (var t in MarketingLabels.Targets) { <option value="@t.Key">@t.Label</option> }
+                                    @if (CanGuest) { <option value="New">@Texts.Get("marketing.responsesPanel.newPerson")</option> }
+                                </select>
+                                <FieldError Field="responderKind" Errors="errors" />
+                            </div>
+                        }
+                        <div class="span-4">
+                            <label class="form-label" for="rs-channel">@Texts.Get("marketing.activities.channel")</label>
+                            <select id="rs-channel" class="form-select" @bind="channel">
+                                <option value="">@Texts.Get("support.choose")</option>
+                                @foreach (var c in MarketingLabels.ActivityChannels) { <option value="@c.Key">@c.Label</option> }
+                            </select>
+                            <FieldError Field="channel" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="rs-kind">@Texts.Get("marketing.responsesPanel.kind")</label>
+                            <select id="rs-kind" class="form-select" @bind="kind">
+                                @foreach (var k in MarketingLabels.ResponseKinds) { <option value="@k.Key">@k.Label</option> }
+                            </select>
+                            <FieldError Field="kind" Errors="errors" />
+                        </div>
+                        @if (Manual && responderKind == "New")
+                        {
+                            <div class="span-4">
+                                <label class="form-label" for="rs-first">@Texts.Get("marketing.responsesPanel.firstName")</label>
+                                <input id="rs-first" class="form-control" maxlength="100" @bind="firstName" />
+                                <FieldError Field="guestFirstName" Errors="errors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="rs-last">@Texts.Get("marketing.responsesPanel.lastName")</label>
+                                <input id="rs-last" class="form-control" maxlength="100" @bind="lastName" />
+                                <FieldError Field="guestLastName" Errors="errors" />
+                            </div>
+                            <div class="span-4">
+                                <label class="form-label" for="rs-company">@Texts.Get("marketing.responsesPanel.companyName")</label>
+                                <input id="rs-company" class="form-control" maxlength="200" @bind="companyName" />
+                                <FieldError Field="guestCompanyName" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="rs-email">@Texts.Get("marketing.responsesPanel.email")</label>
+                                <input id="rs-email" class="form-control" type="email" maxlength="254" @bind="email" />
+                                <FieldError Field="guestEmail" Errors="errors" />
+                            </div>
+                            <div class="span-6">
+                                <label class="form-label" for="rs-phone">@Texts.Get("marketing.responsesPanel.phone")</label>
+                                <input id="rs-phone" class="form-control" type="tel" maxlength="40" @bind="phone" />
+                                <FieldError Field="guestPhone" Errors="errors" />
+                            </div>
+                        }
+                        else if (Manual)
+                        {
+                            <div class="span-12">
+                                <label class="form-label" for="rs-record">@MarketingLabels.Label(MarketingLabels.Targets, responderKind)</label>
+                                <CampaignResponderPicker @key="responderKind" Id="rs-record" Kind="@responderKind" @bind-Value="responderId" />
+                                <FieldError Field="responderId" Errors="errors" />
+                            </div>
+                        }
+                        <div class="span-4">
+                            <label class="form-label" for="rs-received">@Texts.Get("marketing.responsesPanel.receivedAt")</label>
+                            <input id="rs-received" class="form-control" type="datetime-local" @bind="receivedAt" />
+                            <FieldError Field="receivedAt" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="rs-promo">@Texts.Get("marketing.responsesPanel.promotionCode")</label>
+                            <input id="rs-promo" class="form-control" maxlength="128" @bind="promotionCode" />
+                            <FieldError Field="promotionCode" Errors="errors" />
+                        </div>
+                        @if (CanSeeActivities)
+                        {
+                            <div class="span-4">
+                                <label class="form-label" for="rs-activity">@Texts.Get("marketing.responsesPanel.sourceActivity")</label>
+                                <select id="rs-activity" class="form-select" @bind="activityChoice">
+                                    <option value="">@Texts.Get("common.none")</option>
+                                    @foreach (var a in activities) { <option value="@a.Id">@a.Subject</option> }
+                                </select>
+                                <FieldError Field="sourceActivityId" Errors="errors" />
+                            </div>
+                        }
+                        <div class="span-12">
+                            <label class="form-label" for="rs-note">@Texts.Get("marketing.responsesPanel.noteOptional")</label>
+                            <textarea id="rs-note" class="form-control" rows="2" maxlength="2000" @bind="note"></textarea>
+                            <FieldError Field="note" Errors="errors" />
+                        </div>
+                    </div>
+                </fieldset>
+            </FormTabs>
+        </form>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.cancel")</button>
+        <button type="button" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")" @onclick="SubmitAsync">@Texts.Get("common.save")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private sealed record DeliveryChoice(Guid Id, string Label);
+
+    private List<DeliveryChoice>? deliveries;
+    private IReadOnlyList<CampaignActivityDto> activities = [];
+    private bool loadingDeliveries;
+    private bool busy;
+    private string? error;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private string deliveryChoice = string.Empty;
+    private string responderKind = "Company";
+    private Guid? responderId;
+    private string firstName = string.Empty;
+    private string lastName = string.Empty;
+    private string companyName = string.Empty;
+    private string email = string.Empty;
+    private string phone = string.Empty;
+    private const string ManualChannel = "Phone";
+    private string channel = ManualChannel;
+    private string kind = "Interested";
+    private string promotionCode = string.Empty;
+    private string activityChoice = string.Empty;
+    private string note = string.Empty;
+    private DateTime? receivedAt;
+
+    [Parameter, EditorRequired] public CampaignDto Campaign { get; set; } = default!;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private bool Manual => deliveryChoice.Length == 0;
+
+    private bool CanGuest => Session.Can(MarketingAccess.RecipientsRead);
+
+    private bool CanSeeActivities => Session.Can(MarketingAccess.CampaignActivitiesRead);
+
+    protected override async Task OnInitializedAsync()
+    {
+        promotionCode = Campaign.PromotionCode ?? string.Empty;
+        receivedAt = Regional.ToTenant(DateTimeOffset.UtcNow).DateTime is var now ? now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute)) : null;
+        if (CanSeeActivities)
+        {
+            var result = await Api.GetAsync<PagedResult<CampaignActivityDto>>($"/api/marketing/campaign-activities?campaignId={Campaign.Id}&pageSize=100");
+            activities = result.Value?.Items ?? [];
+        }
+    }
+
+    /// <summary>İletiye bağlı yanıtta kanal kampanyadan gelir; karşılığı yoksa boş kalır (bu yolda isteğe bağlı). Elle yanıtta varsayılana döner.</summary>
+    private void ApplyDefaultChannel() =>
+        channel = Manual ? ManualChannel
+            : MarketingLabels.ActivityChannels.Any(c => c.Key == Campaign.Channel) ? Campaign.Channel : string.Empty;
+
+    /// <summary>Çalıştırmaların kabul edilmiş ve sonucu belirsiz iletileri; alıcı adı, anlık görüntüdeki alıcı listesinden gelir (görme izni yoksa yalnızca sıra numarası).</summary>
+    private async Task LoadDeliveriesAsync()
+    {
+        if (deliveries is not null || loadingDeliveries) { return; }
+        loadingDeliveries = true;
+        var list = new List<DeliveryChoice>();
+        var runs = (await Api.GetAsync<PagedResult<CampaignRunDto>>($"/api/marketing/campaign-runs?campaignId={Campaign.Id}&pageSize=50")).Value?.Items ?? [];
+        foreach (var run in runs.Where(r => r.Status is "Running" or "Paused" or "Completed" or "Cancelled"))
+        {
+            var labels = new Dictionary<Guid, string?>();
+            if (run.SnapshotId is { } snapshotId)
+            {
+                var recipients = await Api.GetAsync<AudienceRecipientsPageDto>($"/api/marketing/audience-snapshots/{snapshotId}/recipients?pageSize=100");
+                foreach (var r in recipients.Value?.Items ?? []) { labels[r.TargetId] = r.Label; }
+            }
+
+            foreach (var status in new[] { "Accepted", "Unknown" })
+            {
+                var page = await Api.GetAsync<CampaignDeliveryPageDto>($"/api/marketing/campaign-runs/{run.Id}/deliveries?status={status}&pageSize=100");
+                var index = 0;
+                foreach (var d in page.Value?.Items ?? [])
+                {
+                    index++;
+                    var who = labels.GetValueOrDefault(d.TargetId) ?? Texts.Get("marketing.responsesPanel.recipientNo", index);
+                    var started = run.StartedAt is { } at ? CrmLabels.Time(at) : Texts.Get("marketing.responsesPanel.startUnknown");
+                    list.Add(new DeliveryChoice(d.Id, status == "Unknown"
+                        ? Texts.Get("marketing.responsesPanel.deliveryOptionUnknown", who, started)
+                        : Texts.Get("marketing.responsesPanel.deliveryOption", who, started)));
+                }
+            }
+        }
+
+        deliveries = list;
+        loadingDeliveries = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy) { return; }
+        busy = true;
+        error = null;
+        errors = null;
+        Guid? deliveryId = Guid.TryParse(deliveryChoice, out var delivery) ? delivery : null;
+        var manual = deliveryId is null;
+        var guest = manual && responderKind == "New";
+        var request = new RegisterCampaignResponseRequest(
+            deliveryId,
+            kind,
+            Optional(note),
+            receivedAt is { } received ? Regional.FromTenant(received) : null,
+            Campaign.Id,
+            manual ? responderKind : null,
+            manual && !guest ? responderId : null,
+            guest ? Optional(firstName) : null,
+            guest ? Optional(lastName) : null,
+            guest ? Optional(companyName) : null,
+            guest ? Optional(email) : null,
+            guest ? Optional(phone) : null,
+            Optional(channel),
+            Optional(promotionCode),
+            Guid.TryParse(activityChoice, out var activityId) ? activityId : null);
+        var result = await Api.PostAsync<CampaignResponseDto>("/api/marketing/campaign-responses", request);
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+            error = errors is null ? result.Error : null;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("marketing.responsesPanel.saved"));
+        await OnSaved.InvokeAsync();
+    }
+
+    private static string? Optional(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

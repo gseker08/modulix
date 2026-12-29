@@ -76,6 +76,7 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context, Custom
         ["createdBefore"] = (q, v, _) => FilterValue.Time(v) is { } time ? q.Where(c => c.CreatedAt < time) : null,
         [OwnerField] = (q, v, ctx) => FilterValue.User(v, ctx) is { } owner ? q.Where(c => c.OwnerId == owner) : null,
         ["partyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(c => c.PartyId == id) : null,
+        ["partyIds"] = (q, v, _) => FilterValue.Ids(v) is { } ids ? q.Where(c => ids.Contains(c.PartyId)) : null,
         // Ada göre tam eşleşme (içe aktarmada firma bağlantısı ve aynı ad uyarısı); benzerlik mükerrer önerisindedir.
         ["name"] = (q, v, _) => v.Trim() is { Length: > 0 and <= Party.NameMaxLength } name ? q.Where(c => c.Party.Name == name) : null,
         // Kesin eşleşme (mükerrer önerisi): vergi numarası. İletişim eşleşmesi yalnızca paylaşılmayan (santral/ortak adres olmayan) noktalarla.
@@ -385,6 +386,7 @@ internal sealed partial class ContactRecordStore(CrmStoreContext context) : CrmR
         ["createdBefore"] = (q, v, _) => FilterValue.Time(v) is { } time ? q.Where(c => c.CreatedAt < time) : null,
         ["companyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(c => c.CompanyId == id) : null,
         ["personId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(c => c.PersonId == id) : null,
+        ["personIds"] = (q, v, _) => FilterValue.Ids(v) is { } ids ? q.Where(c => ids.Contains(c.PersonId)) : null,
         // Lookup bağımlılığı (ADR-0016): birincil firması ya da aktif ilişkisi bu firma olan kişiler.
         ["relatedCompanyId"] = (q, v, ctx) => FilterValue.Id(v) is { } id
             ? q.Where(c => c.CompanyId == id || ctx.Data.Set<CompanyContact>().Any(l => l.ContactId == c.Id && l.CompanyId == id && l.IsActive))

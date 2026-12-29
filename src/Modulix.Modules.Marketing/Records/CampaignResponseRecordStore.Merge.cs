@@ -24,6 +24,13 @@ internal sealed partial class CampaignResponseRecordStore : IReferenceMover
         foreach (var response in responses)
         {
             response.PersonId = toId;
+
+            // Elle eklenen kişi yanıtında hedef de kişinin kendisidir; iletiye bağlı yanıtta hedef gönderim kaydındaki gibi kalır.
+            if (response.ResponderKind == ResponderKinds.Person && response.TargetId == fromId)
+            {
+                response.TargetId = toId;
+            }
+
             response.Touch();
         }
 
