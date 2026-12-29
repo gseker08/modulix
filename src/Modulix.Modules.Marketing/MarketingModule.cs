@@ -253,7 +253,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         {
             ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["type"] = "Kampanya türü", ["offer"] = "Teklif", ["message"] = "Mesaj", ["promotionCode"] = "Promosyon kodu", ["target"] = "Hedef türü", ["channel"] = "Kanal",
             ["recipientRule"] = "Kişi seçme kuralı", ["recipientRole"] = "Aranan rol", ["maxPerTarget"] = "Hedef başına alıcı sınırı",
-            ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Toplam maliyet", ["miscCost"] = "Diğer maliyet", ["expectedRevenue"] = "Beklenen gelir", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
+            ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Toplam maliyet", ["miscCost"] = "Çeşitli maliyet", ["expectedRevenue"] = "Tahmini gelir", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
             ["actualStartsOn"] = "Gerçekleşen başlangıç", ["actualEndsOn"] = "Gerçekleşen bitiş", ["expectedResponsePercent"] = "Beklenen yanıt yüzdesi",
         }, "name")
         {
@@ -272,8 +272,8 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
                 },
                 ["status"] = new Dictionary<string, string>
                 {
-                    ["Proposed"] = "Öneri", ["ReadyToLaunch"] = "Başlatmaya hazır", ["Launched"] = "Başlatıldı", ["Completed"] = "Tamamlandı",
-                    ["Cancelled"] = "İptal edildi", ["Suspended"] = "Askıda", ["Archived"] = "Arşiv",
+                    ["Proposed"] = "Önerildi", ["ReadyToLaunch"] = "Başlatmaya hazır", ["Launched"] = "Başlatıldı", ["Completed"] = "Tamamlandı",
+                    ["Cancelled"] = "İptal", ["Suspended"] = "Askıda", ["Archived"] = "Arşiv",
                     ["Draft"] = "Taslak", // eski denetim kayıtlarındaki değer
                 },
             },

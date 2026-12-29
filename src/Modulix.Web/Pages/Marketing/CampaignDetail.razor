@@ -31,16 +31,25 @@
             <div>
                 <h1>@campaign.Name</h1>
                 <p class="text-muted mb-0">
-                    <span class="badge stage-@(IsArchived ? "cancelled" : "lead")">@MarketingLabels.Label(MarketingLabels.CampaignStatuses, campaign.Status)</span>
-                    @MarketingLabels.Label(MarketingLabels.Targets, campaign.Target) · @MarketingLabels.Label(MarketingLabels.Channels, campaign.Channel) · <code>@campaign.Code</code>
+                    <span class="badge stage-@MarketingLabels.CampaignBadge(campaign.Status)">@MarketingLabels.Label(MarketingLabels.CampaignStatuses, campaign.Status)</span>
+                    @MarketingLabels.Label(MarketingLabels.CampaignTypeList, campaign.Type) · @MarketingLabels.Label(MarketingLabels.Targets, campaign.Target) · @MarketingLabels.Label(MarketingLabels.Channels, campaign.Channel) · <code>@campaign.Code</code>
                 </p>
             </div>
             <div class="header-actions">
                 <a class="btn btn-outline-secondary" href="pazarlama/kampanyalar">@Texts.Get("crm.quoteDetail.backToList")</a>
-                @if (CanAudience)
-                {
-                    <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ToggleArchiveAsync">@(IsArchived ? Texts.Get("marketing.restore") : Texts.Get("marketing.archive"))</button>
-                }
+                <HeaderActions Label="@Texts.Get("marketing.campaign.actions")" Any="@(CanChangeStatus || CanAudience)">
+                    @if (CanChangeStatus)
+                    {
+                        @foreach (var next in MarketingLabels.CampaignStatuses.Where(x => x.Key != "Archived" && x.Key != campaign.Status))
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => ChangeStatusAsync(next.Key)">@Texts.Get("marketing.campaign.changeStatus", next.Label)</button>
+                        }
+                    }
+                    @if (CanAudience)
+                    {
+                        <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="ToggleArchiveAsync">@(IsArchived ? Texts.Get("marketing.restore") : Texts.Get("marketing.archive"))</button>
+                    }
+                </HeaderActions>
             </div>
         </div>
 
@@ -51,93 +60,201 @@
 
         <div id="tabpanel-genel" role="tabpanel" aria-labelledby="tab-genel" hidden="@tabState.Hidden("genel")">
             <form id="campaign-form" class="record-form" novalidate @onsubmit="SaveGeneralAsync" @onsubmit:preventDefault @oninput="() => generalDirty = true" @onchange="() => generalDirty = true">
-                <fieldset disabled="@(busy || !CanWrite || IsArchived)">
-                    <div class="form-grid">
-                        <div class="span-6">
-                            <label class="form-label" for="g-name">@Texts.Get("common.field.name")</label>
-                            <input id="g-name" class="form-control" maxlength="150" @bind="name" />
-                            <FieldError Field="name" Errors="generalErrors" />
-                        </div>
-                        @if (campaign.Target == "Company")
-                        {
-                            <div class="span-6">
-                                <label class="form-label" for="g-rule">@Texts.Get("marketing.recipientRule")</label>
-                                <select id="g-rule" class="form-select" @bind="rule">
-                                    @foreach (var r in MarketingLabels.RecipientRules) { <option value="@r.Key">@r.Label</option> }
-                                </select>
-                                <FieldError Field="recipientRule" Errors="generalErrors" />
-                            </div>
-                            @if (rule == "Role")
-                            {
-                                <div class="span-6">
-                                    <label class="form-label" for="g-role">@Texts.Get("marketing.role")</label>
-                                    <select id="g-role" class="form-select" @bind="role">
-                                        <option value="">@Texts.Get("support.choose")</option>
-                                        @foreach (var r in MarketingLabels.Roles) { <option value="@r.Key">@r.Label</option> }
-                                    </select>
-                                    <FieldError Field="recipientRole" Errors="generalErrors" />
+                @* Bölüm sekmeleri kilidin (fieldset) dışındadır: arşivde ve yazma izni olmadan da gezilir. Bütün bölümler aynı bileşen durumuna bağlıdır. *@
+                <div class="side-layout form-side">
+                    <SideTabs Tabs="Sections" State="sectionState" Label="@Texts.Get("marketing.campaignNew.formSections")" Changed="_ => { }" />
+                    <div class="side-content">
+                        <fieldset disabled="@(busy || !CanWrite || IsArchived)">
+                            <TabPanel State="sectionState" Key="sec-campaign">
+                                <div class="form-grid">
+                                    <div class="span-6">
+                                        <label class="form-label" for="g-name">@Texts.Get("common.field.name")</label>
+                                        <input id="g-name" class="form-control" maxlength="150" @bind="name" />
+                                        <FieldError Field="name" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-code">@Texts.Get("marketing.code")</label>
+                                        <input id="g-code" class="form-control" value="@campaign.Code" readonly />
+                                        <FieldError Field="code" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-type">@Texts.Get("marketing.campaign.type")</label>
+                                        <select id="g-type" class="form-select" @bind="type">
+                                            @foreach (var t in MarketingLabels.CampaignTypeList) { <option value="@t.Key">@t.Label</option> }
+                                        </select>
+                                        <FieldError Field="type" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-6">
+                                        <label class="form-label" for="g-owner">@Texts.Get("common.field.owner")</label>
+                                        <LookupPicker Id="g-owner" LookupKey="@OwnerLookup" Value="ownerId" ValueChanged="SetOwner" Disabled="@(busy || !CanWrite || IsArchived)" Placeholder="@Texts.Get("common.none")" />
+                                        <FieldError Field="ownerId" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-channel">@Texts.Get("crm.contactPoint.channel")</label>
+                                        <input id="g-channel" class="form-control" value="@MarketingLabels.Label(MarketingLabels.Channels, campaign.Channel)" readonly />
+                                        <FieldError Field="channel" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-target">@Texts.Get("marketing.targetType")</label>
+                                        <input id="g-target" class="form-control" value="@MarketingLabels.Label(MarketingLabels.Targets, campaign.Target)" readonly />
+                                        <FieldError Field="target" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-response">@Texts.Get("marketing.campaign.expectedResponsePercent")</label>
+                                        <input id="g-response" class="form-control" type="number" min="0" max="100" step="1" @bind="expectedResponsePercent" />
+                                        <FieldError Field="expectedResponsePercent" Errors="generalErrors" />
+                                    </div>
+                                    @if (CanFinancials)
+                                    {
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-revenue">@Texts.Get("marketing.campaign.expectedRevenue")</label>
+                                            <input id="g-revenue" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="expectedRevenue" />
+                                            <FieldError Field="expectedRevenue" Errors="generalErrors" />
+                                        </div>
+                                    }
+                                    <div class="span-12">
+                                        <label class="form-label" for="g-desc">@Texts.Get("common.field.description")</label>
+                                        <textarea id="g-desc" class="form-control" rows="3" maxlength="1000" @bind="description"></textarea>
+                                        <FieldError Field="description" Errors="generalErrors" />
+                                    </div>
                                 </div>
+                            </TabPanel>
+                            <TabPanel State="sectionState" Key="sec-schedule">
+                                <div class="form-grid">
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-start">@Texts.Get("marketing.campaign.plannedStart")</label>
+                                        <input id="g-start" class="form-control" type="date" @bind="startsOn" />
+                                        <FieldError Field="startsOn" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-end">@Texts.Get("marketing.campaign.plannedEnd")</label>
+                                        <input id="g-end" class="form-control" type="date" @bind="endsOn" />
+                                        <FieldError Field="endsOn" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-actual-start">@Texts.Get("marketing.campaign.actualStart")</label>
+                                        <input id="g-actual-start" class="form-control" type="date" @bind="actualStartsOn" />
+                                        <FieldError Field="actualStartsOn" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-3">
+                                        <label class="form-label" for="g-actual-end">@Texts.Get("marketing.campaign.actualEnd")</label>
+                                        <input id="g-actual-end" class="form-control" type="date" @bind="actualEndsOn" />
+                                        <FieldError Field="actualEndsOn" Errors="generalErrors" />
+                                    </div>
+                                </div>
+                            </TabPanel>
+                            <TabPanel State="sectionState" Key="sec-offer">
+                                <div class="form-grid">
+                                    <div class="span-12">
+                                        <label class="form-label" for="g-offer">@Texts.Get("marketing.campaign.offerText")</label>
+                                        <textarea id="g-offer" class="form-control" rows="3" maxlength="2000" @bind="offer"></textarea>
+                                        <FieldError Field="offer" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-8">
+                                        <label class="form-label" for="g-message">@Texts.Get("marketing.campaign.message")</label>
+                                        <input id="g-message" class="form-control" maxlength="256" @bind="offerMessage" />
+                                        <FieldError Field="message" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-4">
+                                        <label class="form-label" for="g-promo">@Texts.Get("marketing.campaign.promotionCode")</label>
+                                        <input id="g-promo" class="form-control" maxlength="128" @bind="promotionCode" />
+                                        <FieldError Field="promotionCode" Errors="generalErrors" />
+                                    </div>
+                                </div>
+                            </TabPanel>
+                            @if (CanFinancials)
+                            {
+                                <TabPanel State="sectionState" Key="sec-money">
+                                    <div class="form-grid">
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-budget">@Texts.Get("marketing.campaign.allocatedBudget")</label>
+                                            <input id="g-budget" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="budget" />
+                                            <FieldError Field="budget" Errors="generalErrors" />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-misc">@Texts.Get("marketing.campaign.miscCost")</label>
+                                            <input id="g-misc" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="miscCost" />
+                                            <FieldError Field="miscCost" Errors="generalErrors" />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-activity-cost">@Texts.Get("marketing.campaign.activityCost")</label>
+                                            <input id="g-activity-cost" class="form-control" value="@Amount(campaign.ActualCost - (campaign.MiscCost ?? 0))" readonly />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-total-cost">@Texts.Get("marketing.campaign.totalCost")</label>
+                                            <input id="g-total-cost" class="form-control" value="@Amount(campaign.ActualCost)" readonly />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-currency">@Texts.Get("crm.sales.currency")</label>
+                                            <input id="g-currency" class="form-control" maxlength="3" @bind="costCurrency" />
+                                            <FieldError Field="costCurrency" Errors="generalErrors" />
+                                        </div>
+                                        <div class="span-3">
+                                            <label class="form-label" for="g-remaining">@Texts.Get("marketing.campaign.remainingBudget")</label>
+                                            <input id="g-remaining" class="form-control" value="@Amount(campaign.Budget - (campaign.ActualCost ?? 0))" readonly />
+                                        </div>
+                                        <p class="span-12 small text-muted mb-0">@Texts.Get("marketing.campaign.costNote")</p>
+                                    </div>
+                                </TabPanel>
                             }
-                        }
-                        <div class="span-6">
-                            <label class="form-label" for="g-topic">@Texts.Get("marketing.campaignDetail.topic")</label>
-                            <select id="g-topic" class="form-select" @bind="topic" disabled="@(!CanWrite)">
-                                <option value="">@Texts.Get("marketing.campaignDetail.noTopic")</option>
-                                @foreach (var t in TopicOptions) { <option value="@t.Key">@t.Name</option> }
-                            </select>
-                            <FieldError Field="topic" Errors="generalErrors" />
-                            <div class="form-text">@Texts.Get("marketing.campaignDetail.topicHelp")</div>
-                        </div>
-                        <div class="span-6">
-                            <label class="form-label" for="g-max">@Texts.Get("marketing.maxPerTarget")</label>
-                            <input id="g-max" class="form-control" type="number" min="1" max="1000" placeholder="@Texts.Get("marketing.noLimit")" @bind="maxPerTarget" />
-                            <FieldError Field="maxPerTarget" Errors="generalErrors" />
-                        </div>
-                        <div class="span-3">
-                            <label class="form-label" for="g-start">@Texts.Get("support.reports.from")</label>
-                            <input id="g-start" class="form-control" type="date" @bind="startsOn" />
-                            <FieldError Field="startsOn" Errors="generalErrors" />
-                        </div>
-                        <div class="span-3">
-                            <label class="form-label" for="g-end">@Texts.Get("support.reports.to")</label>
-                            <input id="g-end" class="form-control" type="date" @bind="endsOn" />
-                            <FieldError Field="endsOn" Errors="generalErrors" />
-                        </div>
-                        <div class="span-4">
-                            <label class="form-label" for="g-utm-source">@Texts.Get("marketing.campaignDetail.utmSource")</label>
-                            <input id="g-utm-source" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmSourceDefault")" @bind="utmSource" />
-                            <FieldError Field="utmSource" Errors="generalErrors" />
-                        </div>
-                        <div class="span-4">
-                            <label class="form-label" for="g-utm-medium">@Texts.Get("marketing.campaignDetail.utmMedium")</label>
-                            <input id="g-utm-medium" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmMediumDefault")" @bind="utmMedium" />
-                            <FieldError Field="utmMedium" Errors="generalErrors" />
-                        </div>
-                        <div class="span-4">
-                            <label class="form-label" for="g-utm-campaign">@Texts.Get("marketing.campaignDetail.utmCampaign")</label>
-                            <input id="g-utm-campaign" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmCampaignDefault")" @bind="utmCampaign" />
-                            <FieldError Field="utmCampaign" Errors="generalErrors" />
-                        </div>
-                        <p class="span-12 small text-muted mb-0">@Texts.Get("marketing.campaignDetail.utmNote")</p>
-                        @if (Session.Can(MarketingAccess.FinancialsRead))
-                        {
-                        <div class="span-4">
-                            <label class="form-label" for="g-budget">@Texts.Get("marketing.budget")</label>
-                            <input id="g-budget" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="budget" />
-                            <FieldError Field="budget" Errors="generalErrors" />
-                        </div>
-                        }
-                        <div class="span-4">
-                            <label class="form-label" for="g-currency">@Texts.Get("crm.sales.currency")</label>
-                            <input id="g-currency" class="form-control" maxlength="3" @bind="costCurrency" />
-                            <FieldError Field="costCurrency" Errors="generalErrors" />
-                        </div>
-                        <div class="span-12">
-                            <label class="form-label" for="g-desc">@Texts.Get("common.field.description")</label>
-                            <textarea id="g-desc" class="form-control" rows="3" maxlength="1000" @bind="description"></textarea>
-                        </div>
+                            <TabPanel State="sectionState" Key="sec-targeting">
+                                <div class="form-grid">
+                                    @if (campaign.Target == "Company")
+                                    {
+                                        <div class="span-6">
+                                            <label class="form-label" for="g-rule">@Texts.Get("marketing.recipientRule")</label>
+                                            <select id="g-rule" class="form-select" @bind="rule">
+                                                @foreach (var r in MarketingLabels.RecipientRules) { <option value="@r.Key">@r.Label</option> }
+                                            </select>
+                                            <FieldError Field="recipientRule" Errors="generalErrors" />
+                                        </div>
+                                        @if (rule == "Role")
+                                        {
+                                            <div class="span-6">
+                                                <label class="form-label" for="g-role">@Texts.Get("marketing.role")</label>
+                                                <select id="g-role" class="form-select" @bind="role">
+                                                    <option value="">@Texts.Get("support.choose")</option>
+                                                    @foreach (var r in MarketingLabels.Roles) { <option value="@r.Key">@r.Label</option> }
+                                                </select>
+                                                <FieldError Field="recipientRole" Errors="generalErrors" />
+                                            </div>
+                                        }
+                                    }
+                                    <div class="span-6">
+                                        <label class="form-label" for="g-topic">@Texts.Get("marketing.campaignDetail.topic")</label>
+                                        <select id="g-topic" class="form-select" @bind="topic">
+                                            <option value="">@Texts.Get("marketing.campaignDetail.noTopic")</option>
+                                            @foreach (var t in TopicOptions) { <option value="@t.Key">@t.Name</option> }
+                                        </select>
+                                        <FieldError Field="topic" Errors="generalErrors" />
+                                        <div class="form-text">@Texts.Get("marketing.campaignDetail.topicHelp")</div>
+                                    </div>
+                                    <div class="span-6">
+                                        <label class="form-label" for="g-max">@Texts.Get("marketing.maxPerTarget")</label>
+                                        <input id="g-max" class="form-control" type="number" min="1" max="1000" placeholder="@Texts.Get("marketing.noLimit")" @bind="maxPerTarget" />
+                                        <FieldError Field="maxPerTarget" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-4">
+                                        <label class="form-label" for="g-utm-source">@Texts.Get("marketing.campaignDetail.utmSource")</label>
+                                        <input id="g-utm-source" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmSourceDefault")" @bind="utmSource" />
+                                        <FieldError Field="utmSource" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-4">
+                                        <label class="form-label" for="g-utm-medium">@Texts.Get("marketing.campaignDetail.utmMedium")</label>
+                                        <input id="g-utm-medium" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmMediumDefault")" @bind="utmMedium" />
+                                        <FieldError Field="utmMedium" Errors="generalErrors" />
+                                    </div>
+                                    <div class="span-4">
+                                        <label class="form-label" for="g-utm-campaign">@Texts.Get("marketing.campaignDetail.utmCampaign")</label>
+                                        <input id="g-utm-campaign" class="form-control" maxlength="80" placeholder="@Texts.Get("marketing.campaignDetail.utmCampaignDefault")" @bind="utmCampaign" />
+                                        <FieldError Field="utmCampaign" Errors="generalErrors" />
+                                    </div>
+                                    <p class="span-12 small text-muted mb-0">@Texts.Get("marketing.campaignDetail.utmNote")</p>
+                                </div>
+                            </TabPanel>
+                        </fieldset>
                     </div>
-                </fieldset>
+                </div>
                 @if (IsArchived)
                 {
                     <p class="text-muted">@Texts.Get("marketing.campaignDetail.archivedNote")</p>
@@ -434,6 +551,11 @@
     private bool generalDirty;
     private readonly TabState tabState = new("genel");
 
+    // Genel sekmesinin sol bölümleri.
+    private readonly TabState sectionState = new("sec-campaign");
+
+    private const string OwnerLookup = "core.notification.recipient";
+
     private string name = string.Empty;
     private string description = string.Empty;
     private string utmSource = string.Empty;
@@ -443,6 +565,16 @@
     private List<TopicDto> topics = [];
     private decimal? budget;
     private string costCurrency = "TRY";
+    private decimal? miscCost;
+    private decimal? expectedRevenue;
+    private int? expectedResponsePercent;
+    private string type = "Other";
+    private Guid? ownerId;
+    private string offer = string.Empty;
+    private string offerMessage = string.Empty;
+    private string promotionCode = string.Empty;
+    private DateTime? actualStartsOn;
+    private DateTime? actualEndsOn;
     private string rule = "PrimaryContact";
     private string role = string.Empty;
     private int? maxPerTarget;
@@ -479,6 +611,29 @@
     private bool CanAudience => Session.Can(MarketingAccess.CampaignsAudience);
 
     private bool CanEntries => CanWrite && !IsArchived;
+
+    private bool CanChangeStatus => CanWrite && !IsArchived;
+
+    private bool CanFinancials => Session.Can(MarketingAccess.FinancialsRead);
+
+    private IReadOnlyList<SideTabItem> Sections =>
+    [
+        new("sec-campaign", Texts.Get("marketing.campaign.section.campaign"), "info", Errors: ErrorCount("name", "code", "type", "ownerId", "channel", "target", "expectedResponsePercent", "expectedRevenue", "description")),
+        new("sec-schedule", Texts.Get("marketing.campaignNew.tab.schedule"), "clock", Errors: ErrorCount("startsOn", "endsOn", "actualStartsOn", "actualEndsOn")),
+        new("sec-offer", Texts.Get("marketing.campaign.section.offer"), "tag", Errors: ErrorCount("offer", "message", "promotionCode")),
+        .. (CanFinancials ? new[] { new SideTabItem("sec-money", Texts.Get("marketing.campaign.section.money"), "coins", Errors: ErrorCount("budget", "miscCost", "costCurrency")) } : []),
+        new("sec-targeting", Texts.Get("marketing.campaign.section.targeting"), "target", Errors: ErrorCount("recipientRule", "recipientRole", "topic", "maxPerTarget", "utmSource", "utmMedium", "utmCampaign")),
+    ];
+
+    private int ErrorCount(params string[] fields) => generalErrors is null ? 0 : fields.Count(generalErrors.ContainsKey);
+
+    private static string Amount(decimal? value) => value is { } amount ? amount.ToString("N2") : "—";
+
+    private void SetOwner(Guid? value)
+    {
+        ownerId = value;
+        generalDirty = true;
+    }
 
     private IReadOnlyList<TabItem> Tabs =>
     [
@@ -540,6 +695,16 @@
         maxPerTarget = value.MaxPerTarget;
         startsOn = value.StartsOn?.ToDateTime(TimeOnly.MinValue);
         endsOn = value.EndsOn?.ToDateTime(TimeOnly.MinValue);
+        miscCost = value.MiscCost;
+        expectedRevenue = value.ExpectedRevenue;
+        expectedResponsePercent = value.ExpectedResponsePercent;
+        type = value.Type;
+        ownerId = value.OwnerId;
+        offer = value.Offer ?? string.Empty;
+        offerMessage = value.Message ?? string.Empty;
+        promotionCode = value.PromotionCode ?? string.Empty;
+        actualStartsOn = value.ActualStartsOn?.ToDateTime(TimeOnly.MinValue);
+        actualEndsOn = value.ActualEndsOn?.ToDateTime(TimeOnly.MinValue);
     }
 
     /// <summary>Hedef kitleye kaynak ekleme penceresi: "segment", "target" ya da kapalı.</summary>
@@ -557,6 +722,11 @@
     {
         switch (key)
         {
+            // Etkinlik maliyetleri toplam maliyeti değiştirir; kaydedilmemiş girdi yoksa kayıt yeniden okunur.
+            case "genel" when tabState.Rendered("etkinlikler") && !generalDirty:
+                var fresh = await Api.GetAsync<CampaignDto>($"/api/marketing/campaigns/{Id}");
+                if (fresh.IsSuccess) { Apply(fresh.Value!); }
+                break;
             case "kitle" when entries is null:
                 await LoadEntriesAsync();
                 segments = (await Api.GetAsync<PagedResult<SegmentDto>>($"/api/marketing/segments?status=Active&target={campaign!.Target}&pageSize=100")).Value?.Items.ToList() ?? [];
@@ -583,14 +753,36 @@
         var result = await Api.PutAsync<CampaignDto>($"/api/marketing/campaigns/{Id}", new SaveCampaignRequest(
             campaign!.Version, campaign.Code, name.Trim(), Blank(description), campaign.Target, campaign.Channel,
             campaign.Target == "Company" ? rule : campaign.RecipientRule, campaign.Target == "Company" && rule == "Role" ? Blank(role) : null,
-            maxPerTarget, startsOn is { } s ? DateOnly.FromDateTime(s) : null, endsOn is { } e ? DateOnly.FromDateTime(e) : null, campaign.OwnerId,
-            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), Session.Can(MarketingAccess.FinancialsRead) ? budget : null, Blank(costCurrency), Blank(topic),
-            // Bu ekranda henüz düzenlenmeyen alanlar olduğu gibi geri gönderilir (PUT kaydın tamamını yazar).
-            campaign.Type, campaign.Offer, campaign.Message, campaign.PromotionCode, campaign.ActualStartsOn, campaign.ActualEndsOn, campaign.ExpectedResponsePercent,
-            campaign.MiscCost, campaign.ExpectedRevenue));
+            maxPerTarget, Day(startsOn), Day(endsOn), ownerId,
+            Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), CanFinancials ? budget : null, Blank(costCurrency), Blank(topic),
+            type, Blank(offer), Blank(offerMessage), Blank(promotionCode), Day(actualStartsOn), Day(actualEndsOn), expectedResponsePercent,
+            // İzin yoksa tutarlar boş gider; sunucu kayıtlı değeri korur.
+            CanFinancials ? miscCost : null, CanFinancials ? expectedRevenue : null));
         busy = false;
         if (result.IsSuccess) { Apply(result.Value!); preview = null; Report(Texts.Get("marketing.campaignDetail.saved"), false); }
-        else { generalErrors = result.FieldErrors.Count == 0 ? null : result.FieldErrors; Report(result.Error, true); }
+        else
+        {
+            // Kaydet başlıktadır: hata başka sekmedeyken gizli kalmasın.
+            generalErrors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+            tabState.Select("genel");
+            sectionState.RevealFirstFailing([.. Sections.Select(x => new TabItem(x.Key, x.Label, Errors: x.Errors))]);
+            Report(result.Error, true);
+        }
+    }
+
+    private static DateOnly? Day(DateTime? value) => value is { } day ? DateOnly.FromDateTime(day) : null;
+
+    private async Task ChangeStatusAsync(string status)
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<CampaignDto>($"/api/marketing/campaigns/{Id}/status", new CampaignStatusRequest(campaign!.Version, status));
+        busy = false;
+        if (!result.IsSuccess) { Report(result.Error, true); return; }
+
+        // Kaydedilmemiş girdi korunur: yalnız kaydın sürümü ve durumu yenilenir.
+        if (generalDirty) { campaign = result.Value!; } else { Apply(result.Value!); }
+        Report(Texts.Get("marketing.campaign.statusChanged", MarketingLabels.Label(MarketingLabels.CampaignStatuses, result.Value!.Status)), false);
     }
 
     private async Task ToggleArchiveAsync()

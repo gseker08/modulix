@@ -45,7 +45,7 @@ internal static class MarketingReportDatasets
             new("costCurrency", "Maliyet para birimi", DatasetColumnKind.Text, All),
             new("budget", "Bütçe", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
             new("actualCost", "Toplam maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
-            new("miscCost", "Diğer maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
+            new("miscCost", "Çeşitli maliyet", DatasetColumnKind.Money, ColumnUse.Measure | FilterShow) { CurrencyField = "costCurrency" },
         ])
     {
         DefaultColumns = ["code", "name", "status", "channel", "ownerId", "startsOn", "budget"],

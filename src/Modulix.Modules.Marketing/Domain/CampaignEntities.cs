@@ -133,7 +133,7 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
     /// <summary>Eski elle girilen maliyet: <see cref="MiscCost"/>'a taşındı, artık yazılmaz ve okunmaz; sütun sonraki sürümde kaldırılacak.</summary>
     public decimal? ActualCost { get; internal set; }
 
-    /// <summary>Diğer maliyet: toplam maliyet, etkinlik maliyetleri + bu tutardır (saklanmaz, okumada hesaplanır).</summary>
+    /// <summary>Çeşitli maliyet: toplam maliyet, etkinlik maliyetleri + bu tutardır (saklanmaz, okumada hesaplanır).</summary>
     public decimal? MiscCost { get; internal set; }
 
     public decimal? ExpectedRevenue { get; internal set; }

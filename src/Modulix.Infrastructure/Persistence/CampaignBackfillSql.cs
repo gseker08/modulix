@@ -2,7 +2,7 @@ namespace Modulix.Infrastructure.Persistence;
 
 /// <summary>
 /// AddCampaignDynamicsFields migration'ının veri adımı (kampanya kartı): eski "Draft" durumu "Proposed" olur, "Amaç" (<c>Purpose</c>) boş
-/// "Teklif"e (<c>Offer</c>), elle girilen maliyet (<c>ActualCost</c>) boş "Diğer maliyet"e (<c>MiscCost</c>) kopyalanır. Eski sütunlar silinmez
+/// "Teklif"e (<c>Offer</c>), elle girilen maliyet (<c>ActualCost</c>) boş "Çeşitli maliyet"e (<c>MiscCost</c>) kopyalanır. Eski sütunlar silinmez
 /// (kesintisiz yayın; sonraki sürümde kaldırılacak). Tablo Row-Level Security altında olduğu için her tenant'ın oturum değeri sırayla yazılır;
 /// her komut <c>TenantId</c> ile eşleşir. Tekrar çalıştırmak güvenlidir (dolu hedefe dokunmaz); kayıt sürümü artmaz.
 /// </summary>
