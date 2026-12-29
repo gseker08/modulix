@@ -6883,6 +6883,8 @@
   "admin.automationEditor.processNotLinked": "{0} (etkin değil ya da bu kayıt türüne bağlı değil)",
   "admin.automationEditor.templateNotAvailable": "{0} (kullanılamıyor: etkin kuruluş şablonu değil ya da bu kayıt türüne uygun değil)",
   "admin.automationEditor.templateEmpty": "Bu kayıt türünde seçilebilecek etkin kuruluş şablonu yok.",
+  "admin.automationEditor.contentNotAvailable": "{0} (listede yok: içerik silinmiş ya da okunamıyor)",
+  "admin.automationEditor.contentEmpty": "Seçilebilecek kampanya içeriği yok. Önce bir kampanyaya içerik ekleyin.",
   "admin.automationEditor.addVariableLabel": "{0}: değişken ekle",
   "admin.automationEditor.addVariable": "Kayıt değişkeni ekle…",
   "admin.automationEditor.stepCondition": "Adım {0} koşulu",
