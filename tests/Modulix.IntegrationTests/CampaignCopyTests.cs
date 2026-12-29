@@ -1,8 +1,12 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Platform;
+using Modulix.Infrastructure.Persistence;
 using Modulix.Infrastructure.Identity;
 using Modulix.Modules.Crm;
 using Modulix.Modules.Marketing;
@@ -186,6 +190,77 @@ public class CampaignCopyTests(ModulixApiFactory factory) : IClassFixture<Moduli
         Assert.Null(Assert.Single(await ListAsync<CampaignActivityDto>(manager, Activities, result.Id)).Budget);
         Assert.Empty(await ListAsync<CampaignTaskDto>(manager, Tasks, result.Id));
         Assert.Empty((await manager.GetFromJsonAsync<CampaignReferencesDto>($"{Campaigns}/{result.Id}/references"))!.Products);
+    }
+
+    [Fact]
+    public async Task Copy_does_not_carry_snapshot_runs_responses_or_crm_links()
+    {
+        var (_, tenant) = await ManagerAsync();
+        // Kitle dondurma, çalıştırma, yanıt ve aday için bütün pazarlama ve CRM izinleri.
+        string[] everything =
+        [
+            .. new[] { typeof(MarketingModule.Permissions), typeof(CrmModule.Permissions) }
+                .SelectMany(t => t.GetFields())
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+                .Select(f => (string)f.GetRawConstantValue()!),
+        ];
+        var client = await UserClientAsync(tenant, everything);
+        var source = await SourceAsync(client, "gecmisli");
+        var id = source.Campaign.Id;
+        await OkAsync(await client.PostAsync($"{Campaigns}/{id}/audience/snapshot", null));
+        await CreatedAsync<CampaignRunDto>(client, "/api/marketing/campaign-runs", new SaveCampaignRunRequest(CampaignId: id));
+        await OkAsync(await client.PostAsJsonAsync("/api/marketing/campaign-responses",
+            new RegisterCampaignResponseRequest(null, "Interested", Channel: "Email", CampaignId: id, ResponderKind: "Company", ResponderId: source.PartyId)));
+        await CreatedAsync<LeadDto>(client, "/api/crm/leads", new SaveLeadRequest("Konu", LastName: "Demir", CampaignId: id));
+        string[] histories =
+            ["/api/marketing/audience-snapshots", "/api/marketing/campaign-runs", "/api/marketing/campaign-responses", "/api/crm/leads"];
+        foreach (var url in histories)
+        {
+            Assert.Single(await ListAsync<JsonElement>(client, url, id));
+        }
+
+        var result = await CopiedAsync(client, id, "gecmisli-kopya");
+
+        foreach (var url in histories)
+        {
+            Assert.Empty(await ListAsync<JsonElement>(client, url, result.Id));
+        }
+    }
+
+    [Fact]
+    public async Task Archived_document_archived_price_list_disabled_assignee_and_missing_activity_write_are_skipped()
+    {
+        var (manager, tenant) = await ManagerAsync();
+        var source = await SourceAsync(manager, "pasifli");
+        var document = (await manager.GetFromJsonAsync<SalesDocumentDto>($"/api/crm/sales-documents/{source.DocumentId}"))!;
+        await OkAsync(await manager.PutAsJsonAsync($"/api/crm/sales-documents/{document.Id}",
+            new SaveSalesDocumentRequest(document.Name, Status: "Archived", Version: document.Version)));
+        var list = (await manager.GetFromJsonAsync<PriceListDto>($"/api/crm/price-lists/{source.Campaign.PriceListId}"))!;
+        await OkAsync(await manager.PutAsJsonAsync($"/api/crm/price-lists/{list.Id}",
+            new SavePriceListRequest(list.Name, list.Currency, list.Scope, Status: "Archived", TierMethod: list.TierMethod, Version: list.Version)));
+        var leaver = await factory.CreateUserAsync(tenant);
+        await CreatedAsync<CampaignTaskDto>(manager, Tasks,
+            new SaveCampaignTaskRequest(CampaignId: source.Campaign.Id, Subject: "Ayrılan", AssigneeId: leaver.Id));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            await db.Memberships.Where(m => m.UserId == leaver.Id && m.TenantId == tenant.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.Status, MembershipStatus.Disabled));
+        }
+
+        var limited = await UserClientAsync(tenant, [.. AllPermissions.Where(p => p != CampaignActivitiesWrite)]);
+
+        var result = await CopiedAsync(limited, source.Campaign.Id, "pasifli-kopya");
+
+        Assert.Contains(new CampaignCopySkip("documents", 1, "inactive"), result.Skipped);
+        Assert.Contains(result.Skipped, s => s is { Kind: "price-list", Count: 1 });
+        Assert.Contains(new CampaignCopySkip("task-assignee", 1, "inactive-member"), result.Skipped);
+        Assert.Contains(new CampaignCopySkip("activities", 1, "no-permission"), result.Skipped);
+        var copy = await GetAsync(manager, result.Id);
+        Assert.Null(copy.PriceListId);
+        Assert.Null(Assert.Single(await ListAsync<CampaignTaskDto>(manager, Tasks, result.Id), t => t.Subject == "Ayrılan").AssigneeId);
+        Assert.Empty(await ListAsync<CampaignActivityDto>(manager, Activities, result.Id));
+        Assert.Empty((await manager.GetFromJsonAsync<CampaignReferencesDto>($"{Campaigns}/{result.Id}/references"))!.Documents);
     }
 
     // ---- Yardımcılar ----

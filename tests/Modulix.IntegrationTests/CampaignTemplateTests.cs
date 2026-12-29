@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
@@ -164,6 +164,61 @@ public class CampaignTemplateTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Single(campaigns.Rows);
         var activities = await OrgSetup.RunAsync(client, new ReportSpecDto { Dataset = "marketing.campaign-activities", Columns = ["subject"] });
         Assert.Empty(activities.Rows);
+    }
+
+    [Fact]
+    public async Task Template_is_absent_from_the_crm_lookup_and_cannot_be_distributed_or_copied_across_tenants()
+    {
+        var (a, _) = await ManagerAsync();
+        var (b, _) = await ManagerAsync();
+        var campaign = await CampaignAsync(a, "secici-sablon");
+        await CampaignAsync(a, "secici-normal");
+        var activity = await CreatedAsync<CampaignActivityDto>(a, "/api/marketing/campaign-activities",
+            new SaveCampaignActivityRequest(CampaignId: campaign.Id, Subject: "Arama"));
+        await MarkedAsync(a, campaign);
+
+        foreach (var key in new[] { CrmLookupDefinitions.LeadCampaign, CrmLookupDefinitions.OpportunityCampaign })
+        {
+            var page = (await a.GetFromJsonAsync<Modulix.Shared.Lookups.LookupPageDto>($"/api/lookups/{key}/search?q=secici"))!;
+            Assert.Equal("Kampanya secici-normal", Assert.Single(page.Items).Label);
+        }
+
+        await BlockedAsync(await a.PostAsJsonAsync($"/api/marketing/campaign-activities/{activity.Id}/distribute", new { }));
+        var stolen = await b.PostAsJsonAsync($"{Campaigns}/{campaign.Id}/copy", new CopyCampaignRequest("Kopya", "calinti"));
+        Assert.Equal(HttpStatusCode.NotFound, stolen.StatusCode);
+    }
+
+    [Fact]
+    public async Task Crm_link_blocks_marking_even_when_the_crm_module_is_disabled()
+    {
+        var (client, tenant) = await ManagerAsync();
+        var company = await CreatedAsync<CompanyDto>(client, "/api/crm/companies", new SaveCompanyRequest("Kaya Lojistik"));
+        var campaign = await CampaignAsync(client, "kapali-crm");
+        await CreatedAsync<OpportunityDto>(client, "/api/crm/opportunities", new SaveOpportunityRequest("Fırsat", company.Id, CampaignId: campaign.Id));
+        await factory.SetModuleAsync(tenant.Id, CrmModule.ModuleKey, enabled: false);
+
+        var rejected = await MarkAsync(client, await GetAsync(client, campaign.Id), true);
+
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Assert.False((await GetAsync(client, campaign.Id)).IsTemplate);
+    }
+
+    [Fact]
+    public async Task Row_written_without_the_template_column_is_a_normal_campaign()
+    {
+        var (client, tenant) = await ManagerAsync();
+        var campaign = await CampaignAsync(client, "yeni-surum");
+
+        // Sütunu bilmeyen (eski sürüm ya da migration öncesi) yazma: IsTemplate verilmeden satır eklenir.
+        await factory.ScalarAsync<int>(tenant.Id,
+            "DECLARE @cols nvarchar(max) = (SELECT STRING_AGG(CAST(QUOTENAME(name) AS nvarchar(max)), N',') FROM sys.columns "
+            + "WHERE object_id = OBJECT_ID(N'marketing.Campaigns') AND name NOT IN (N'Id', N'Code', N'IsTemplate') AND is_computed = 0 AND generated_always_type = 0 AND system_type_id <> 189); "
+            + "DECLARE @sql nvarchar(max) = N'INSERT INTO marketing.Campaigns (Id, Code, ' + @cols + N') SELECT NEWID(), N''eski-surum'', ' + @cols + N' FROM marketing.Campaigns WHERE Id = @id'; "
+            + "EXEC sp_executesql @sql, N'@id uniqueidentifier', @id = @c; SELECT 1;",
+            ("@c", campaign.Id));
+
+        Assert.Equal(["eski-surum", "yeni-surum"], await CodesAsync(client, "?template=false"));
+        Assert.Empty(await CodesAsync(client, "?template=true"));
     }
 
     // ---- Yardımcılar ----
