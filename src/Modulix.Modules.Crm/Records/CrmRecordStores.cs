@@ -103,7 +103,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
 
     // Liste başlıklarına göre sıralama (sort=name, sort=-name ...). Sorumlu adı üyelik tablosunda olduğundan sorumluya göre sıralama yoktur.
     protected override IReadOnlyCollection<string>? SortKeys { get; } =
-        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber", "createdAt", "-createdAt"];
+        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber",
+            "customerGroup", "-customerGroup", "salesChannel", "-salesChannel", "createdAt", "-createdAt"];
 
     protected override IOrderedQueryable<Company> Order(IQueryable<Company> source, string? sort) => sort switch
     {
@@ -117,6 +118,11 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         // Sektör adına göre (katalog); katalog öncesi serbest metin yalnızca kod yokken sıraya girer.
         "industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenBy(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
         "-industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenByDescending(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
+        // Seçim listesi alanları saklanan anahtara göre sıralanır.
+        "customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenBy(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "-customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenByDescending(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenBy(c => c.SalesChannel).ThenBy(c => c.Party.Name),
+        "-salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenByDescending(c => c.SalesChannel).ThenBy(c => c.Party.Name),
         "taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenBy(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "-taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenByDescending(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "createdAt" => source.OrderBy(c => c.CreatedAt).ThenBy(c => c.Party.Name),
