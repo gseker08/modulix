@@ -189,6 +189,19 @@ public class JourneyMessageTests : IClassFixture<ModulixApiFactory>
         Assert.Equal(1, Sent.Count(s => s.Address == "sinir@a.test"));
     }
 
+    [Fact]
+    public async Task A_template_campaigns_content_is_not_sent_and_the_step_is_logged_with_a_code()
+    {
+        var w = await WorldAsync("sablon@a.test");
+        var campaign = (await w.Preparer.GetFromJsonAsync<PagedResult<CampaignDto>>("/api/marketing/campaigns?search=yolculuk-ilet"))!.Items.Single();
+        Assert.Equal(HttpStatusCode.OK, (await w.Preparer.PostAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}/template", new CampaignTemplateRequest(campaign.Version, true))).StatusCode);
+
+        var result = await SendAsync(w, w.Enrollment, "sablon");
+
+        Assert.Equal("campaign-template", result.Code);
+        Assert.DoesNotContain(Sent, s => s.Address == "sablon@a.test");
+    }
+
     // ---- Tenant izolasyonu ----
 
     [Fact]

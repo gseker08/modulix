@@ -33,7 +33,7 @@ public interface ICampaignReferences
     Task<IReadOnlyList<CampaignReference>> ResolveAsync(CampaignReferenceKind kind, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Kampanyaya bağlı müşteri adayı ya da fırsat var mı? Veri kapsamı uygulanmaz ve yalnız evet/hayır döner; CRM firmada kapalı ya da lisanssızsa hayır.
+    /// Kampanyaya bağlı müşteri adayı ya da fırsat var mı? Veri kapsamı uygulanmaz ve yalnız evet/hayır döner (tenant süzgeci geçerlidir); CRM firmada kapalı ya da lisanssız olsa da bağ varsa evet.
     /// </summary>
     Task<bool> HasCampaignLinksAsync(Guid campaignId, CancellationToken cancellationToken);
 }

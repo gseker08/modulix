@@ -69,7 +69,7 @@
         }
         else
         {
-            <p class="text-muted" role="status">@(Session.Can(MarketingAccess.CampaignsWrite) ? Texts.Get("marketing.campaigns.emptyCanCreate") : Texts.Get("marketing.campaigns.empty"))</p>
+            <EmptyState Icon="layers" Title="@(Session.Can(MarketingAccess.CampaignsWrite) ? Texts.Get("marketing.campaigns.emptyCanCreate") : Texts.Get("marketing.campaigns.empty"))" />
         }
     }
     else if (list is not null)

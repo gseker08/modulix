@@ -183,6 +183,7 @@ public static class MarketingLabels
         ("frequency-limit", "Günlük ileti sınırı doldu"), ("no-access", "Alıcı kaynağını okuma izni yok"), ("journey-inactive", "Yolculuk etkin değil"),
         ("no-resolver", "Alıcı çözümlenemedi"), ("unsubscribe-link-unavailable", "Abonelikten çıkma bağlantısı kurulamadı"), ("address-gone", "Adres artık yok"),
         ("content-invalid", "İçerik geçersiz"), ("content-not-found", "İçerik bulunamadı"), ("enrollment-not-found", "Kayıt bulunamadı"), ("campaign-not-found", "Kampanya bulunamadı"),
+        ("campaign-template", "Kampanya şablon olduğu için gönderilmedi."),
         ("provider-missing", "Sağlayıcı tanımlı değil"), ("provider-failed", "Sağlayıcı iletiyi reddetti"), ("provider-exception", "Sağlayıcı hatası; sonuç belirsiz"),
         ("timeout", "Sağlayıcı yanıt vermedi; sonuç belirsiz"), ("unknown-result", "Sonuç belirsiz"),
     ];
