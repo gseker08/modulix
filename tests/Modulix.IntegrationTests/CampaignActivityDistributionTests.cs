@@ -14,6 +14,7 @@ using Modulix.Shared.Communication;
 using Modulix.Shared.Crm;
 using Modulix.Shared.Marketing;
 using Modulix.Shared.Records;
+using Modulix.Shared.Reporting;
 using static Modulix.Modules.Marketing.MarketingModule.Permissions;
 
 namespace Modulix.IntegrationTests;
@@ -426,6 +427,130 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
         Assert.True(result is { Created: 1, Skipped: 1, Failed: 0 }, string.Join(";", result.Errors));
         Assert.Equal(1, result.SkippedByReason!["opted-out"]);
         Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities] WHERE [Type] = 'Email'"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Out_of_scope_record_owner_falls_back_to_the_activity_owner_then_to_the_caller(bool activityOwnerInScope)
+    {
+        var w = await WorldAsync(1);
+        var recordOwner = await factory.CreateUserAsync(w.Tenant);
+        var activityOwner = await factory.CreateUserAsync(w.Tenant);
+        var caller = await factory.CreateUserAsync(w.Tenant);
+
+        // Sorumlu yok / kapsam dışı: etkinlik sorumlusu kapsamdaysa kayıt sorumlusu dolu, değilse kayıt sorumlusuz.
+        if (activityOwnerInScope)
+        {
+            Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id, "UPDATE [crm].[Companies] SET [OwnerId] = @o; SELECT @@ROWCOUNT", ("@o", recordOwner.Id)));
+        }
+        else
+        {
+            Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id, "UPDATE [crm].[Companies] SET [OwnerId] = NULL; SELECT @@ROWCOUNT"));
+        }
+
+        Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id,
+            "UPDATE [marketing].[CampaignActivities] SET [OwnerId] = @o; SELECT @@ROWCOUNT", ("@o", activityOwner.Id)));
+
+        using (var scope = factory.OpenScope(w.Tenant.Id))
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
+            var role = await roles.CreateAsync("Ekip aktivitesi", [.. Manager, .. Crm, .. CrmActivities], CancellationToken.None,
+                scopeOverrides: new Dictionary<string, RecordScope> { [CrmModule.Entities.Activity] = RecordScope.Team });
+            Assert.True(await roles.SetMembershipRolesAsync(await factory.GetMembershipIdAsync(caller.Id, w.Tenant.Id), [role.Id], CancellationToken.None));
+
+            var teams = scope.ServiceProvider.GetRequiredService<Core.Teams.ITeamService>();
+            var team = await teams.CreateAsync("Arama ekibi", null, CancellationToken.None);
+            var members = new List<Guid> { await factory.GetMembershipIdAsync(caller.Id, w.Tenant.Id) };
+            if (activityOwnerInScope)
+            {
+                members.Add(await factory.GetMembershipIdAsync(activityOwner.Id, w.Tenant.Id));
+            }
+
+            Assert.NotNull(await teams.SetMembersAsync(team.Id, [.. members], CancellationToken.None));
+        }
+
+        var client = factory.CreateBrowserClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(caller.Email!, ModulixApiFactory.Password))).StatusCode);
+
+        var result = await DistributeAsync(client, w.Activity.Id);
+
+        Assert.True(result is { Created: 1, Failed: 0 }, string.Join(";", result.Errors));
+        Assert.Equal(activityOwnerInScope ? activityOwner.Id : caller.Id,
+            await factory.ScalarAsync<Guid>(w.Tenant.Id, "SELECT [OwnerId] FROM [crm].[Activities]"));
+    }
+
+    [Fact]
+    public async Task Failed_targets_are_retried_and_keep_a_single_result_row()
+    {
+        var w = await WorldAsync(2);
+        var noCrmWrite = await UserClientAsync(w.Tenant, [.. Manager, .. Crm]);
+        Assert.Equal(2, (await DistributeAsync(noCrmWrite, w.Activity.Id)).Failed);
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults] WHERE [Outcome] = 'Failed'"));
+
+        Assert.Equal(2, (await DistributeAsync(w.Client, w.Activity.Id)).Created);
+
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults]"));
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id,
+            "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults] WHERE [Outcome] = 'Created' AND [CrmActivityId] IS NOT NULL"));
+    }
+
+    [Fact]
+    public async Task Financial_user_closes_with_cost_that_is_added_to_the_campaign_total_and_bad_dates_are_rejected()
+    {
+        var w = await WorldAsync(1);
+        var client = await UserClientAsync(w.Tenant, [.. Manager, FinancialsRead, .. Crm]);
+        var activity = await CreateActivityAsync(client, new SaveCampaignActivityRequest(
+            CampaignId: w.Campaign.Id, Subject: "Maliyetli", Channel: "Appointment", ActualStart: DateTimeOffset.UtcNow.AddDays(10),
+            ExcludeContactedWithinDays: 9999));
+        var close = $"{Activities}/{activity.Id}/close";
+
+        // Bitiş verilmezse "şimdi" kullanılır; gelecekteki başlangıçtan önce kalır ve reddedilir. Açık bitiş de başlangıçtan önce olamaz.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ActualCost: 250))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ActualCost: 250, ActualEnd: DateTimeOffset.UtcNow.AddDays(9)))).StatusCode);
+        Assert.NotEqual("Done", (await client.GetFromJsonAsync<CampaignActivityDto>($"{Activities}/{activity.Id}"))!.Status);
+
+        var response = await client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ActualCost: 250, ActualEnd: DateTimeOffset.UtcNow.AddDays(11)));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var closed = (await response.Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+        Assert.Equal(("Done", (decimal?)250m), (closed.Status, closed.ActualCost));
+        Assert.Equal(250m, (await client.GetFromJsonAsync<CampaignDto>($"{Campaigns}/{w.Campaign.Id}"))!.ActualCost);
+    }
+
+    [Fact]
+    public async Task A_reader_without_write_permission_cannot_close_the_activity()
+    {
+        var w = await WorldAsync(1);
+        var reader = await UserClientAsync(w.Tenant, [CampaignsRead, CampaignActivitiesRead, RecipientsRead, FinancialsRead, .. Crm]);
+
+        var response = await reader.PostAsJsonAsync($"{Activities}/{w.Activity.Id}/close", new CloseCampaignActivityRequest(ConfirmOpenActivities: true));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.NotEqual("Done", (await w.Client.GetFromJsonAsync<CampaignActivityDto>($"{Activities}/{w.Activity.Id}"))!.Status);
+    }
+
+    [Fact]
+    public async Task Activity_report_dataset_counts_by_channel_and_respects_tenant_permission_and_financials()
+    {
+        const string dataset = "marketing.campaign-activities";
+        var w = await WorldAsync(1);
+        var spec = new ReportSpecDto { Dataset = dataset, Groups = [new() { Field = "channel" }], Measures = [new() { Aggregation = "count" }] };
+        var viewer = await UserClientAsync(w.Tenant, [CoreModule.Permissions.ReadReports, CampaignsRead, CampaignActivitiesRead]);
+
+        var run = await OrgSetup.RunAsync(viewer, spec);
+        Assert.Equal("ok", run.Status);
+        Assert.Equal(1m, OrgSetup.Cell(Assert.Single(run.Rows), 1));
+        var catalog = await OrgSetup.ReadAsync<ReportCatalogDto>(await viewer.GetAsync("/api/reports/catalog"));
+        Assert.DoesNotContain(catalog.Datasets.Single(d => d.Key == dataset).Columns, c => c.Field is "budget" or "actualCost");
+        Assert.Equal("forbidden", (await OrgSetup.RunAsync(viewer, new ReportSpecDto { Dataset = dataset, Columns = ["subject", "actualCost"] })).Status);
+
+        var outsider = await UserClientAsync(w.Tenant, [CoreModule.Permissions.ReadReports, CampaignsRead]);
+        Assert.Equal("forbidden", (await OrgSetup.RunAsync(outsider, spec)).Status);
+
+        var other = await TenantAsync();
+        var foreign = await UserClientAsync(other, [CoreModule.Permissions.ReadReports, CampaignsRead, CampaignActivitiesRead]);
+        Assert.Empty((await OrgSetup.RunAsync(foreign, spec)).Rows);
     }
 
     // ---- Yardımcılar ----
