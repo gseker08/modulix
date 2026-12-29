@@ -125,4 +125,21 @@ public class QuoteApprovalAndComparisonTests
         QuoteFieldChange change = Assert.Single(Assert.Single(comparison.Lines).Fields, f => f.Field == "volumeDiscount");
         Assert.Equal((null, "6,00"), (change.Before, change.After));
     }
+
+    [Fact]
+    public void Policy_names_and_the_policy_discount_are_compared()
+    {
+        Guid key = Guid.NewGuid();
+        Quote after = NewQuote(2);
+        after.DiscountPolicies = """{"items":[{"policyId":"0199b3a0-0000-7000-8000-000000000001","name":"Kampanya","percent":10,"priority":0,"stackable":true}]}""";
+        after.PolicyDiscountTotal = 10m;
+        QuoteLine line = Line(key, "Kalem");
+        line.PolicyDiscount = 10m;
+
+        QuoteComparison comparison = QuoteComparer.Compare(NewQuote(1), [Line(key, "Kalem")], after, [line]);
+
+        Assert.Contains(comparison.Header, h => h is { Field: "discountPolicies", Before: null, After: "Kampanya" });
+        Assert.Contains(comparison.Totals, t => t is { Field: "policyDiscountTotal", Before: "0,00", After: "10,00" });
+        Assert.Contains(Assert.Single(comparison.Lines).Fields, f => f is { Field: "policyDiscount", Before: null, After: "10,00" });
+    }
 }

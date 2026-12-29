@@ -59,6 +59,10 @@ public sealed record QuoteDto(
 public sealed record QuoteDiscountPolicyDto(
     Guid PolicyId, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable);
 
+/// <summary>Teklifte seçilebilecek (etkin ve bugün geçerli) indirim politikası.</summary>
+public sealed record QuoteDiscountPolicyOptionDto(
+    Guid Id, string Name, decimal? Percent, decimal? Amount, string? Currency, int Priority, bool Stackable);
+
 /// <summary>Teklifin sunum anında sabitlenen hizmet kapsamı öğesi: faaliyet kodu ve o andaki adı (ADR-0029 Dilim F3).</summary>
 public sealed record QuoteScopeItemDto(string Code, string Name);
 

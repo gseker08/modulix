@@ -14558,6 +14558,7 @@
   "crm.quote-pdf.tax-number": "Tax no: {0}",
   "crm.quote-pdf.recurring": "Recurring: {0}",
   "crm.quote-pdf.volume-discount": "Volume discount: {0}",
+  "crm.quote-pdf.policy-discount": "Policy discount (included in total discount)",
   "crm.quote-pdf.period.monthly": "monthly",
   "crm.quote-pdf.period.quarterly": "quarterly",
   "crm.quote-pdf.period.yearly": "yearly",

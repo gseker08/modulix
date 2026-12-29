@@ -413,7 +413,7 @@ internal sealed class QuoteWorkflow(
             : RecordResult<QuoteApprovalRequirement>.Fail(record.Error!);
     }
 
-    /// <summary>Genel eşik ayarı (varsa) ve eşleşen kurallar birlikte: biri yeterse onay gerekir.</summary>
+    /// <summary>Genel eşik ayarı, indirim politikalarının onay eşiği (varsa) ve eşleşen kurallar birlikte: biri yeterse onay gerekir.</summary>
     private async Task<QuoteApprovalRequirement> RequirementAsync(RecordData quote, CancellationToken cancellationToken)
     {
         var policy = await PolicyAsync(cancellationToken);
@@ -431,6 +431,12 @@ internal sealed class QuoteWorkflow(
         else if (policy.ApprovalGrossAbove is { } above && gross > above)
         {
             threshold = $"Genel ayar: genel toplam {gross:N2} {currency} (eşik {above:N2})";
+        }
+
+        if (await reader.QuoteAsync(quote.Id, cancellationToken) is { } stored
+            && QuotePolicyDiscount.ApprovalReason(QuotePolicyDiscount.Read(stored.DiscountPolicies), percent) is { } policyReason)
+        {
+            threshold = threshold is null ? policyReason : $"{threshold}; {policyReason}";
         }
 
         var matches = QuoteApprovalEvaluator.Match(await reader.ActiveRulesAsync(cancellationToken), currency, list, discount, gross);

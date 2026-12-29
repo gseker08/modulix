@@ -103,7 +103,7 @@ public static class QuoteDocumentComposer
             .Select(g => new QuoteSnapshotPeriod(
                 g.Key, g.Sum(l => l.ListAmount), g.Sum(l => l.LineDiscount + l.DocumentDiscountShare), g.Sum(l => l.Net),
                 [.. g.GroupBy(l => l.TaxRatePercent).OrderBy(t => t.Key).Select(t => new QuoteSnapshotTax(t.Key, t.Sum(l => l.Net), t.Sum(l => l.Tax)))],
-                g.Sum(l => l.Tax), g.Sum(l => l.Gross)))];
+                g.Sum(l => l.Tax), g.Sum(l => l.Gross), g.Sum(l => l.PolicyDiscount)))];
     }
 
     // Tek seferlik önce, sonra kısa dönemden uzuna.

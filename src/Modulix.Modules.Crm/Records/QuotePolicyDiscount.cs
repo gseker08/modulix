@@ -82,6 +82,44 @@ internal static class QuotePolicyDiscount
         },
         (_, _) => { }).AsSystem();
 
+    /// <summary>
+    /// Verilen tanımlardan bugün birlikte seçilebilecek olanlar: etkin, geçerli ve (tutarlıysa) teklif para biriminde; öncelik sırasıyla alınır,
+    /// birleşemeyen politika başkasıyla bir araya gelmez.
+    /// </summary>
+    public static List<DiscountPolicy> Eligible(IEnumerable<DiscountPolicy> policies, DateOnly today, string currency)
+    {
+        var result = new List<DiscountPolicy>();
+        foreach (DiscountPolicy policy in policies
+            .Where(p => IsCurrent(p, today) && (p.Amount is null || p.Currency == currency))
+            .OrderBy(p => p.Priority).ThenBy(p => p.Id))
+        {
+            if (result.Count < MaxPolicies && (result.Count == 0 || (policy.Stackable && result.TrueForAll(p => p.Stackable))))
+            {
+                result.Add(policy);
+            }
+        }
+
+        return result;
+    }
+
+    public static bool IsCurrent(DiscountPolicy policy, DateOnly today) =>
+        policy.IsActive && !(policy.ValidFrom > today) && !(policy.ValidTo < today);
+
+    /// <summary>
+    /// İç onay gerekçesi: kopyalardaki en küçük onay eşiği toplam indirim yüzdesiyle aşılmışsa politika adlarıyla metin, aşılmamışsa (eşitlik dahil)
+    /// null. Eşik değeri metne yazılmaz; teklifi okuyan herkese açılmaz.
+    /// </summary>
+    public static string? ApprovalReason(QuoteDiscountState state, decimal discountPercent)
+    {
+        if (state.Items.Min(i => i.ApprovalAbovePercent) is not { } limit || discountPercent <= limit)
+        {
+            return null;
+        }
+
+        string names = string.Join(", ", state.Items.Where(i => i.ApprovalAbovePercent == limit).Select(i => i.Name));
+        return $"İndirim politikası ({names}): indirim %{discountPercent:0.##} onay eşiğini aşıyor";
+    }
+
     public static bool Applies(QuoteLine line) =>
         line.Role != QuotePackageLines.ChildRole && line.SourceRuleId is null && line.Kind != QuoteLineKind.Expense;
 

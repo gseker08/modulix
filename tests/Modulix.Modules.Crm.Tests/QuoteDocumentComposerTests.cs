@@ -143,6 +143,19 @@ public class QuoteDocumentComposerTests
     }
 
     [Fact]
+    public void Period_blocks_carry_their_own_policy_discount()
+    {
+        QuoteLine once = Priced("Kurulum", null, 1000m, 100m, 20m);
+        once.PolicyDiscount = 100m;
+        QuoteLine monthly = Priced("Lisans", "Monthly", 200m, 20m, 20m);
+        monthly.PolicyDiscount = 20m;
+
+        IReadOnlyList<QuoteSnapshotPeriod> periods = QuoteDocumentComposer.Periods([once, monthly])!;
+
+        Assert.Equal([100m, 20m], periods.Select(p => p.PolicyDiscount));
+    }
+
+    [Fact]
     public void The_pdf_renders_with_separate_period_blocks()
     {
         var lines = new[] { Priced("Kurulum", null, 1000m, 100m, 20m), Priced("Lisans", "Monthly", 200m, 0m, 20m) };

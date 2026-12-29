@@ -309,6 +309,11 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
         var policiesChanged = false;
         if (!workflow)
         {
+            if (isNew && copySource is { } origin)
+            {
+                await CopyDiscountPoliciesAsync(entity, origin, revision: copyMode == "revisionOfId", cancellationToken);
+            }
+
             policiesChanged = await ApplyDiscountPoliciesAsync(entity, errors, cancellationToken);
 
             if (values.ContainsKey("documentDiscountKind") || values.ContainsKey("documentDiscountValue"))
@@ -416,6 +421,27 @@ internal sealed class QuoteRecordStore(CrmStoreContext context, QuoteWorkflowGat
                 QuoteHistory.Add(Context, old, "Superseded", QuoteStatus.Presented, QuoteStatus.Superseded, old.StatusReason);
             }
         }
+    }
+
+    // Revizyon kaynağın kopyasını aynen taşır. Çoğaltma, istek açık bir seçim vermediyse kaynağın politikalarını güncel tanımla yeniden seçer:
+    // pasif, süresi dışı, para birimi uyumsuz, birleşemeyen ya da artık bulunmayan politika sessizce düşer.
+    private async Task CopyDiscountPoliciesAsync(Quote target, Quote source, bool revision, CancellationToken cancellationToken)
+    {
+        if (revision)
+        {
+            target.DiscountPolicies = source.DiscountPolicies;
+            return;
+        }
+
+        var ids = QuotePolicyDiscount.Read(source.DiscountPolicies).Items.Select(i => i.PolicyId).ToList();
+        if (target.PendingDiscountPolicyIds is not null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var found = await Context.Data.Set<DiscountPolicy>().AsNoTracking().Where(d => ids.Contains(d.Id)).ToListAsync(cancellationToken);
+        var usable = QuotePolicyDiscount.Eligible(found, DateOnly.FromDateTime(Context.Now.UtcDateTime), target.Currency);
+        target.PendingDiscountPolicyIds = new JsonArray([.. usable.Select(d => (JsonNode?)JsonValue.Create(d.Id.ToString()))]);
     }
 
     // Seçilen indirim politikalarını teklife kopyalar. Kopyada zaten olan politika yeniden doğrulanmaz ve tanımdan tazelenmez; geçerlilik yalnız yeni

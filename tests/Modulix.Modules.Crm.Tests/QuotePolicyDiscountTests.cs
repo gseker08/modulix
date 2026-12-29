@@ -20,6 +20,44 @@ public class QuotePolicyDiscountTests
         };
 
     [Fact]
+    public void Eligible_policies_drop_inactive_expired_foreign_currency_and_exclusive_ones()
+    {
+        var today = new DateOnly(2026, 12, 29);
+        static DiscountPolicy Policy(string name, int priority, bool stackable = true, bool active = true, DateOnly? to = null, string? currency = null) =>
+            new()
+            {
+                Name = name, Priority = priority, Stackable = stackable, IsActive = active, ValidTo = to,
+                Percent = currency is null ? 5m : null, Amount = currency is null ? null : 5m, Currency = currency,
+            };
+
+        List<DiscountPolicy> result = QuotePolicyDiscount.Eligible(
+            [
+                Policy("Pasif", 0, active: false), Policy("Dolmuş", 0, to: today.AddDays(-1)), Policy("Avro", 0, currency: "EUR"),
+                Policy("Son gün", 1, to: today), Policy("Tek başına", 2, stackable: false), Policy("Lira", 3, currency: "TRY"),
+            ],
+            today, "TRY");
+
+        Assert.Equal(["Son gün", "Lira"], result.Select(p => p.Name));
+        Assert.Equal("Tek başına", Assert.Single(QuotePolicyDiscount.Eligible(
+            [Policy("Tek başına", 0, stackable: false), Policy("Diğer", 1)], today, "TRY")).Name);
+    }
+
+    [Fact]
+    public void Approval_is_required_only_when_the_smallest_threshold_is_exceeded()
+    {
+        var state = new QuoteDiscountState(
+        [
+            Percent(5m) with { Name = "Geniş", ApprovalAbovePercent = 30m }, Percent(5m) with { Name = "Dar", ApprovalAbovePercent = 10m }, Percent(5m),
+        ]);
+
+        Assert.Null(QuotePolicyDiscount.ApprovalReason(state, 10m));
+        string reason = QuotePolicyDiscount.ApprovalReason(state, 10.01m)!;
+        Assert.Contains("(Dar)", reason);
+        Assert.DoesNotContain("Geniş", reason);
+        Assert.Null(QuotePolicyDiscount.ApprovalReason(new QuoteDiscountState([Percent(50m)]), 50m));
+    }
+
+    [Fact]
     public void Percent_policies_apply_one_after_another_on_the_amount_left_after_the_volume_discount()
     {
         QuoteLine line = Line(1000m, volume: 50m);

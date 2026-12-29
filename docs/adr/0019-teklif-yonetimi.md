@@ -216,3 +216,11 @@ Veri modeli, migration, kayıt depoları, izinler, uç noktalar, onay kuralları
 - Hacim indirimi `crm.quotes.discount` istemez. Elle fiyatlı satırda ve paket bileşeninde uygulanmaz. Taslakta ürün, birim ya da miktar değişince yeniden hesaplanır; taslak dışı teklifte sabittir, mevcut teklifler değişmez.
 - Müşteri belgesinde ve sayfasında "Hacim indirimi" ayrı gösterilir; indirim listesi adı gösterilmez.
 - "Fırsattan ürünleri al" sistem fiyatlı katalog satırının fiyatını taşımaz; teklif kendi listesinden hesaplar.
+
+## Güncel durum notu (29 Aralık 2026): indirim politikaları
+
+- Teklif başlığında `discountPolicyIds`; değişiklik yalnız taslakta yapılır, bekleyen/verilmiş iç onayı geçersiz kılar ve tarihçeye `DiscountPoliciesChanged` olarak yazılır. Dar seçim listesi `GET /api/crm/quotes/discount-policy-options` (`crm.quotes.write`).
+- İç onayın üçüncü kaynağı politikanın onay eşiğidir (genel ayar ve onay kurallarının yanında). Adlı kural eşleşmezse tek adsız adım geçerlidir.
+- Revizyon politika kopyasını aynen taşır; çoğaltma güncel tanımdan yeniden seçer, geçersizleri sessizce düşürür. Karşılaştırma politika adlarını ve indirimini gösterir.
+- Müşteri belgesi verisi (PDF, müşteri sayfası) yalnız "Politika indirimi" tutarını taşır (toplam indirimin içindedir); ad ve oran yoktur. Uygulama ekranları ve müşteri web sayfasındaki ayrı satır henüz yoktur.
+
