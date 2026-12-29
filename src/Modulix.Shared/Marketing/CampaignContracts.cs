@@ -94,7 +94,7 @@ public sealed record SaveCampaignTaskRequest(
     string? Status = null);
 
 /// <summary>
-/// Kampanya etkinliği. Tür: PhoneRound, Event, Mail, Other; durum: Proposed, Pending, InProgress, Done, Cancelled.
+/// Kampanya etkinliği. Kanal: Phone, Appointment, Letter, Email, Other; eski tür (PhoneRound, Event, Mail, Other) kanalla birlikte yazılır; durum: Proposed, Pending, InProgress, Done, Cancelled.
 /// <c>Budget</c> ve <c>ActualCost</c> marketing.financials.read iznine bağlıdır (izinsiz okuyucuya gelmez, yazılamaz).
 /// </summary>
 public sealed record CampaignActivityDto(
@@ -111,7 +111,13 @@ public sealed record CampaignActivityDto(
     string Status,
     string? Notes,
     DateTimeOffset? DistributedAt = null,
-    int? DistributedCount = null);
+    int? DistributedCount = null,
+    string Channel = "Other",
+    string? ActivityType = null,
+    string Priority = "Normal",
+    DateTimeOffset? ActualStart = null,
+    DateTimeOffset? ActualEnd = null,
+    int? ExcludeContactedWithinDays = null);
 
 public sealed record SaveCampaignActivityRequest(
     long Version = 0,
@@ -124,7 +130,13 @@ public sealed record SaveCampaignActivityRequest(
     decimal? ActualCost = null,
     Guid? OwnerId = null,
     string? Status = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? Channel = null,
+    string? ActivityType = null,
+    string? Priority = null,
+    DateTimeOffset? ActualStart = null,
+    DateTimeOffset? ActualEnd = null,
+    int? ExcludeContactedWithinDays = null);
 
 /// <summary>Hedef kitle girdisi: <c>SegmentId</c> ya da <c>TargetId</c>'den tam biri (hedef: taraf, ortak kişi ya da lead kimliği). Mod: Include, Exclude.</summary>
 public sealed record CampaignAudienceEntryDto(Guid Id, long Version, Guid CampaignId, string Mode, Guid? SegmentId, Guid? TargetId, string? Reason, Guid? AddedBy);

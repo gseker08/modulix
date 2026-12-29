@@ -303,7 +303,10 @@ else
         var body = new SaveCampaignActivityRequest(
             editing?.Version ?? 0, CampaignId, subject.Trim(), type,
             plannedStart is { } s ? Regional.FromTenant(s) : null, plannedEnd is { } e ? Regional.FromTenant(e) : null,
-            CanFinancials ? budget : null, CanFinancials ? actualCost : null, ownerId, status, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim());
+            CanFinancials ? budget : null, CanFinancials ? actualCost : null, ownerId, status, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            // Formda henüz olmayan alanlar kayıttaki değeriyle geri gönderilir (PUT kaydın tamamını yazar). Kanal gönderilmez: sunucu türden türetir.
+            ActivityType: editing?.ActivityType, Priority: editing?.Priority, ActualStart: editing?.ActualStart, ActualEnd: editing?.ActualEnd,
+            ExcludeContactedWithinDays: editing?.ExcludeContactedWithinDays);
         var result = editing is null
             ? await Api.PostAsync<CampaignActivityDto>("/api/marketing/campaign-activities", body)
             : await Api.PutAsync<CampaignActivityDto>($"/api/marketing/campaign-activities/{editing.Id}", body);

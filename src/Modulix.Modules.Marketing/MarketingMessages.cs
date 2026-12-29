@@ -121,6 +121,9 @@ internal static class MarketingMessages
         public static ServerMessage EndBeforeStart =>
             ServerMessage.Of("marketing.server.planning.end-before-start", "Bitiş zamanı başlangıçtan önce olamaz.");
 
+        public static ServerMessage ActualEndBeforeStart =>
+            ServerMessage.Of("marketing.server.planning.actual-end-before-start", "Gerçek bitiş zamanı gerçek başlangıçtan önce olamaz.");
+
         public static ServerMessage NoDelete =>
             ServerMessage.Of("marketing.server.planning.no-delete", "Planlama görevi ya da etkinliği olan kampanya silinemez; arşivleyin.");
     }

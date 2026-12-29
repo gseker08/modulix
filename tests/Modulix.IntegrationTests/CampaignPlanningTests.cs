@@ -230,6 +230,56 @@ public class CampaignPlanningTests(ModulixApiFactory factory) : IClassFixture<Mo
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PostAsJsonAsync(Activities, ActivitySave(0, campaign.Id, "y", cost: 2m))).StatusCode);
     }
 
+    [Fact]
+    public async Task Activity_dynamics_fields_are_saved_validated_and_old_clients_keep_working()
+    {
+        var (_, client, _) = await SetUpAsync();
+        var campaign = await CreateCampaignAsync(client, "plan-d");
+        var start = new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
+        var full = new SaveCampaignActivityRequest(
+            CampaignId: campaign.Id, Subject: "E-posta gönderimi", Channel: "Email", ActivityType: "ContentDistribution", Priority: "High",
+            ActualStart: start, ActualEnd: start.AddHours(2), ExcludeContactedWithinDays: 30);
+
+        var response = await client.PostAsJsonAsync(Activities, full);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+        Assert.Equal(("Email", "Mail", "ContentDistribution", "High", 30),
+            (created.Channel, created.Type, created.ActivityType, created.Priority, created.ExcludeContactedWithinDays));
+        Assert.Equal((start, start.AddHours(2)), (created.ActualStart, created.ActualEnd));
+
+        // Doğrulama.
+        SaveCampaignActivityRequest[] invalid =
+        [
+            full with { Channel = "Fax" }, full with { ActivityType = "Bilinmez" }, full with { Priority = "Urgent" },
+            full with { ActualEnd = start.AddMinutes(-1) }, full with { ExcludeContactedWithinDays = -1 }, full with { ExcludeContactedWithinDays = 10000 },
+        ];
+        foreach (var bad in invalid)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(Activities, bad)).StatusCode);
+        }
+
+        // Eski istemci yalnız tür gönderir: aynı tür e-posta kanalını korur, farklı tür kanalı değiştirir.
+        var kept = await PutAsync(client, created.Id, ActivitySave(created.Version, campaign.Id, "a", type: "Mail"));
+        Assert.Equal(("Email", "Mail", "High"), (kept.Channel, kept.Type, kept.Priority));
+        Assert.Null(kept.ActivityType);
+        var changed = await PutAsync(client, created.Id, ActivitySave(kept.Version, campaign.Id, "a", type: "PhoneRound"));
+        Assert.Equal(("Phone", "PhoneRound"), (changed.Channel, changed.Type));
+
+        var oldCreated = (await (await client.PostAsJsonAsync(Activities, ActivitySave(0, campaign.Id, "eski", type: "Event"))).Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+        Assert.Equal(("Appointment", "Normal"), (oldCreated.Channel, oldCreated.Priority));
+
+        // Kanal süzgeci.
+        var phones = (await client.GetFromJsonAsync<PagedResult<CampaignActivityDto>>($"{Activities}?campaignId={campaign.Id}&channel=Phone&sort=channel"))!;
+        Assert.Equal(created.Id, Assert.Single(phones.Items).Id);
+    }
+
+    private static async Task<CampaignActivityDto> PutAsync(HttpClient client, Guid id, SaveCampaignActivityRequest request)
+    {
+        var response = await client.PutAsJsonAsync($"{Activities}/{id}", request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+    }
+
     private static SaveCampaignTaskRequest TaskSave(long version, Guid campaignId, string subject, Guid? assignee = null, string? status = null) =>
         new(Version: version, CampaignId: campaignId, Subject: subject, AssigneeId: assignee, Status: status);
 

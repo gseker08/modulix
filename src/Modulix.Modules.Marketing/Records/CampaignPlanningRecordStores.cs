@@ -141,6 +141,13 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
         Field.Reference<CampaignActivity, Campaign>("campaignId", MarketingMessages.NotFound.Campaign, a => a.CampaignId, (a, v) => a.CampaignId = v ?? Guid.Empty, required: true, createOnly: true),
         Field.Text<CampaignActivity>("subject", CampaignActivity.SubjectMaxLength, a => a.Subject, (a, v) => a.Subject = v!, required: true),
         Field.Choice<CampaignActivity>("type", CampaignActivityTypes.All, a => a.Type, (a, v) => a.Type = v),
+        Field.Choice<CampaignActivity>("channel", CampaignActivityChannels.All, a => CampaignActivityChannelRules.Effective(a.Channel, a.Type), (a, v) => a.Channel = v),
+        Field.OptionalChoice<CampaignActivity>("activityType", CampaignActivityKinds.All, a => a.ActivityType, (a, v) => a.ActivityType = v),
+        Field.Choice<CampaignActivity>("priority", CampaignActivityPriorities.All, a => a.Priority, (a, v) => a.Priority = v),
+        Field.Time<CampaignActivity>("actualStart", a => a.ActualStart, (a, v) => a.ActualStart = v),
+        Field.Time<CampaignActivity>("actualEnd", a => a.ActualEnd, (a, v) => a.ActualEnd = v),
+        Field.Integer<CampaignActivity>("excludeContactedWithinDays", a => a.ExcludeContactedWithinDays, (a, v) => a.ExcludeContactedWithinDays = v,
+            CampaignActivity.ExcludeContactedMaxDays),
         Field.Time<CampaignActivity>("plannedStart", a => a.PlannedStart, (a, v) => a.PlannedStart = v),
         Field.Time<CampaignActivity>("plannedEnd", a => a.PlannedEnd, (a, v) => a.PlannedEnd = v),
         Field.Money<CampaignActivity>("budget", a => a.Budget, (a, v) => a.Budget = v),
@@ -157,7 +164,22 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
         ["campaignId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(x => x.CampaignId == id) : null,
         ["status"] = (q, v, _) => CampaignActivityStatuses.All.Contains(v) ? q.Where(x => x.Status == v) : null,
         ["type"] = (q, v, _) => CampaignActivityTypes.All.Contains(v) ? q.Where(x => x.Type == v) : null,
+        ["channel"] = (q, v, _) => CampaignActivityChannels.All.Contains(v) ? ByChannel(q, v) : null,
     };
+
+    // Okumadaki türetmeyle aynı: kanalı "Diğer" kalmış eski satır türünün kanalında sayılır.
+    private static IQueryable<CampaignActivity> ByChannel(IQueryable<CampaignActivity> source, string channel)
+    {
+        var legacy = CampaignActivityChannelRules.ToType(channel);
+        if (channel == CampaignActivityChannels.Other)
+        {
+            return source.Where(a => a.Channel == channel && a.Type == legacy);
+        }
+
+        return channel == CampaignActivityChannels.Email
+            ? source.Where(a => a.Channel == channel)
+            : source.Where(a => a.Channel == channel || (a.Channel == CampaignActivityChannels.Other && a.Type == legacy));
+    }
 
     protected override IOrderedQueryable<CampaignActivity> Order(IQueryable<CampaignActivity> source) =>
         source.OrderBy(a => a.PlannedStart == null).ThenBy(a => a.PlannedStart).ThenBy(a => a.CreatedAt);
@@ -165,7 +187,7 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
     // Liste başlıklarına göre sıralama; boş başlangıç her iki yönde de sonda. Bütçe ve maliyet hassas olduğu için sıralanamaz.
     protected override IReadOnlyCollection<string>? SortKeys { get; } =
     [
-        "plannedStart", "-plannedStart", "subject", "-subject", "status", "-status", "createdAt", "-createdAt",
+        "plannedStart", "-plannedStart", "subject", "-subject", "status", "-status", "channel", "-channel", "createdAt", "-createdAt",
     ];
 
     protected override IOrderedQueryable<CampaignActivity> Order(IQueryable<CampaignActivity> source, string? sort) => sort switch
@@ -176,6 +198,8 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
         "-subject" => source.OrderByDescending(a => a.Subject),
         "status" => source.OrderBy(a => a.Status).ThenBy(a => a.CreatedAt),
         "-status" => source.OrderByDescending(a => a.Status).ThenBy(a => a.CreatedAt),
+        "channel" => source.OrderBy(a => a.Channel).ThenBy(a => a.CreatedAt),
+        "-channel" => source.OrderByDescending(a => a.Channel).ThenBy(a => a.CreatedAt),
         "createdAt" => source.OrderBy(a => a.CreatedAt),
         "-createdAt" => source.OrderByDescending(a => a.CreatedAt),
         _ => Order(source),
@@ -198,12 +222,22 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
     {
         await CampaignChildRules.EnsureCampaignOpenAsync(Context, entity.CampaignId, cancellationToken);
 
+        (entity.Channel, entity.Type) = CampaignActivityChannelRules.Resolve(entity.Channel, entity.Type, Given(values, "channel"), Given(values, "type"));
+
+        if (entity.ActualStart is { } actualStart && entity.ActualEnd is { } actualEnd && actualEnd < actualStart)
+        {
+            throw new RecordValidationException([new RecordFieldError("actualEnd", MarketingMessages.Planning.ActualEndBeforeStart)]);
+        }
+
         // Tutarların negatif olmamasını alan biçimi (Money) zaten denetler; burada başlangıç/bitiş ilişkisi doğrulanır.
         if (entity.PlannedStart is { } start && entity.PlannedEnd is { } end && end < start)
         {
             throw new RecordValidationException([new RecordFieldError("plannedEnd", MarketingMessages.Planning.EndBeforeStart)]);
         }
     }
+
+    private static bool Given(JsonObject values, string name) =>
+        values[name] is JsonValue node && node.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text);
 
     protected override async Task BeforeDeleteAsync(CampaignActivity entity, CancellationToken cancellationToken) =>
         await CampaignChildRules.EnsureCampaignOpenAsync(Context, entity.CampaignId, cancellationToken);
