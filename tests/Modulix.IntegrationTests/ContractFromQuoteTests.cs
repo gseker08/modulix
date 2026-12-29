@@ -180,6 +180,32 @@ public class ContractFromQuoteTests(ModulixApiFactory factory) : IClassFixture<M
         Assert.NotEqual(HttpStatusCode.Created, other.StatusCode);
     }
 
+    [Fact]
+    public async Task Volume_discounted_quote_line_reaches_the_contract_with_the_discounted_total()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var accepted = await AcceptedVolumeDiscountQuoteAsync(admin);
+
+        var contract = await PostFromQuoteAsync(admin, accepted.Id,
+            new CreateContractFromQuoteRequest(StartDate: new DateOnly(2026, 11, 1), TermMonths: 12, RenewalMode: "Manual", RenewalPeriodMonths: 12, NoticePeriodDays: 60));
+
+        Assert.Equal((114m, 114m), (contract.NetTotal, contract.GrossTotal));
+    }
+
+    // Katalog fiyatı 10, 12 adet: %5 hacim indirimiyle net 114.
+    private static async Task<QuoteDto> AcceptedVolumeDiscountQuoteAsync(HttpClient client)
+    {
+        var (productId, _, companyId) = await LineVolumeDiscountTests.SetUpCatalogAsync(client);
+        var create = await client.PostAsJsonAsync("/api/crm/quotes", new SaveQuoteRequest("Hacim teklifi", companyId, ValidUntil: DateTimeOffset.UtcNow.AddDays(30)));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var quote = (await create.Content.ReadFromJsonAsync<QuoteDto>())!;
+        var added = await client.PostAsJsonAsync("/api/crm/quote-lines", new SaveQuoteLineRequest(quote.Id, ProductId: productId, Quantity: 12m));
+        Assert.True(added.StatusCode == HttpStatusCode.Created, await added.Content.ReadAsStringAsync());
+        await TransitionAsync(client, quote.Id, "present");
+        return await TransitionAsync(client, quote.Id, "record-accepted");
+    }
+
     private async Task<ContractDto> PostFromQuoteAsync(HttpClient client, Guid quoteId, CreateContractFromQuoteRequest request)
     {
         var response = await client.PostAsJsonAsync($"/api/contracts/from-quote/{quoteId}", request);

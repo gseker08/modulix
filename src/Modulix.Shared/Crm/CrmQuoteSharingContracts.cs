@@ -51,7 +51,8 @@ public sealed record PublicQuoteLine(
     string? GroupName, string? Code, string Name, string? Description, decimal Quantity, string? Unit, decimal UnitPrice,
     string DiscountKind, decimal DiscountValue, decimal TaxRatePercent, string Role, bool IsSelected, bool Included, string? RecurringPeriod,
     decimal ListAmount, decimal LineDiscount, decimal Net, decimal Tax, decimal Gross,
-    IReadOnlyList<LinePropertyCopyDto>? Properties = null);
+    IReadOnlyList<LinePropertyCopyDto>? Properties = null,
+    decimal VolumeDiscount = 0);
 
 public sealed record PublicQuoteTax(decimal RatePercent, decimal Net, decimal Tax);
 

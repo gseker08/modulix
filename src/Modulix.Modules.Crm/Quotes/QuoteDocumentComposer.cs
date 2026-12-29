@@ -123,7 +123,7 @@ public static class QuoteDocumentComposer
         l.SourceRuleId is null ? l.Description : null, // ek ücretin hesap ayrıntısı iç bilgidir
         l.Quantity, l.UnitName, l.UnitPrice, l.DiscountKind, l.DiscountValue, l.TaxRatePercent, l.Role, l.IsSelected, l.Included, l.RecurringPeriod,
         l.ListAmount, l.LineDiscount, l.Net, l.Tax, l.Gross,
-        PropertiesOf(l, properties));
+        PropertiesOf(l, properties), l.VolumeDiscount);
 
     // Satırın dolu özellik değerleri, teklifteki sırayla (anahtar sırası); ek ücret satırında özellik yoktur. Boş değerli özellik belgeye girmez.
     private static IReadOnlyList<LinePropertyCopyDto>? PropertiesOf(QuoteLine l, ILookup<Guid, QuoteLinePropertyValue>? properties)

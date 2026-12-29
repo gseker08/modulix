@@ -170,4 +170,37 @@ public class QuoteCalculatorTests
 
         Assert.Equal(0m, result.OneTime.Gross);
     }
+
+    [Fact]
+    public void System_discount_is_taken_first_and_the_manual_percent_applies_to_the_remainder()
+    {
+        QuoteLineInput line = Line(12, 10m, 0m, kind: QuoteDiscountKind.Percent, discount: 10m) with { SystemDiscount = 6m };
+
+        QuoteCalculation result = QuoteCalculator.Calculate([line], Exclusive, QuoteDiscountKind.Percent, 10m);
+
+        Assert.Equal(120m, result.ListTotal);
+        Assert.Equal(17.4m, result.LineDiscountTotal); // 6 + 11,40
+        Assert.Equal(10.26m, result.DocumentDiscountTotal); // kalan 102,60 üzerinden
+        Assert.Equal(92.34m, result.OneTime.Net);
+    }
+
+    [Fact]
+    public void System_discount_is_clamped_to_the_line_amount()
+    {
+        QuoteCalculation high = QuoteCalculator.Calculate([Line(1, 100m, 0m) with { SystemDiscount = 500m }], Exclusive);
+        QuoteCalculation low = QuoteCalculator.Calculate([Line(1, 100m, 0m) with { SystemDiscount = -5m }], Exclusive);
+
+        Assert.Equal(0m, high.OneTime.Net);
+        Assert.Equal(100m, low.OneTime.Net);
+    }
+
+    [Fact]
+    public void A_fixed_line_discount_cannot_exceed_the_amount_left_after_the_system_discount()
+    {
+        QuoteLineInput line = Line(1, 100m, kind: QuoteDiscountKind.Amount, discount: 95m) with { SystemDiscount = 10m };
+
+        PricingException error = Assert.Throws<PricingException>(() => QuoteCalculator.Calculate([line], Exclusive));
+
+        Assert.Equal(QuoteErrors.DiscountExceedsAmount, error.Code);
+    }
 }

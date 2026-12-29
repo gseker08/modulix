@@ -65,11 +65,13 @@ else if (view is not null)
                 <p>@content.Description</p>
             }
 
+            bool hasVolume = content.Lines.Any(l => l.VolumeDiscount > 0);
             <table class="table record-table">
                 <caption class="visually-hidden">@Texts.Get("crm.public-quote.lines")</caption>
                 <thead>
                     <tr>
                         <th scope="col">@Texts.Get("crm.public-quote.col.item")</th><th scope="col" class="text-end">@Texts.Get("crm.public-quote.col.quantity")</th><th scope="col" class="text-end">@Texts.Get("crm.public-quote.col.unit-price")</th>
+                        @if (hasVolume) { <th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th> }
                         <th scope="col" class="text-end">@Texts.Get("crm.public-quote.col.discount")</th><th scope="col" class="text-end">@Texts.Get("crm.public-quote.col.vat")</th><th scope="col" class="text-end">@Texts.Get("crm.public-quote.col.net")</th>
                     </tr>
                 </thead>
@@ -97,6 +99,7 @@ else if (view is not null)
                             </td>
                             <td data-label="@Texts.Get("crm.public-quote.col.quantity")" class="text-end">@line.Quantity.ToString("0.####", Regional.Numbers)@(line.Unit is null ? null : $" {line.Unit}")</td>
                             <td data-label="@Texts.Get("crm.public-quote.col.unit-price")" class="text-end">@line.UnitPrice.ToString("N2", Regional.Numbers)</td>
+                            @if (hasVolume) { <td data-label="@Texts.Get("crm.volume.column")" class="text-end">@(line.VolumeDiscount > 0 ? line.VolumeDiscount.ToString("N2", Regional.Numbers) : "—")</td> }
                             <td data-label="@Texts.Get("crm.public-quote.col.discount")" class="text-end">@Discount(line)</td>
                             <td data-label="@Texts.Get("crm.public-quote.col.vat")" class="text-end">%@line.TaxRatePercent.ToString("0.##", Regional.Numbers)</td>
                             <td data-label="@Texts.Get("crm.public-quote.col.net")" class="text-end">@(line.Included ? line.Net.ToString("N2", Regional.Numbers) : "—")</td>
@@ -104,7 +107,7 @@ else if (view is not null)
                         @if (line.GroupName is { Length: > 0 } endName && lastOfGroup[endName] == index && subtotals.TryGetValue(endName, out var subtotal))
                         {
                             <tr>
-                                <th scope="row" colspan="5" class="text-end">@Texts.Get("crm.public-quote.group-subtotal", subtotal.GroupName)</th>
+                                <th scope="row" colspan="@(hasVolume ? 6 : 5)" class="text-end">@Texts.Get("crm.public-quote.group-subtotal", subtotal.GroupName)</th>
                                 <td class="text-end"><strong>@subtotal.Net.ToString("N2", Regional.Numbers)</strong></td>
                             </tr>
                         }
