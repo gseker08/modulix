@@ -263,3 +263,11 @@ Anlık görüntü yalnızca hedef kimliğini, kaynak segment sürümünü ve se�
 - **Dağıtım**: önizleme ve dağıtım aynı planlayıcıyı kullanır; dağıtım önizlemeye güvenmez. Aktivite sahibi: hedef kaydın sorumlusu, ben ya da seçilen kullanıcı. `Phone`/`Email` kanalında iletişim bilgisi ve pazarlama izni denetlenir. Sonuç `marketing.CampaignActivityResults` tablosunda (RLS) hedef başına tek satırdır; ad ve adres saklanmaz.
 - **Kapatma**: ayrı durum yoktur, etkinlik `Done` olur; açık aktivite engel değil onay ister.
 - **Bilinen sınırlar**: kayıt birleştirme sonuç satırını yeniden hedeflemez; yeni alanları bilmeyen eski API istemcisinin tam `PUT` isteği bu alanları temizleyebilir; eşzamanlı iki dağıtımda aktiviteler CRM anahtarıyla tekildir ama sonuç satırları sonraki çağrıda tamamlanabilir. Sonuç satırları kaydedilemeyip sonraki çağrıda yeniden kurulursa `LinkFailed` sonucu `Created` olarak görünebilir ve `FirstOpenedAt` boş kalırsa hedef "son X gün" kuralına girmez. `CampaignDeliveries` tablosundaki iki yeni indeks çevrimdışı kurulur; büyük tabloda dağıtımdan (yayından) önce tablo boyutuna bakılmalıdır.
+
+### 29 Aralık 2026, yanıt — uygulama notu
+
+- **Elle yanıt**: yanıt iletiye bağlı olmadan da eklenir. Yanıt veren firma, kişi, müşteri adayı ya da kayıtsız (yeni) kişidir; kanal zorunludur; promosyon kodu ve kaynak etkinlik isteğe bağlıdır.
+- **Karar değişikliği**: dilim 7'deki "yanıtta adres yoktur" kararı kayıtsız kişi için değişti: ad, soyad, firma adı, e-posta ve telefon yanıtta tutulur. E-posta ve telefon `marketing.recipients.read` arkasındadır.
+- **Kimlikler**: `DeliveryId` ve `TargetId` sütunları boş geçilemez kaldı; teslimatsız yanıtta `DeliveryId`, kayıtsız kişide `TargetId` boş GUID'dir.
+- **Dönüşüm**: bir yanıt en çok bir kez dönüştürülür (müşteri adayı ya da kampanya bağlı fırsat); kapatıp yeniden açmak hakkı yenilemez.
+- **Bilinen sınırlar**: yanıt silinemediği için kayıtsız kişinin silme talebine yol yoktur (yalnız firma verisi silme); firma ve kişi elle yanıtında çıkış (OptOut) adresi çözülmez; müşteri adayı yolunda CRM salt okunur denetimi yoktur; firma ve müşteri adayı birleştirmede yanıt taşınmaz; raporda fırsat sayısı yoktur; müşteri adayı yanıt verenin adı listede gelmez.

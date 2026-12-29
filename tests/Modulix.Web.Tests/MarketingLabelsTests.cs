@@ -98,7 +98,7 @@ public class MarketingLabelsTests
         Assert.Equal("eşittir", MarketingLabels.Operator("eq"));
         Assert.Equal("xyz", MarketingLabels.Operator("xyz"));
         Assert.Equal("Görüşme talebi", MarketingLabels.ResponseKind("MeetingRequest"));
-        Assert.Equal("Müşteri adayına dönüştü", MarketingLabels.ResponseStatus("Converted"));
+        Assert.Equal("Dönüştürüldü", MarketingLabels.ResponseStatus("Converted"));
         Assert.Equal("Odd", MarketingLabels.ResponseStatus("Odd"));
         Assert.Equal("Sağlayıcıya kabul edildi", MarketingLabels.DeliveryStatus("Accepted"));
         Assert.Equal("Günlük ileti sınırı doldu", MarketingLabels.DeliveryReason("frequency-limit"));
