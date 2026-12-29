@@ -75,10 +75,15 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
 
             // Kayıt sorumlusu çağıranın atama kapsamı dışındaysa istenen kullanıcıya, o da olmazsa çağırana açılır. Reddedilen oluşturmanın
             // bekleyen değişiklikleri boru hattınca atılır.
-            if (assigneeId != request.AssigneeId && IsOwnerRejected(created))
+            if (request.AssignToLinkedRecordOwner && IsOwnerRejected(created))
             {
-                created = await CreateActivityAsync(values, request.AssigneeId, cancellationToken);
-                if (request.AssigneeId is not null && IsOwnerRejected(created))
+                if (assigneeId != request.AssigneeId)
+                {
+                    assigneeId = request.AssigneeId;
+                    created = await CreateActivityAsync(values, assigneeId, cancellationToken);
+                }
+
+                if (assigneeId is not null && IsOwnerRejected(created))
                 {
                     created = await CreateActivityAsync(values, null, cancellationToken);
                 }
