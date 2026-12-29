@@ -43,6 +43,7 @@ public sealed class VolumeStartersDemoPart : IDemoSeedPart
         await run.StepAsync("core.Positions", PositionsAsync);
         await run.StepAsync("core.MembershipManagers", ManagersAsync);
         await run.StepAsync("core.EmailTemplates", EmailTemplatesAsync);
+        await run.StepAsync("core.EmailTemplateAttachments", TemplateAttachmentsAsync);
         await run.StepAsync("core.DocumentTemplates", DocumentTemplatesAsync);
         await run.StepAsync("core.EmailSignatures", SignaturesAsync);
         await run.StepAsync("core.TeamRoles", TeamRolesAsync);
@@ -336,6 +337,19 @@ public sealed class VolumeStartersDemoPart : IDemoSeedPart
                 status = "Active",
                 texts = new[] { new { language = "tr", subject, bodyHtml = body } },
             }, run.Ct);
+        }
+    }
+
+    /// <summary>Var olan e-posta şablonlarına küçük bir metin eki yükler (dosya gerçekten depoya yazılır).</summary>
+    private static async Task TemplateAttachmentsAsync(Run run)
+    {
+        byte[] content = System.Text.Encoding.UTF8.GetBytes("Şeker Lojistik\nGenel taşıma ve depolama koşulları (örnek belge).\n");
+        foreach (JsonNode? template in (await run.Api.GetAsync("/api/templates", run.Ct))!.AsArray().Take(5))
+        {
+            await run.Api.UploadAsync(
+                $"/api/templates/{template!["id"]!.GetValue<Guid>()}/attachments", "genel-kosullar.txt", "text/plain", content,
+                new Dictionary<string, string> { ["version"] = template["version"]!.GetValue<long>().ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                ct: run.Ct);
         }
     }
 
