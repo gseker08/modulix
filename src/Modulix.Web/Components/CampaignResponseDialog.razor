@@ -13,7 +13,7 @@
                     <div class="form-grid">
                         <div class="span-12">
                             <label class="form-label" for="rs-delivery">@Texts.Get("marketing.responsesPanel.delivery")</label>
-                            <select id="rs-delivery" class="form-select" @bind="deliveryChoice" @onfocus="LoadDeliveriesAsync">
+                            <select id="rs-delivery" class="form-select" @bind="deliveryChoice" @bind:after="ApplyDefaultChannel" @onfocus="LoadDeliveriesAsync">
                                 <option value="">@Texts.Get("common.none")</option>
                                 @foreach (var d in deliveries ?? []) { <option value="@d.Id">@d.Label</option> }
                             </select>
@@ -136,7 +136,8 @@
     private string companyName = string.Empty;
     private string email = string.Empty;
     private string phone = string.Empty;
-    private string channel = "Phone";
+    private const string ManualChannel = "Phone";
+    private string channel = ManualChannel;
     private string kind = "Interested";
     private string promotionCode = string.Empty;
     private string activityChoice = string.Empty;
@@ -165,6 +166,11 @@
             activities = result.Value?.Items ?? [];
         }
     }
+
+    /// <summary>İletiye bağlı yanıtta kanal kampanyadan gelir; karşılığı yoksa boş kalır (bu yolda isteğe bağlı). Elle yanıtta varsayılana döner.</summary>
+    private void ApplyDefaultChannel() =>
+        channel = Manual ? ManualChannel
+            : MarketingLabels.ActivityChannels.Any(c => c.Key == Campaign.Channel) ? Campaign.Channel : string.Empty;
 
     /// <summary>Çalıştırmaların kabul edilmiş ve sonucu belirsiz iletileri; alıcı adı, anlık görüntüdeki alıcı listesinden gelir (görme izni yoksa yalnızca sıra numarası).</summary>
     private async Task LoadDeliveriesAsync()

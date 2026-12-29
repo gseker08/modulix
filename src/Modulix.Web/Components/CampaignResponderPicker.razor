@@ -1,19 +1,22 @@
 @using Modulix.Shared.Crm
 @inject ApiClient Api
+@inject IJSRuntime Js
 @implements IDisposable
 
 @* Kampanya yanıtında yanıt veren kayıt seçimi: CRM aramasından ortak kimliği döndürür (firma: core.party, kişi: core.person, müşteri adayı: kayıt kimliği).
-   Arama, izin ve veri kapsamı sunucudadır. Görünüm mevcut lookup-* sınıflarını kullanır. Tür değişince bileşen @key ile yenilenir. *@
+   Arama, izin ve veri kapsamı sunucudadır.
+   Klavye: ok tuşları gezinir, Enter seçer, Escape kapatır (LookupPicker kalıbı). Görünüm mevcut lookup-* sınıflarını kullanır. Tür değişince bileşen @key ile yenilenir. *@
 <div class="lookup">
     <div class="lookup-field">
-        <input id="@Id" class="form-control" role="combobox" aria-haspopup="listbox" aria-expanded="@(open ? "true" : "false")"
-               aria-controls="@($"{Id}-list")" aria-autocomplete="list" autocomplete="off" placeholder="@Texts.Get("common.choose")"
-               value="@(open ? query : selected)" @onfocus="OpenAsync" @onclick="OpenAsync" @oninput="OnInputAsync" @onfocusout="() => open = false" />
+        <input id="@Id" @ref="input" class="form-control" role="combobox" aria-haspopup="listbox" aria-expanded="@(open ? "true" : "false")"
+               aria-controls="@ListId" aria-autocomplete="list" aria-activedescendant="@ActiveOptionId" autocomplete="off" placeholder="@Texts.Get("common.choose")"
+               value="@(open ? query : selected)" @onfocus="OpenAsync" @onclick="OpenAsync" @oninput="OnInputAsync" @onkeydown="OnKeyDownAsync" @onfocusout="Close" />
     </div>
-    <ul id="@($"{Id}-list")" class="lookup-list" role="listbox" hidden="@(!open)">
-        @foreach (var item in items)
+    <ul id="@ListId" class="lookup-list" role="listbox" hidden="@(!open)">
+        @for (var i = 0; i < items.Count; i++)
         {
-            <li role="option" class="lookup-option" aria-selected="@(item.Id == Value ? "true" : "false")"
+            var item = items[i];
+            <li id="@OptionId(i)" role="option" class="lookup-option @(i == active ? "is-active" : null)" aria-selected="@(item.Id == Value ? "true" : "false")"
                 @onmousedown="() => SelectAsync(item)" @onmousedown:preventDefault>
                 <span>@item.Label</span>
             </li>
@@ -36,7 +39,11 @@
 @code {
     private sealed record Choice(Guid Id, string Label);
 
+    private ElementReference input;
     private List<Choice> items = [];
+    private bool guarded;
+    private bool revealPending;
+    private int active = -1;
     private bool open;
     private bool loading;
     private string query = string.Empty;
@@ -54,6 +61,34 @@
 
     [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
 
+    private string ListId => $"{Id}-list";
+
+    private string OptionId(int index) => $"{Id}-opt-{index}";
+
+    private string? ActiveOptionId => open && active >= 0 && active < items.Count ? OptionId(active) : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (!guarded)
+            {
+                guarded = true;
+                await Js.InvokeVoidAsync("modulixLookup.guard", input);
+            }
+
+            if (revealPending)
+            {
+                revealPending = false;
+                await Js.InvokeVoidAsync("modulixLookup.reveal", ActiveOptionId);
+            }
+        }
+        catch (JSException)
+        {
+            // Erişilebilirlik yardımcısı yoksa bileşen fare ile çalışmaya devam eder.
+        }
+    }
+
     private async Task OpenAsync()
     {
         if (open)
@@ -63,13 +98,53 @@
 
         open = true;
         query = string.Empty;
+        active = -1;
         await LoadAsync();
+    }
+
+    private void Close()
+    {
+        open = false;
+        active = -1;
+        debounce?.Cancel();
+        sequence++;
+        loading = false;
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                if (!open)
+                {
+                    await OpenAsync();
+                }
+                else if (items.Count > 0)
+                {
+                    active = Math.Min(active + 1, items.Count - 1);
+                    revealPending = true;
+                }
+
+                break;
+            case "ArrowUp" when open && items.Count > 0:
+                active = Math.Max(active - 1, 0);
+                revealPending = true;
+                break;
+            case "Enter" when open && active >= 0 && active < items.Count:
+                await SelectAsync(items[active]);
+                break;
+            case "Escape" when open:
+                Close();
+                break;
+        }
     }
 
     private async Task OnInputAsync(ChangeEventArgs e)
     {
         query = e.Value?.ToString() ?? string.Empty;
         open = true;
+        active = -1;
         debounce?.Cancel();
         debounce = new CancellationTokenSource();
         var token = debounce.Token;
@@ -119,6 +194,7 @@
         }
 
         loading = false;
+        active = -1;
         items = found;
         error = failure;
     }
@@ -126,7 +202,7 @@
     private async Task SelectAsync(Choice item)
     {
         selected = item.Label;
-        open = false;
+        Close();
         await ValueChanged.InvokeAsync(item.Id);
     }
 
