@@ -132,6 +132,21 @@ internal sealed class CampaignRuns(
         var values = new JsonObject();
         using var open = gate.Open(needed);
 
+        // Kapalı kampanyada onay ve sürdürme reddedilir (onaya gönderme, başlatma ve işleme kendi adımlarında denetlenir).
+        if (action is RunActions.Approve or RunActions.Resume)
+        {
+            var owner = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.Campaign, run.CampaignId), cancellationToken);
+            if (!owner.IsSuccess)
+            {
+                return owner;
+            }
+
+            if (!CampaignStatusRules.CanRun(owner.Value!.Values["status"]!.GetValue<string>()))
+            {
+                return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.RunService.CampaignBlocked);
+            }
+        }
+
         switch (action)
         {
             case RunActions.Submit:
@@ -217,9 +232,12 @@ internal sealed class CampaignRuns(
             return RecordResult<RecordData>.Fail(campaign.Error!.Code, campaign.Error.Message, campaign.Error.FieldErrors);
         }
 
-        if (campaign.Value!.Values["status"]?.GetValue<string>() == CampaignStatuses.Archived)
+        var campaignStatus = campaign.Value!.Values["status"]!.GetValue<string>();
+        if (!CampaignStatusRules.CanRun(campaignStatus))
         {
-            return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.RunService.ArchivedSubmit);
+            return Fail<RecordData>(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaignStatus)
+                ? MarketingMessages.RunService.ArchivedSubmit
+                : MarketingMessages.RunService.CampaignBlocked);
         }
 
         var channel = Enum.Parse<CommunicationChannel>(campaign.Value.Values["channel"]!.GetValue<string>());
@@ -282,9 +300,11 @@ internal sealed class CampaignRuns(
             return Fail<RecordData>(RecordErrorCode.Conflict, blocked);
         }
 
-        if (info.Status == CampaignStatuses.Archived)
+        if (!CampaignStatusRules.CanRun(info.Status))
         {
-            return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.RunService.ArchivedStart);
+            return Fail<RecordData>(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(info.Status)
+                ? MarketingMessages.RunService.ArchivedStart
+                : MarketingMessages.RunService.CampaignBlocked);
         }
 
         var now = time.GetUtcNow();
@@ -400,6 +420,11 @@ internal sealed class CampaignRuns(
         }
 
         var campaign = CampaignInfo.From(campaignResult.Value!);
+        if (!CampaignStatusRules.CanRun(campaign.Status))
+        {
+            return Fail<ProcessResult>(RecordErrorCode.Conflict, MarketingMessages.RunService.CampaignBlocked);
+        }
+
         var policy = await policyProvider.GetAsync(cancellationToken);
         if (SendBlock(policy, campaign.Channel) is { } blocked)
         {

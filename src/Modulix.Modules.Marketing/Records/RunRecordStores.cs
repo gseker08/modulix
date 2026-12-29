@@ -255,7 +255,11 @@ internal sealed class DeliveryJournal(MarketingStoreContext context)
 
     /// <summary>Çalışan çalıştırmalar (işçi için); en eski başlayan önce.</summary>
     public async Task<List<Guid>> RunningRunIdsAsync(int take, CancellationToken cancellationToken) =>
-        await context.Data.Set<CampaignRun>().AsNoTracking().Where(r => r.Status == RunStatuses.Running).OrderBy(r => r.StartedAt).Select(r => r.Id).Take(take).ToListAsync(cancellationToken);
+        await context.Data.Set<CampaignRun>().AsNoTracking()
+            // Kapalı kampanyanın (iptal, tamamlandı, askıda, arşiv) sırası bekler: hata sayılmaz ve diğer çalıştırmaların yerini tutmaz.
+            .Where(r => r.Status == RunStatuses.Running && !context.Data.Set<Campaign>().Any(c => c.Id == r.CampaignId
+                && (c.Status == CampaignStatuses.Cancelled || c.Status == CampaignStatuses.Completed || c.Status == CampaignStatuses.Suspended || c.Status == CampaignStatuses.Archived)))
+            .OrderBy(r => r.StartedAt).Select(r => r.Id).Take(take).ToListAsync(cancellationToken);
 
     public Task<bool> HasAnyAsync(Guid runId, CancellationToken cancellationToken) => For(runId).AsNoTracking().AnyAsync(cancellationToken);
 }

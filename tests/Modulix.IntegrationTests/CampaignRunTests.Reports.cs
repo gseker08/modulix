@@ -16,8 +16,8 @@ public partial class CampaignRunTests
     {
         var current = (await client.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{campaign.Id}"))!;
         var response = await client.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}",
-            new SaveCampaignRequest(current.Version, current.Code, current.Name, current.Description, current.Purpose, current.Target, current.Channel, current.RecipientRule,
-                current.RecipientRole, current.MaxPerTarget, current.StartsOn, current.EndsOn, current.OwnerId, null, null, null, budget, cost, currency));
+            new SaveCampaignRequest(current.Version, current.Code, current.Name, current.Description, current.Target, current.Channel, current.RecipientRule,
+                current.RecipientRole, current.MaxPerTarget, current.StartsOn, current.EndsOn, current.OwnerId, null, null, null, budget, currency, MiscCost: cost));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -76,8 +76,8 @@ public partial class CampaignRunTests
         var s = await SentWorldAsync();
         var campaign = (await s.World.Preparer.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{s.World.Campaign.Id}"))!;
 
-        SaveCampaignRequest Save(decimal? budget, decimal? cost, string? currency) => new(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Purpose,
-            campaign.Target, campaign.Channel, campaign.RecipientRule, campaign.RecipientRole, campaign.MaxPerTarget, campaign.StartsOn, campaign.EndsOn, campaign.OwnerId, null, null, null, budget, cost, currency);
+        SaveCampaignRequest Save(decimal? budget, decimal? cost, string? currency) => new(campaign.Version, campaign.Code, campaign.Name, campaign.Description,
+            campaign.Target, campaign.Channel, campaign.RecipientRule, campaign.RecipientRole, campaign.MaxPerTarget, campaign.StartsOn, campaign.EndsOn, campaign.OwnerId, null, null, null, budget, currency, MiscCost: cost);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.World.Preparer.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}", Save(-1m, null, null))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.World.Preparer.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}", Save(null, 10.123m, null))).StatusCode);

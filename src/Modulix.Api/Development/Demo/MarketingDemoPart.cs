@@ -176,7 +176,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
                 code = spec.Code,
                 name = spec.Name,
                 description = spec.Description,
-                purpose = spec.Purpose,
+                offer = spec.Purpose,
                 target = spec.Target,
                 channel = "Email",
                 recipientRule = spec.Target == "Company" ? spec.RecipientRule : null,
@@ -187,7 +187,7 @@ public sealed partial class MarketingDemoPart : IDemoSeedPart
                 utmMedium = "email",
                 utmCampaign = spec.Code,
                 budget = spec.Budget,
-                actualCost = spec.ActualCost,
+                miscCost = spec.ActualCost,
                 costCurrency = spec.Budget is null ? null : "TRY",
                 topic = spec.Topic,
             }, ct);

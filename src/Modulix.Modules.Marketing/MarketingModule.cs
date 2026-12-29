@@ -154,7 +154,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         new(Permissions.SegmentsPublish, "Segmenti yayımlar, yeniler, arşivler ve geri alır", "Segmentler"),
         new(Permissions.RecipientsRead, "Segment üyelerini (firma/kişi adlarını) görüntüler", "Alıcılar"),
         new(Permissions.CampaignsRead, "Kampanyaları ve hedef kitle girdilerini görüntüler; hedef kitle sayılarını alır", "Kampanyalar"),
-        new(Permissions.FinancialsRead, "Kampanya bütçesini ve gerçekleşen maliyeti görür", "Kampanya bütçesi"),
+        new(Permissions.FinancialsRead, "Kampanya bütçesini, maliyetini ve beklenen geliri görür", "Kampanya bütçesi"),
         new(Permissions.CampaignsWrite, "Kampanya oluşturur, düzenler; hedef kitle girdisi ekler ve çıkarır", "Kampanyalar"),
         new(Permissions.CampaignsAudience, "Hedef kitleyi dondurur; kampanyayı arşivler ve geri alır", "Kampanyalar"),
         new(Permissions.CampaignsApprove, "Çalıştırmayı onaylar ya da reddeder (hazırlayan kendi çalıştırmasını onaylayamaz)", "Kampanyalar"),
@@ -205,10 +205,10 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         },
     ];
 
-    /// <summary>Hassas alanlar (Y8b): kampanya bütçesi ve gerçekleşen maliyeti izinsiz okuyana gönderilmez, yazılamaz, süzülemez ve sıralanamaz; para birimi hassas değildir.</summary>
+    /// <summary>Hassas alanlar (Y8b): kampanya bütçesi, maliyetleri ve beklenen geliri izinsiz okuyana gönderilmez, yazılamaz, süzülemez ve sıralanamaz; para birimi hassas değildir.</summary>
     IReadOnlyList<SensitiveFields> IModule.SensitiveFields { get; } =
     [
-        new(Entities.Campaign, Permissions.FinancialsRead, ["budget", "actualCost"]),
+        new(Entities.Campaign, Permissions.FinancialsRead, ["budget", "actualCost", "miscCost", "expectedRevenue"]),
         new(Entities.CampaignActivity, Permissions.FinancialsRead, ["budget", "actualCost"]),
     ];
 
@@ -251,9 +251,10 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         },
         new(Entities.Campaign, "Kampanya", Permissions.CampaignsRead, new Dictionary<string, string>
         {
-            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["purpose"] = "Amaç", ["target"] = "Hedef türü", ["channel"] = "Kanal",
+            ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["type"] = "Kampanya türü", ["offer"] = "Teklif", ["message"] = "Mesaj", ["promotionCode"] = "Promosyon kodu", ["target"] = "Hedef türü", ["channel"] = "Kanal",
             ["recipientRule"] = "Kişi seçme kuralı", ["recipientRole"] = "Aranan rol", ["maxPerTarget"] = "Hedef başına alıcı sınırı",
-            ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Gerçekleşen maliyet", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
+            ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Toplam maliyet", ["miscCost"] = "Çeşitli maliyet", ["expectedRevenue"] = "Tahmini gelir", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
+            ["actualStartsOn"] = "Gerçekleşen başlangıç", ["actualEndsOn"] = "Gerçekleşen bitiş", ["expectedResponsePercent"] = "Beklenen yanıt yüzdesi",
         }, "name")
         {
             UserFields = ["ownerId", "createdBy", "updatedBy"],
@@ -265,7 +266,16 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
                 {
                     ["PrimaryContact"] = "Birincil irtibat", ["DecisionMaker"] = "Karar verici", ["Role"] = "Belirli rol", ["AllContacts"] = "Tüm kişiler", ["CompanyPoints"] = "Firma iletişim noktaları",
                 },
-                ["status"] = new Dictionary<string, string> { ["Draft"] = "Taslak", ["Archived"] = "Arşiv" },
+                ["type"] = new Dictionary<string, string>
+                {
+                    ["Advertisement"] = "Reklam", ["DirectMarketing"] = "Doğrudan pazarlama", ["Event"] = "Etkinlik", ["CoBranding"] = "Ortak marka", ["Other"] = "Diğer",
+                },
+                ["status"] = new Dictionary<string, string>
+                {
+                    ["Proposed"] = "Önerildi", ["ReadyToLaunch"] = "Başlatmaya hazır", ["Launched"] = "Başlatıldı", ["Completed"] = "Tamamlandı",
+                    ["Cancelled"] = "İptal", ["Suspended"] = "Askıda", ["Archived"] = "Arşiv",
+                    ["Draft"] = "Taslak", // eski denetim kayıtlarındaki değer
+                },
             },
         },
         new(Entities.CampaignAudience, "Kampanya hedef kitle girdisi", Permissions.CampaignsRead, new Dictionary<string, string>

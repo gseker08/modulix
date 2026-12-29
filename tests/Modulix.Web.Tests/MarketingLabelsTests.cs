@@ -39,6 +39,7 @@ public class MarketingLabelsTests
         (MarketingLabels.ResponseStatusGroup, MarketingLabels.ResponseStatuses),
         (MarketingLabels.ChannelGroup, MarketingLabels.Channels),
         (MarketingLabels.CampaignStatusGroup, MarketingLabels.CampaignStatuses),
+        (MarketingLabels.CampaignTypeGroup, MarketingLabels.CampaignTypeList),
         (MarketingLabels.RecipientRuleGroup, MarketingLabels.RecipientRules),
         (MarketingLabels.RoleGroup, MarketingLabels.Roles),
         (MarketingLabels.ReasonGroup, MarketingLabels.Reasons),

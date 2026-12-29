@@ -5,12 +5,41 @@ namespace Modulix.Modules.Marketing.Domain;
 
 public static class CampaignStatuses
 {
-    public const string Draft = "Draft";
+    /// <summary>Yeni kampanyanın durumu (Dynamics "Proposed").</summary>
+    public const string Proposed = "Proposed";
 
-    /// <summary>Arşivlenen kampanya geçmişte kalır; yeni hedef kitle dondurulamaz.</summary>
+    public const string ReadyToLaunch = "ReadyToLaunch";
+
+    public const string Launched = "Launched";
+
+    public const string Completed = "Completed";
+
+    public const string Cancelled = "Cancelled";
+
+    public const string Suspended = "Suspended";
+
+    /// <summary>Arşivlenen kampanya geçmişte kalır; yeni hedef kitle dondurulamaz. Yalnız arşivle/geri al eylemiyle yazılır.</summary>
     public const string Archived = "Archived";
 
-    public static IReadOnlyList<string> All { get; } = [Draft, Archived];
+    /// <summary>Eski "Taslak" durumu: okumada <see cref="Proposed"/> sayılır (yayın sırasında eski sürüm bu değeri yazabilir).</summary>
+    public const string LegacyDraft = "Draft";
+
+    public static IReadOnlyList<string> All { get; } = [Proposed, ReadyToLaunch, Launched, Completed, Cancelled, Suspended, Archived];
+}
+
+public static class CampaignTypes
+{
+    public const string Advertisement = "Advertisement";
+
+    public const string DirectMarketing = "DirectMarketing";
+
+    public const string Event = "Event";
+
+    public const string CoBranding = "CoBranding";
+
+    public const string Other = "Other";
+
+    public static IReadOnlyList<string> All { get; } = [Advertisement, DirectMarketing, Event, CoBranding, Other];
 }
 
 public static class AudienceModes
@@ -24,7 +53,7 @@ public static class AudienceModes
 }
 
 /// <summary>
-/// Kampanya: amaç, dönem, sorumlu ve hedef kitle kuralı. Hedef türü (firma/kişi/lead) ve kanal oluşturulduktan sonra değişmez; karışık türler tek
+/// Kampanya: tür, teklif, dönem, mali beklenti, sorumlu ve hedef kitle kuralı. Hedef türü (firma/kişi/lead) ve kanal oluşturulduktan sonra değişmez; karışık türler tek
 /// kitlede birleştirilmez. İçerik, onay, planlama ve gönderim sonraki dilimlerdedir.
 /// </summary>
 public sealed class Campaign : MarketingEntity, IOwnedEntity
@@ -36,6 +65,9 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
     public const int RoleMaxLength = 100;
     public const int UtmMaxLength = 80;
     public const int TopicMaxLength = 40;
+    public const int OfferMaxLength = 2000;
+    public const int MessageMaxLength = 256;
+    public const int PromotionCodeMaxLength = 128;
 
     public string Code { get; internal set; } = string.Empty;
 
@@ -43,8 +75,18 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
 
     public string? Description { get; internal set; }
 
-    /// <summary>Kampanyanın amacı (ör. demo talebi, çapraz satış); katalog yönetimi sonraki dilimde.</summary>
+    /// <summary>Eski "Amaç" alanı: değeri <see cref="Offer"/>'a taşındı, artık yazılmaz ve okunmaz; sütun sonraki sürümde kaldırılacak.</summary>
     public string? Purpose { get; internal set; }
+
+    /// <summary>Kampanya türü (<see cref="CampaignTypes"/>).</summary>
+    public string Type { get; internal set; } = CampaignTypes.Other;
+
+    /// <summary>Sunulan teklif.</summary>
+    public string? Offer { get; internal set; }
+
+    public string? Message { get; internal set; }
+
+    public string? PromotionCode { get; internal set; }
 
     public string Target { get; internal set; } = SegmentTargets.Company;
 
@@ -64,6 +106,14 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
 
     public DateOnly? EndsOn { get; internal set; }
 
+    /// <summary>Gerçekleşen dönem (bilgi amaçlı; çalıştırma penceresi planlanan tarihlerdir).</summary>
+    public DateOnly? ActualStartsOn { get; internal set; }
+
+    public DateOnly? ActualEndsOn { get; internal set; }
+
+    /// <summary>Beklenen yanıt yüzdesi (0-100).</summary>
+    public int? ExpectedResponsePercent { get; internal set; }
+
     /// <summary>Kaynak/UTM (ADR-0025, dilim 7): yanıttan açılan lead'e geçer. Boşsa varsayılan: kaynak "kampanya", ortam kanal, kampanya kodu.</summary>
     public string? UtmSource { get; internal set; }
 
@@ -80,13 +130,19 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
     /// <summary>Maliyet (ADR-0025, dilim 8): planlanan bütçe ve gerçekleşen maliyet, <see cref="CostCurrency"/> para biriminde. Kur dönüşümü yoktur; farklı para birimleri toplanmaz.</summary>
     public decimal? Budget { get; internal set; }
 
+    /// <summary>Eski elle girilen maliyet: <see cref="MiscCost"/>'a taşındı, artık yazılmaz ve okunmaz; sütun sonraki sürümde kaldırılacak.</summary>
     public decimal? ActualCost { get; internal set; }
+
+    /// <summary>Çeşitli maliyet: toplam maliyet, etkinlik maliyetleri + bu tutardır (saklanmaz, okumada hesaplanır).</summary>
+    public decimal? MiscCost { get; internal set; }
+
+    public decimal? ExpectedRevenue { get; internal set; }
 
     public string CostCurrency { get; internal set; } = "TRY";
 
     public Guid? OwnerId { get; internal set; }
 
-    public string Status { get; internal set; } = CampaignStatuses.Draft;
+    public string Status { get; internal set; } = CampaignStatuses.Proposed;
 
     public Guid? CreatedBy { get; internal set; }
 

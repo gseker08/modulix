@@ -31,21 +31,46 @@
                         <input id="k-name" class="form-control" maxlength="150" @bind="name" />
                         <FieldError Field="name" Errors="errors" />
                     </div>
-                    <div class="span-6">
+                    <div class="span-3">
                         <label class="form-label" for="k-code">@Texts.Get("marketing.code")</label>
                         <input id="k-code" class="form-control" maxlength="40" placeholder="antrepo-2026" aria-describedby="k-code-help" @bind="code" />
                         <small id="k-code-help" class="text-muted">@Texts.Get("marketing.codeHelp")</small>
                         <FieldError Field="code" Errors="errors" />
                     </div>
-                    <div class="span-12">
-                        <label class="form-label" for="k-purpose">@Texts.Get("marketing.purpose")</label>
-                        <input id="k-purpose" class="form-control" maxlength="200" placeholder="@Texts.Get("marketing.campaignNew.purposePlaceholder")" @bind="purpose" />
-                        <FieldError Field="purpose" Errors="errors" />
+                    <div class="span-3">
+                        <label class="form-label" for="k-type">@Texts.Get("marketing.campaign.type")</label>
+                        <select id="k-type" class="form-select" @bind="type">
+                            @foreach (var t in MarketingLabels.CampaignTypeList) { <option value="@t.Key">@t.Label</option> }
+                        </select>
+                        <FieldError Field="type" Errors="errors" />
                     </div>
                     <div class="span-12">
                         <label class="form-label" for="k-desc">@Texts.Get("common.field.description")</label>
                         <textarea id="k-desc" class="form-control" rows="3" maxlength="1000" @bind="description"></textarea>
                         <FieldError Field="description" Errors="errors" />
+                    </div>
+                </div>
+            </TabPanel>
+            <TabPanel State="tabs" Key="form-zaman">
+                <div class="form-grid">
+                    <div class="span-3">
+                        <label class="form-label" for="k-start">@Texts.Get("marketing.campaign.plannedStart")</label>
+                        <input id="k-start" class="form-control" type="date" @bind="startsOn" />
+                        <FieldError Field="startsOn" Errors="errors" />
+                    </div>
+                    <div class="span-3">
+                        <label class="form-label" for="k-end">@Texts.Get("marketing.campaign.plannedEnd")</label>
+                        <input id="k-end" class="form-control" type="date" @bind="endsOn" />
+                        <FieldError Field="endsOn" Errors="errors" />
+                    </div>
+                </div>
+            </TabPanel>
+            <TabPanel State="tabs" Key="form-teklif">
+                <div class="form-grid">
+                    <div class="span-12">
+                        <label class="form-label" for="k-offer">@Texts.Get("marketing.campaign.offerText")</label>
+                        <textarea id="k-offer" class="form-control" rows="3" maxlength="2000" @bind="offer"></textarea>
+                        <FieldError Field="offer" Errors="errors" />
                     </div>
                 </div>
             </TabPanel>
@@ -94,20 +119,6 @@
                     </div>
                 </div>
             </TabPanel>
-            <TabPanel State="tabs" Key="form-zaman">
-                <div class="form-grid">
-                    <div class="span-3">
-                        <label class="form-label" for="k-start">@Texts.Get("support.reports.from")</label>
-                        <input id="k-start" class="form-control" type="date" @bind="startsOn" />
-                        <FieldError Field="startsOn" Errors="errors" />
-                    </div>
-                    <div class="span-3">
-                        <label class="form-label" for="k-end">@Texts.Get("support.reports.to")</label>
-                        <input id="k-end" class="form-control" type="date" @bind="endsOn" />
-                        <FieldError Field="endsOn" Errors="errors" />
-                    </div>
-                </div>
-            </TabPanel>
         </fieldset>
     </form>
 </AuthGate>
@@ -122,8 +133,9 @@
     private int? maxPerTarget;
     private DateTime? startsOn;
     private DateTime? endsOn;
-    private string purpose = string.Empty;
     private string description = string.Empty;
+    private string type = "Other";
+    private string offer = string.Empty;
     private bool busy;
     private string? message;
     private IReadOnlyDictionary<string, string[]>? errors;
@@ -135,9 +147,10 @@
 
     private IReadOnlyList<TabItem> FormTabs =>
     [
-        new("form-genel", Texts.Get("crm.quoteDetail.tab.general"), Errors: ErrorCount("name", "code", "purpose", "description")),
-        new("form-hedef", Texts.Get("marketing.campaignNew.tab.target"), Errors: ErrorCount("target", "channel", "recipientRule", "recipientRole", "maxPerTarget")),
+        new("form-genel", Texts.Get("marketing.campaign.section.campaign"), Errors: ErrorCount("name", "code", "type", "description")),
         new("form-zaman", Texts.Get("marketing.campaignNew.tab.schedule"), Errors: ErrorCount("startsOn", "endsOn")),
+        new("form-teklif", Texts.Get("marketing.campaign.section.offer"), Errors: ErrorCount("offer")),
+        new("form-hedef", Texts.Get("marketing.campaign.section.targeting"), Errors: ErrorCount("target", "channel", "recipientRule", "recipientRole", "maxPerTarget")),
     ];
 
     protected override Task OnInitializedAsync() => Session.EnsureLoadedAsync();
@@ -151,14 +164,15 @@
             Code: code.Trim(),
             Name: name.Trim(),
             Description: Blank(description),
-            Purpose: Blank(purpose),
             Target: target,
             Channel: channel,
             RecipientRule: target == "Company" ? rule : "PrimaryContact",
             RecipientRole: target == "Company" && rule == "Role" ? Blank(role) : null,
             MaxPerTarget: maxPerTarget,
             StartsOn: startsOn is { } s ? DateOnly.FromDateTime(s) : null,
-            EndsOn: endsOn is { } e ? DateOnly.FromDateTime(e) : null));
+            EndsOn: endsOn is { } e ? DateOnly.FromDateTime(e) : null,
+            Type: type,
+            Offer: Blank(offer)));
         busy = false;
         if (result.IsSuccess)
         {

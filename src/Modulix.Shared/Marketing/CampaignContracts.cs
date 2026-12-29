@@ -1,15 +1,16 @@
 namespace Modulix.Shared.Marketing;
 
 // Kampanya ve hedef kitle (ADR-0025, dilim 4). Kanal: Email, Phone, Sms, WhatsApp. Kişi seçme kuralı (yalnızca firma hedefinde):
-// PrimaryContact, DecisionMaker, Role, AllContacts, CompanyPoints. Durum: Draft, Archived. Hedef kitle satırı durumu: Eligible, Excluded, Unresolved.
+// PrimaryContact, DecisionMaker, Role, AllContacts, CompanyPoints.
+// Durum: Proposed, ReadyToLaunch, Launched, Completed, Cancelled, Suspended, Archived. Tür: Advertisement, DirectMarketing, Event, CoBranding, Other. Hedef kitle satırı durumu: Eligible, Excluded, Unresolved.
 
+/// <summary><c>ActualCost</c> salt okunur toplam maliyettir (etkinlik maliyetleri + <c>MiscCost</c>); tutarlar marketing.financials.read iznine bağlıdır.</summary>
 public sealed record CampaignDto(
     Guid Id,
     long Version,
     string Code,
     string Name,
     string? Description,
-    string? Purpose,
     string Target,
     string Channel,
     string RecipientRule,
@@ -27,7 +28,19 @@ public sealed record CampaignDto(
     decimal? Budget = null,
     decimal? ActualCost = null,
     string? CostCurrency = null,
-    string? Topic = null);
+    string? Topic = null,
+    string Type = "Other",
+    string? Offer = null,
+    string? Message = null,
+    string? PromotionCode = null,
+    DateOnly? ActualStartsOn = null,
+    DateOnly? ActualEndsOn = null,
+    int? ExpectedResponsePercent = null,
+    decimal? MiscCost = null,
+    decimal? ExpectedRevenue = null);
+
+/// <summary>Durum değiştirme (arşiv dışındaki durumlar).</summary>
+public sealed record CampaignStatusRequest(long Version = 0, string? Status = null);
 
 /// <summary>Kod, hedef türü ve kanal oluşturulduktan sonra değiştirilemez (PUT için aynı değerler gönderilir).</summary>
 public sealed record SaveCampaignRequest(
@@ -35,7 +48,6 @@ public sealed record SaveCampaignRequest(
     string? Code = null,
     string? Name = null,
     string? Description = null,
-    string? Purpose = null,
     string? Target = null,
     string? Channel = null,
     string? RecipientRule = null,
@@ -48,9 +60,17 @@ public sealed record SaveCampaignRequest(
     string? UtmMedium = null,
     string? UtmCampaign = null,
     decimal? Budget = null,
-    decimal? ActualCost = null,
     string? CostCurrency = null,
-    string? Topic = null);
+    string? Topic = null,
+    string? Type = null,
+    string? Offer = null,
+    string? Message = null,
+    string? PromotionCode = null,
+    DateOnly? ActualStartsOn = null,
+    DateOnly? ActualEndsOn = null,
+    int? ExpectedResponsePercent = null,
+    decimal? MiscCost = null,
+    decimal? ExpectedRevenue = null);
 
 /// <summary>Kampanya planlama görevi. Durum: Open, InProgress, Done, Cancelled. <c>CompletedAt</c> sunucuda durumdan türer; kampanya oluşturulduktan sonra değişmez.</summary>
 public sealed record CampaignTaskDto(

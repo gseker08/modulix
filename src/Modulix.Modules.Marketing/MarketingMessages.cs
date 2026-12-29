@@ -131,6 +131,9 @@ internal static class MarketingMessages
         public static ServerMessage ActivityClosed =>
             ServerMessage.Of("marketing.server.distribution.activity-closed", "Tamamlanan ya da iptal edilen etkinlik dağıtılamaz.");
 
+        public static ServerMessage CampaignClosed =>
+            ServerMessage.Of("marketing.server.distribution.campaign-closed", "Tamamlanan, iptal edilen ya da askıya alınan kampanyanın etkinliği dağıtılamaz.");
+
         public static ServerMessage CampaignArchived =>
             ServerMessage.Of("marketing.server.distribution.campaign-archived", "Arşivlenen kampanyanın etkinliği dağıtılamaz; önce geri alın.");
 
@@ -379,6 +382,9 @@ internal static class MarketingMessages
     /// <summary>Kampanya hedef kitle servisi.</summary>
     public static class AudienceService
     {
+        public static ServerMessage ClosedFreeze =>
+            ServerMessage.Of("marketing.server.audience-service.closed-freeze", "Tamamlanan ya da iptal edilen kampanyanın hedef kitlesi dondurulamaz.");
+
         public static ServerMessage ArchivedFreeze =>
             ServerMessage.Of("marketing.server.audience-service.archived-freeze", "Arşivlenen kampanyanın hedef kitlesi dondurulamaz.");
 
@@ -569,6 +575,9 @@ internal static class MarketingMessages
 
         public static ServerMessage SelfApproval =>
             ServerMessage.Of("marketing.server.run-service.self-approval", "Hazırlayan kendi çalıştırmasını onaylayamaz (görev ayrılığı).");
+
+        public static ServerMessage CampaignBlocked =>
+            ServerMessage.Of("marketing.server.run-service.campaign-blocked", "Kampanya tamamlanmış, iptal edilmiş, askıya alınmış ya da arşivlenmişken çalıştırma onaya gönderilemez, onaylanamaz, başlatılamaz ve gönderim yapılamaz.");
 
         public static ServerMessage ArchivedSubmit =>
             ServerMessage.Of("marketing.server.run-service.archived-submit", "Arşivlenen kampanyada çalıştırma onaya gönderilemez.");

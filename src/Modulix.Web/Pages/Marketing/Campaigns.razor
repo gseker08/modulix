@@ -35,6 +35,11 @@
                 <option value="">@Texts.Get("common.allStatuses")</option>
                 @foreach (var s in MarketingLabels.CampaignStatuses) { <option value="@s.Key">@s.Label</option> }
             </select>
+            <label class="visually-hidden" for="c-type">@Texts.Get("marketing.campaign.type")</label>
+            <select id="c-type" class="form-select form-select-sm filter-select" @bind="type" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("marketing.campaign.allTypes")</option>
+                @foreach (var t in MarketingLabels.CampaignTypeList) { <option value="@t.Key">@t.Label</option> }
+            </select>
             <label class="visually-hidden" for="c-target">@Texts.Get("marketing.targetType")</label>
             <select id="c-target" class="form-select form-select-sm filter-select" @bind="target" @bind:after="() => LoadAsync(1)">
                 <option value="">@Texts.Get("marketing.allTargets")</option>
@@ -99,11 +104,13 @@
 @code {
     private const string AllViews = "all";
     private const string MineView = "mine";
+    private const string StatusViewPrefix = "status:";
 
     // Başlık tıklamasıyla sıralanan sütunlar sunucudaki sort anahtarlarıdır (CampaignRecordStore.SortKeys). Varsayılan sıra: en yeni önce.
     private GridColumnDef[] Columns =>
     [
         new("name", Texts.Get("marketing.campaigns.col.name"), "type", "name", "-name", Locked: true),
+        new("type", Texts.Get("common.field.kind"), "tag", "type", "-type"),
         new("target", Texts.Get("marketing.col.target"), "target", "target", "-target"),
         new("channel", Texts.Get("crm.contactPoint.channel"), "mail", "channel", "-channel"),
         new("period", Texts.Get("marketing.campaigns.col.period"), "calendar", "startsOn", "-startsOn"),
@@ -118,13 +125,14 @@
     private string? message;
     private string status = string.Empty;
     private string target = string.Empty;
+    private string type = string.Empty;
     private string channel = string.Empty;
     private string search = string.Empty;
     private bool mine;
     private string view = AllViews;
 
     /// <summary>Etkin süzgeç sayısı ("Filtrele" rozeti); süzgeç satırı etkin süzgeç varken açık kalır.</summary>
-    private int ActiveFilters => (status.Length > 0 ? 1 : 0) + (target.Length > 0 ? 1 : 0) + (channel.Length > 0 ? 1 : 0);
+    private int ActiveFilters => (status != ViewStatus(view) && status.Length > 0 ? 1 : 0) + (type.Length > 0 ? 1 : 0) + (target.Length > 0 ? 1 : 0) + (channel.Length > 0 ? 1 : 0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -140,22 +148,30 @@
 
     private GridViewDto? Active => views.Find(view);
 
-    // Görünümler yalnızca süzgeçtir (Benim kampanyalarım, Tümü, kişisel); kapsamı sunucu uygular.
+    // Görünümler yalnızca süzgeçtir (Benim kampanyalarım, Tümü, durumlar, kişisel); kapsamı sunucu uygular.
     private IReadOnlyList<ViewOption> ViewOptions =>
     [
         new(MineView, Texts.Get("marketing.campaigns.view.mine"), Icon: "star"),
         new(AllViews, Texts.Get("marketing.campaigns.view.all"), Icon: "target"),
+        .. MarketingLabels.CampaignStatuses.Select(s => new ViewOption(StatusViewPrefix + s.Key, s.Label)),
         .. views.Options,
     ];
 
     private string? CurrentFilters => GridFilters.Build(
         mine ? ("ownerId", "me") : null,
         status.Length > 0 ? ("status", status) : null,
+        type.Length > 0 ? ("type", type) : null,
         target.Length > 0 ? ("target", target) : null,
         channel.Length > 0 ? ("channel", channel) : null);
 
     // Kaydedilmemiş değişiklik: sütunlar/sıralama ya da süzgeç açık görünümden farklı.
-    private bool Dirty => grid.Differs(Active) || Canon(CurrentFilters) != Canon(Active?.Filters ?? (view == MineView ? "ownerId=me" : null));
+    private bool Dirty => grid.Differs(Active) || Canon(CurrentFilters) != Canon(Active?.Filters ?? DefaultFilters(view));
+
+    private static string ViewStatus(string key) => key.StartsWith(StatusViewPrefix, StringComparison.Ordinal) ? key[StatusViewPrefix.Length..] : string.Empty;
+
+    /// <summary>Hazır görünümün süzgeci.</summary>
+    private static string? DefaultFilters(string key) =>
+        key == MineView ? "ownerId=me" : ViewStatus(key) is { Length: > 0 } value ? "status=" + value : null;
 
     private static string Canon(string? filters) =>
         string.Join('&', GridFilters.Parse(filters).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
@@ -172,7 +188,7 @@
         else
         {
             grid.Reset();
-            ApplyFilters(key == MineView ? new Dictionary<string, string> { ["ownerId"] = "me" } : new Dictionary<string, string>());
+            ApplyFilters(GridFilters.Parse(DefaultFilters(key)));
         }
 
         await LoadAsync(1);
@@ -182,6 +198,7 @@
     {
         mine = filters.GetValueOrDefault("ownerId") == "me";
         status = filters.GetValueOrDefault("status") ?? string.Empty;
+        type = filters.GetValueOrDefault("type") ?? string.Empty;
         target = filters.GetValueOrDefault("target") ?? string.Empty;
         channel = filters.GetValueOrDefault("channel") ?? string.Empty;
     }
@@ -226,6 +243,7 @@
         if (!string.IsNullOrWhiteSpace(search)) { parts.Add($"search={Uri.EscapeDataString(search.Trim())}"); }
         if (grid.Sort != grid.DefaultSort) { parts.Add($"sort={Uri.EscapeDataString(grid.Sort)}"); }
         if (status != string.Empty) { parts.Add($"status={status}"); }
+        if (type != string.Empty) { parts.Add($"type={type}"); }
         if (target != string.Empty) { parts.Add($"target={target}"); }
         if (channel != string.Empty) { parts.Add($"channel={channel}"); }
         if (mine) { parts.Add("ownerId=me"); }
@@ -239,11 +257,12 @@
 
     private RenderFragment CellContent(string key, CampaignDto c) => key switch
     {
-        "name" => @<text><a href="pazarlama/kampanyalar/@c.Id">@c.Name</a> <small class="text-muted">@c.Code@(c.Purpose is null ? null : " · " + c.Purpose)</small></text>,
+        "name" => @<text><a href="pazarlama/kampanyalar/@c.Id">@c.Name</a> <small class="text-muted">@c.Code</small></text>,
+        "type" => @<text>@MarketingLabels.Label(MarketingLabels.CampaignTypeList, c.Type)</text>,
         "target" => @<text>@MarketingLabels.Label(MarketingLabels.Targets, c.Target)</text>,
         "channel" => @<text>@MarketingLabels.Label(MarketingLabels.Channels, c.Channel)</text>,
         "period" => @<text>@Period(c)</text>,
-        "status" => @<span class="badge stage-@(c.Status == "Archived" ? "cancelled" : "lead")">@MarketingLabels.Label(MarketingLabels.CampaignStatuses, c.Status)</span>,
+        "status" => @<span class="badge stage-@MarketingLabels.CampaignBadge(c.Status)">@MarketingLabels.Label(MarketingLabels.CampaignStatuses, c.Status)</span>,
         "budget" => @<text>@Budget(c)</text>,
         _ => @<text></text>,
     };

@@ -69,9 +69,12 @@ internal sealed class CampaignActivityDistributor(
             return Fail(campaign.Error!);
         }
 
-        if (campaign.Value!.Values["status"]?.GetValue<string>() == CampaignStatuses.Archived)
+        var campaignStatus = campaign.Value!.Values["status"]!.GetValue<string>();
+        if (!CampaignStatusRules.CanDistribute(campaignStatus))
         {
-            return Fail(RecordErrorCode.Conflict, MarketingMessages.Distribution.CampaignArchived);
+            return Fail(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaignStatus)
+                ? MarketingMessages.Distribution.CampaignArchived
+                : MarketingMessages.Distribution.CampaignClosed);
         }
 
         var snapshot = await snapshots.LatestAsync(campaignId, cancellationToken);

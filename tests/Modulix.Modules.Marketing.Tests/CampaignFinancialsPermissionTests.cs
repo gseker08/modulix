@@ -29,11 +29,11 @@ public class CampaignFinancialsPermissionTests
     {
         // Kampanya ve kampanya etkinliği (planlama, dilim 6a) aynı izin ve alanlarla hassastır.
         Assert.Equal(2, Module.SensitiveFields.Count);
-        Assert.All(Module.SensitiveFields, f => Assert.Equal(["actualCost", "budget"], f.Fields.Order(StringComparer.Ordinal)));
+        Assert.Equal(["actualCost", "budget"], Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.CampaignActivity).Fields.Order(StringComparer.Ordinal));
         var sensitive = Module.SensitiveFields.Single(f => f.EntityKey == MarketingModule.Entities.Campaign);
 
         Assert.Equal(MarketingModule.Entities.Campaign, sensitive.EntityKey);
         Assert.Equal(MarketingModule.Permissions.FinancialsRead, sensitive.Permission);
-        Assert.Equal(["actualCost", "budget"], sensitive.Fields.Order(StringComparer.Ordinal));
+        Assert.Equal(["actualCost", "budget", "expectedRevenue", "miscCost"], sensitive.Fields.Order(StringComparer.Ordinal));
     }
 }

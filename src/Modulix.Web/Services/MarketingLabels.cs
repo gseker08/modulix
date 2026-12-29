@@ -17,6 +17,7 @@ public static class MarketingLabels
     public const string ResponseStatusGroup = "marketing.response-status";
     public const string ChannelGroup = "marketing.channel";
     public const string CampaignStatusGroup = "marketing.campaign-status";
+    public const string CampaignTypeGroup = "marketing.campaign-type";
     public const string RecipientRuleGroup = "marketing.recipient-rule";
     public const string RoleGroup = "crm.role";
     public const string ReasonGroup = "marketing.reason";
@@ -81,7 +82,14 @@ public static class MarketingLabels
 
     internal static readonly (string Key, string Label)[] ChannelSource = [("Email", "E-posta"), ("Phone", "Telefon"), ("Sms", "SMS"), ("WhatsApp", "WhatsApp")];
 
-    internal static readonly (string Key, string Label)[] CampaignStatusSource = [("Draft", "Taslak"), ("Archived", "Arşiv")];
+    internal static readonly (string Key, string Label)[] CampaignStatusSource =
+    [
+        ("Proposed", "Önerildi"), ("ReadyToLaunch", "Başlatmaya hazır"), ("Launched", "Başlatıldı"), ("Completed", "Tamamlandı"),
+        ("Cancelled", "İptal"), ("Suspended", "Askıda"), ("Archived", "Arşiv"),
+    ];
+
+    internal static readonly (string Key, string Label)[] CampaignTypeSource =
+        [("Advertisement", "Reklam"), ("DirectMarketing", "Doğrudan pazarlama"), ("Event", "Etkinlik"), ("CoBranding", "Ortak marka"), ("Other", "Diğer")];
 
     internal static readonly (string Key, string Label)[] RecipientRuleSource =
     [
@@ -194,6 +202,8 @@ public static class MarketingLabels
 
     public static IReadOnlyList<(string Key, string Label)> CampaignStatuses => Translate(CampaignStatusGroup, CampaignStatusSource);
 
+    public static IReadOnlyList<(string Key, string Label)> CampaignTypeList => Translate(CampaignTypeGroup, CampaignTypeSource);
+
     public static IReadOnlyList<(string Key, string Label)> RecipientRules => Translate(RecipientRuleGroup, RecipientRuleSource);
 
     public static IReadOnlyList<(string Key, string Label)> Roles => Translate(RoleGroup, RoleSource);
@@ -215,6 +225,13 @@ public static class MarketingLabels
     public static string ResponseStatus(string status) => Lookup(ResponseStatusGroup, ResponseStatusSource, status);
 
     public static string Operator(string key) => Lookup(OperatorGroup, OperatorSource, key);
+
+    /// <summary>Kampanya durumunun rozet tonu.</summary>
+    public static string CampaignBadge(string status) => status switch
+    {
+        "ReadyToLaunch" => "qualified", "Launched" => "negotiation", "Completed" => "won", "Cancelled" => "lost", "Suspended" => "onhold",
+        "Archived" => "cancelled", _ => "lead",
+    };
 
     public static string StatusBadge(string status) => status switch { "Active" => "won", "Archived" => "cancelled", _ => "lead" };
 

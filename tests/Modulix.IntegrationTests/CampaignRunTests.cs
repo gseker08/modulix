@@ -357,7 +357,7 @@ public partial class CampaignRunTests : IClassFixture<ModulixApiFactory>
         // Kampanya dönemi bittiyse başlatılamaz.
         var campaign = (await w.Preparer.GetFromJsonAsync<CampaignDto>($"/api/marketing/campaigns/{w.Campaign.Id}"))!;
         var response = await w.Preparer.PutAsJsonAsync($"/api/marketing/campaigns/{campaign.Id}",
-            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Purpose, campaign.Target, campaign.Channel, campaign.RecipientRule,
+            new SaveCampaignRequest(campaign.Version, campaign.Code, campaign.Name, campaign.Description, campaign.Target, campaign.Channel, campaign.RecipientRule,
                 campaign.RecipientRole, campaign.MaxPerTarget, new DateOnly(2020, 1, 1), new DateOnly(2020, 12, 31), campaign.OwnerId));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var now = await DraftRunAsync(w);

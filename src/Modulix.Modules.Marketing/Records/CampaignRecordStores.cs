@@ -35,7 +35,10 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         Field.Text<Campaign>("code", Campaign.CodeMaxLength, c => c.Code, (c, v) => c.Code = v!.ToLowerInvariant(), required: true),
         Field.Text<Campaign>("name", Campaign.NameMaxLength, c => c.Name, (c, v) => c.Name = v!, required: true),
         Field.Text<Campaign>("description", Campaign.DescriptionMaxLength, c => c.Description, (c, v) => c.Description = v),
-        Field.Text<Campaign>("purpose", Campaign.PurposeMaxLength, c => c.Purpose, (c, v) => c.Purpose = v),
+        Field.Choice<Campaign>("type", CampaignTypes.All, c => c.Type, (c, v) => c.Type = v),
+        Field.Text<Campaign>("offer", Campaign.OfferMaxLength, c => c.Offer, (c, v) => c.Offer = v),
+        Field.Text<Campaign>("message", Campaign.MessageMaxLength, c => c.Message, (c, v) => c.Message = v),
+        Field.Text<Campaign>("promotionCode", Campaign.PromotionCodeMaxLength, c => c.PromotionCode, (c, v) => c.PromotionCode = v),
         Field.Choice<Campaign>("target", SegmentTargets.All, c => c.Target, (c, v) => c.Target = v),
         Field.Choice<Campaign>("channel", Channels, c => c.Channel, (c, v) => c.Channel = v),
         Field.Choice<Campaign>("recipientRule", Rules, c => c.RecipientRule, (c, v) => c.RecipientRule = v),
@@ -43,22 +46,27 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         Field.Integer<Campaign>("maxPerTarget", c => c.MaxPerTarget, (c, v) => c.MaxPerTarget = v, max: 1000),
         Field.Date<Campaign>("startsOn", c => c.StartsOn, (c, v) => c.StartsOn = v),
         Field.Date<Campaign>("endsOn", c => c.EndsOn, (c, v) => c.EndsOn = v),
+        Field.Date<Campaign>("actualStartsOn", c => c.ActualStartsOn, (c, v) => c.ActualStartsOn = v),
+        Field.Date<Campaign>("actualEndsOn", c => c.ActualEndsOn, (c, v) => c.ActualEndsOn = v),
+        Field.Integer<Campaign>("expectedResponsePercent", c => c.ExpectedResponsePercent, (c, v) => c.ExpectedResponsePercent = v, max: 100),
         Field.Text<Campaign>("utmSource", Campaign.UtmMaxLength, c => c.UtmSource, (c, v) => c.UtmSource = v),
         Field.Text<Campaign>("utmMedium", Campaign.UtmMaxLength, c => c.UtmMedium, (c, v) => c.UtmMedium = v),
         Field.Text<Campaign>("utmCampaign", Campaign.UtmMaxLength, c => c.UtmCampaign, (c, v) => c.UtmCampaign = v),
         Field.Text<Campaign>("topic", Campaign.TopicMaxLength, c => c.Topic, (c, v) => c.Topic = v),
         Field.Money<Campaign>("budget", c => c.Budget, (c, v) => c.Budget = v),
-        Field.Money<Campaign>("actualCost", c => c.ActualCost, (c, v) => c.ActualCost = v),
+        Field.Money<Campaign>("miscCost", c => c.MiscCost, (c, v) => c.MiscCost = v),
+        Field.Money<Campaign>("expectedRevenue", c => c.ExpectedRevenue, (c, v) => c.ExpectedRevenue = v),
         Field.Text<Campaign>("costCurrency", 3, c => c.CostCurrency, (c, v) => c.CostCurrency = (v ?? "TRY").ToUpperInvariant()),
         Field.Owner<Campaign>("ownerId", c => c.OwnerId, (c, v) => c.OwnerId = v),
-        Field.Choice<Campaign>("status", CampaignStatuses.All, c => c.Status, (c, v) => c.Status = v).AsSystem(),
+        Field.Choice<Campaign>("status", CampaignStatuses.All, c => CampaignStatusRules.Normalize(c.Status), (c, v) => c.Status = v).AsSystem(),
         Field.Id<Campaign>("createdBy", c => c.CreatedBy, (c, v) => c.CreatedBy = v).AsSystem(),
         Field.Id<Campaign>("updatedBy", c => c.UpdatedBy, (c, v) => c.UpdatedBy = v).AsSystem(),
     ];
 
     protected override IReadOnlyDictionary<string, RecordFilter<Campaign>> Filters { get; } = new Dictionary<string, RecordFilter<Campaign>>
     {
-        ["status"] = (q, v, _) => CampaignStatuses.All.Contains(v) ? q.Where(x => x.Status == v) : null,
+        ["status"] = (q, v, _) => FilterStatus(q, CampaignStatusRules.Normalize(v)),
+        ["type"] = (q, v, _) => CampaignTypes.All.Contains(v) ? q.Where(x => x.Type == v) : null,
         ["target"] = (q, v, _) => SegmentTargets.All.Contains(v) ? q.Where(x => x.Target == v) : null,
         ["channel"] = (q, v, _) => Channels.Contains(v) ? q.Where(x => x.Channel == v) : null,
         ["ownerId"] = (q, v, c) => FilterValue.User(v, c) is { } id ? q.Where(x => x.OwnerId == id) : null,
@@ -66,11 +74,16 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
 
     protected override IOrderedQueryable<Campaign> Order(IQueryable<Campaign> source) => source.OrderByDescending(c => c.CreatedAt);
 
+    private static IQueryable<Campaign>? FilterStatus(IQueryable<Campaign> source, string status) =>
+        !CampaignStatuses.All.Contains(status) ? null
+        : status == CampaignStatuses.Proposed ? source.Where(c => c.Status == CampaignStatuses.Proposed || c.Status == CampaignStatuses.LegacyDraft)
+        : source.Where(c => c.Status == status);
+
     // Liste başlıklarına göre sıralama (sort=name, sort=-startsOn ...); boş değerler her iki yönde de sonda.
     protected override IReadOnlyCollection<string>? SortKeys { get; } =
     [
         "name", "-name", "target", "-target", "channel", "-channel", "status", "-status",
-        "startsOn", "-startsOn", "budget", "-budget", "createdAt", "-createdAt",
+        "startsOn", "-startsOn", "budget", "-budget", "createdAt", "-createdAt", "type", "-type",
     ];
 
     protected override IOrderedQueryable<Campaign> Order(IQueryable<Campaign> source, string? sort) => sort switch
@@ -81,8 +94,10 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         "-target" => source.OrderByDescending(c => c.Target).ThenBy(c => c.Name),
         "channel" => source.OrderBy(c => c.Channel).ThenBy(c => c.Name),
         "-channel" => source.OrderByDescending(c => c.Channel).ThenBy(c => c.Name),
-        "status" => source.OrderBy(c => c.Status).ThenBy(c => c.Name),
-        "-status" => source.OrderByDescending(c => c.Status).ThenBy(c => c.Name),
+        "type" => source.OrderBy(c => c.Type).ThenBy(c => c.Name),
+        "-type" => source.OrderByDescending(c => c.Type).ThenBy(c => c.Name),
+        "status" => source.OrderBy(c => c.Status == CampaignStatuses.LegacyDraft ? CampaignStatuses.Proposed : c.Status).ThenBy(c => c.Name),
+        "-status" => source.OrderByDescending(c => c.Status == CampaignStatuses.LegacyDraft ? CampaignStatuses.Proposed : c.Status).ThenBy(c => c.Name),
         "startsOn" => source.OrderBy(c => c.StartsOn == null).ThenBy(c => c.StartsOn).ThenBy(c => c.Name),
         "-startsOn" => source.OrderBy(c => c.StartsOn == null).ThenByDescending(c => c.StartsOn).ThenBy(c => c.Name),
         "budget" => source.OrderBy(c => c.Budget == null).ThenBy(c => c.Budget).ThenBy(c => c.Name),
@@ -138,6 +153,11 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
             errors.Add(new RecordFieldError("endsOn", MarketingMessages.Campaign.EndBeforeStart));
         }
 
+        if (entity.ActualStartsOn is { } actualStart && entity.ActualEndsOn is { } actualEnd && actualEnd < actualStart)
+        {
+            errors.Add(new RecordFieldError("actualEndsOn", MarketingMessages.Campaign.EndBeforeStart));
+        }
+
         // Kaynak/UTM değerleri küçük harfe çevrilir ve lead'e olduğu gibi geçtiği için güvenli karakterlerle sınırlıdır (bağlantı parametresi gibi kullanılabilir).
         entity.UtmSource = NormalizeUtm("utmSource", entity.UtmSource, errors);
         entity.UtmMedium = NormalizeUtm("utmMedium", entity.UtmMedium, errors);
@@ -177,6 +197,26 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context)
         if (isNew)
         {
             entity.CreatedBy = Context.CurrentUserId;
+        }
+    }
+
+    /// <summary>
+    /// Toplam maliyet (<c>actualCost</c>): etkinlik maliyetleri (iptal edilenler dahil) + diğer maliyet; hiçbiri yoksa boş. Saklanmaz. Hassas alandır;
+    /// izinsiz okuyandan kayıt boru hattı çıkarır.
+    /// </summary>
+    protected override async Task ExtendAsync(IReadOnlyList<RecordData> records, CancellationToken cancellationToken)
+    {
+        var ids = records.Select(r => r.Id).ToList();
+        var activities = await Context.Data.Set<CampaignActivity>().AsNoTracking()
+            .Where(a => ids.Contains(a.CampaignId) && a.ActualCost != null)
+            .GroupBy(a => a.CampaignId)
+            .Select(g => new { CampaignId = g.Key, Total = g.Sum(a => a.ActualCost) })
+            .ToDictionaryAsync(x => x.CampaignId, x => x.Total, cancellationToken);
+        foreach (var record in records)
+        {
+            var misc = record.Values["miscCost"]?.GetValue<decimal>();
+            var spent = activities.GetValueOrDefault(record.Id);
+            record.Values["actualCost"] = misc is null && spent is null ? null : JsonValue.Create((misc ?? 0m) + (spent ?? 0m));
         }
     }
 
