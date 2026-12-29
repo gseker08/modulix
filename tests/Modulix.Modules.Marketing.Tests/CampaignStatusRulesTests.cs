@@ -15,9 +15,12 @@ public class CampaignStatusRulesTests
     [InlineData("Archived", false, false, false)]
     public void Status_decides_running_freezing_and_distribution(string status, bool run, bool freeze, bool distribute)
     {
-        Assert.Equal(run, CampaignStatusRules.CanRun(status));
-        Assert.Equal(freeze, CampaignStatusRules.CanFreeze(status));
-        Assert.Equal(distribute, CampaignStatusRules.CanDistribute(status));
+        Assert.Equal(run, CampaignStatusRules.CanRun(status, isTemplate: false));
+        Assert.Equal(freeze, CampaignStatusRules.CanFreeze(status, isTemplate: false));
+        Assert.Equal(distribute, CampaignStatusRules.CanDistribute(status, isTemplate: false));
+        Assert.False(CampaignStatusRules.CanRun(status, isTemplate: true));
+        Assert.False(CampaignStatusRules.CanFreeze(status, isTemplate: true));
+        Assert.False(CampaignStatusRules.CanDistribute(status, isTemplate: true));
         Assert.Equal(status == "Archived", CampaignStatusRules.IsLocked(status));
         Assert.Equal(status != "Archived", CampaignStatusRules.IsOpen(status));
     }

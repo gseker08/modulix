@@ -182,6 +182,18 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
             : source.Where(a => a.Channel == channel || (a.Channel == CampaignActivityChannels.Other && a.Type == legacy));
     }
 
+    // Kampanya süzgeci olmayan liste ve raporlar şablonların etkinliklerini saymaz.
+    protected override IQueryable<CampaignActivity> DefaultList(IQueryable<CampaignActivity> source, IReadOnlyDictionary<string, string>? filters)
+    {
+        if (filters?.ContainsKey("campaignId") == true)
+        {
+            return source;
+        }
+
+        var campaigns = Context.Data.Set<Campaign>().AsNoTracking();
+        return source.Where(a => !campaigns.Any(c => c.Id == a.CampaignId && c.IsTemplate));
+    }
+
     protected override IOrderedQueryable<CampaignActivity> Order(IQueryable<CampaignActivity> source) =>
         source.OrderBy(a => a.PlannedStart == null).ThenBy(a => a.PlannedStart).ThenBy(a => a.CreatedAt);
 

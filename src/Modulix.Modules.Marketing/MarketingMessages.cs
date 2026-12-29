@@ -32,6 +32,12 @@ internal static class MarketingMessages
     /// <summary>Kampanya kaydı.</summary>
     public static class Campaign
     {
+        public static ServerMessage TemplateBlocked =>
+            ServerMessage.Of("marketing.server.campaign.template-blocked", "Şablon kampanyada bu işlem yapılamaz.");
+
+        public static ServerMessage TemplateHasHistory =>
+            ServerMessage.Of("marketing.server.campaign.template-has-history", "Dondurulmuş kitlesi, çalıştırması, yanıtı, dağıtılmış etkinliği ya da bağlı müşteri adayı veya fırsatı olan kampanya şablon yapılamaz.");
+
         public static ServerMessage CodeExists =>
             ServerMessage.Of("marketing.server.campaign.code-exists", "Bu kodlu bir kampanya zaten var.");
 

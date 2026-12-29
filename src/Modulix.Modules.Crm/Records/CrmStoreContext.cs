@@ -56,8 +56,14 @@ internal sealed class CrmStoreContext(
         }
 
         var pipeline = (IRecordPipeline?)services.GetService(typeof(IRecordPipeline));
-        return pipeline is not null
-            && (await pipeline.GetAsync(new RecordRef(CrmModule.ExternalEntities.Campaign, campaignId), cancellationToken)).IsSuccess;
+        if (pipeline is null)
+        {
+            return false;
+        }
+
+        // Şablon kampanya seçilemez.
+        var campaign = await pipeline.GetAsync(new RecordRef(CrmModule.ExternalEntities.Campaign, campaignId), cancellationToken);
+        return campaign.IsSuccess && campaign.Value!.Values["isTemplate"]?.GetValue<bool>() != true;
     }
 
     /// <summary>

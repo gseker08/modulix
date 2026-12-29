@@ -38,7 +38,12 @@ public sealed record CampaignDto(
     int? ExpectedResponsePercent = null,
     decimal? MiscCost = null,
     decimal? ExpectedRevenue = null,
-    Guid? PriceListId = null);
+    Guid? PriceListId = null,
+    bool IsTemplate = false,
+    Guid? SourceCampaignId = null);
+
+/// <summary>Şablon işaretini koyar ya da kaldırır.</summary>
+public sealed record CampaignTemplateRequest(long Version = 0, bool? IsTemplate = null);
 
 /// <summary>Durum değiştirme (arşiv dışındaki durumlar).</summary>
 public sealed record CampaignStatusRequest(long Version = 0, string? Status = null);

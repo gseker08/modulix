@@ -145,6 +145,12 @@ public sealed class Campaign : MarketingEntity, IOwnedEntity
     /// <summary>Kampanyanın fiyat listesi (CRM kimliği; yabancı anahtar yoktur). Adı ve erişimi CRM sözleşmesinden çözülür.</summary>
     public Guid? PriceListId { get; internal set; }
 
+    /// <summary>Şablon kampanya: düzenlenir ama kitle dondurma, çalıştırma, dağıtım, yanıt ve CRM bağı kabul etmez. Yalnız şablon eylemiyle değişir.</summary>
+    public bool IsTemplate { get; internal set; }
+
+    /// <summary>Kampanyanın kopyalandığı kayıt (sistem alanı; yabancı anahtar yoktur).</summary>
+    public Guid? SourceCampaignId { get; internal set; }
+
     public string Status { get; internal set; } = CampaignStatuses.Proposed;
 
     public Guid? CreatedBy { get; internal set; }

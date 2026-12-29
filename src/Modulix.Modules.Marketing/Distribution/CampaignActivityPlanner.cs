@@ -99,9 +99,11 @@ internal sealed class CampaignActivityPlanner(
         }
 
         var campaignStatus = campaign.Value!.Values["status"]!.GetValue<string>();
-        if (!CampaignStatusRules.CanDistribute(campaignStatus))
+        var isTemplate = campaign.Value.Values["isTemplate"]?.GetValue<bool>() == true;
+        if (!CampaignStatusRules.CanDistribute(campaignStatus, isTemplate))
         {
-            return Fail(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaignStatus)
+            return Fail(RecordErrorCode.Conflict, isTemplate ? MarketingMessages.Campaign.TemplateBlocked
+                : CampaignStatusRules.IsLocked(campaignStatus)
                 ? MarketingMessages.Distribution.CampaignArchived
                 : MarketingMessages.Distribution.CampaignClosed);
         }

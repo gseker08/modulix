@@ -134,6 +134,17 @@ internal static class CampaignEndpoints
         }).RequirePermission(MarketingModule.Permissions.CampaignsAudience);
 
         // Durum geçişi: açık durumlar arasında serbest; arşiv ve geri alma ayrı uçlardır.
+        campaigns.MapPost("/{id:guid}/template", async (Guid id, CampaignTemplateRequest r, ICampaignAudience audience, CancellationToken ct) =>
+        {
+            if (r.IsTemplate is not { } isTemplate)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await audience.SetTemplateAsync(id, isTemplate, r.Version, ct);
+            return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignsWrite);
+
         campaigns.MapPost("/{id:guid}/status", async (Guid id, CampaignStatusRequest r, ICampaignAudience audience, CancellationToken ct) =>
         {
             var result = await audience.SetStatusAsync(id, r.Status, r.Version, ct);

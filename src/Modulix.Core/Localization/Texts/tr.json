@@ -16905,6 +16905,8 @@
   "marketing.server.response.note-too-long": "Not en fazla {0} karakter olabilir.",
   "marketing.server.segment.code-exists": "Bu kodlu bir segment zaten var.",
   "marketing.server.campaign.code-exists": "Bu kodlu bir kampanya zaten var.",
+  "marketing.server.campaign.template-blocked": "Şablon kampanyada bu işlem yapılamaz.",
+  "marketing.server.campaign.template-has-history": "Dondurulmuş kitlesi, çalıştırması, yanıtı, dağıtılmış etkinliği ya da bağlı müşteri adayı veya fırsatı olan kampanya şablon yapılamaz.",
   "marketing.server.segment-service.already-active": "Segment zaten etkin.",
   "marketing.server.condition.field-required": "Alan zorunludur.",
   "logistics.server.trip.not-deletable": "Sefer silinmez; gerekirse iptal edin.",

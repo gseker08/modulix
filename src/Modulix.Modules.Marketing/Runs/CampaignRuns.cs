@@ -141,9 +141,10 @@ internal sealed class CampaignRuns(
                 return owner;
             }
 
-            if (!CampaignStatusRules.CanRun(owner.Value!.Values["status"]!.GetValue<string>()))
+            var owning = CampaignInfo.From(owner.Value!);
+            if (!CampaignStatusRules.CanRun(owning.Status, owning.IsTemplate))
             {
-                return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.RunService.CampaignBlocked);
+                return Fail<RecordData>(RecordErrorCode.Conflict, owning.IsTemplate ? MarketingMessages.Campaign.TemplateBlocked : MarketingMessages.RunService.CampaignBlocked);
             }
         }
 
@@ -233,9 +234,11 @@ internal sealed class CampaignRuns(
         }
 
         var campaignStatus = campaign.Value!.Values["status"]!.GetValue<string>();
-        if (!CampaignStatusRules.CanRun(campaignStatus))
+        var isTemplate = CampaignInfo.From(campaign.Value).IsTemplate;
+        if (!CampaignStatusRules.CanRun(campaignStatus, isTemplate))
         {
-            return Fail<RecordData>(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaignStatus)
+            return Fail<RecordData>(RecordErrorCode.Conflict, isTemplate ? MarketingMessages.Campaign.TemplateBlocked
+                : CampaignStatusRules.IsLocked(campaignStatus)
                 ? MarketingMessages.RunService.ArchivedSubmit
                 : MarketingMessages.RunService.CampaignBlocked);
         }
@@ -300,9 +303,10 @@ internal sealed class CampaignRuns(
             return Fail<RecordData>(RecordErrorCode.Conflict, blocked);
         }
 
-        if (!CampaignStatusRules.CanRun(info.Status))
+        if (!CampaignStatusRules.CanRun(info.Status, info.IsTemplate))
         {
-            return Fail<RecordData>(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(info.Status)
+            return Fail<RecordData>(RecordErrorCode.Conflict, info.IsTemplate ? MarketingMessages.Campaign.TemplateBlocked
+                : CampaignStatusRules.IsLocked(info.Status)
                 ? MarketingMessages.RunService.ArchivedStart
                 : MarketingMessages.RunService.CampaignBlocked);
         }
@@ -420,9 +424,9 @@ internal sealed class CampaignRuns(
         }
 
         var campaign = CampaignInfo.From(campaignResult.Value!);
-        if (!CampaignStatusRules.CanRun(campaign.Status))
+        if (!CampaignStatusRules.CanRun(campaign.Status, campaign.IsTemplate))
         {
-            return Fail<ProcessResult>(RecordErrorCode.Conflict, MarketingMessages.RunService.CampaignBlocked);
+            return Fail<ProcessResult>(RecordErrorCode.Conflict, campaign.IsTemplate ? MarketingMessages.Campaign.TemplateBlocked : MarketingMessages.RunService.CampaignBlocked);
         }
 
         var policy = await policyProvider.GetAsync(cancellationToken);
@@ -830,7 +834,7 @@ internal sealed class CampaignRuns(
         private static Guid? GuidOrNull(JsonNode? node) => node is null ? null : Guid.Parse(node.GetValue<string>());
     }
 
-    private sealed record CampaignInfo(SegmentTarget TargetType, CommunicationChannel Channel, string Status, DateOnly? StartsOn, DateOnly? EndsOn, string? Topic)
+    private sealed record CampaignInfo(SegmentTarget TargetType, CommunicationChannel Channel, string Status, DateOnly? StartsOn, DateOnly? EndsOn, string? Topic, bool IsTemplate)
     {
         public static CampaignInfo From(RecordData data)
         {
@@ -841,7 +845,8 @@ internal sealed class CampaignRuns(
                 v["status"]!.GetValue<string>(),
                 v["startsOn"] is { } s ? DateOnly.Parse(s.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) : null,
                 v["endsOn"] is { } e ? DateOnly.Parse(e.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture) : null,
-                v["topic"]?.GetValue<string>());
+                v["topic"]?.GetValue<string>(),
+                v["isTemplate"]?.GetValue<bool>() == true);
         }
     }
 }

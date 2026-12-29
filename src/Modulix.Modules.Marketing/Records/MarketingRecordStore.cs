@@ -122,7 +122,7 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
     public async Task<RecordPage> QueryAsync(RecordQuery query, CancellationToken cancellationToken)
     {
         var (filters, sort) = SplitSort(query.Filters);
-        var source = ApplyFilters(Restrict(Data.Set<TEntity>().AsNoTracking()), filters);
+        var source = ApplyFilters(DefaultList(Restrict(Data.Set<TEntity>().AsNoTracking()), filters), filters);
         if (query.Owners is { } owners && UsesScope)
         {
             source = ScopeToOwners(source, owners);
@@ -242,6 +242,9 @@ internal abstract class MarketingRecordStore<TEntity>(MarketingStoreContext cont
 
     /// <summary>Alanlar yazıldıktan sonra (çapraz alan kuralları, hesaplar); oluşturma ve güncellemede çağrılır.</summary>
     protected virtual Task AppliedAsync(TEntity entity, JsonObject values, bool isNew, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Yalnız listede, süzgeç verilmediğinde uygulanan kısıt (ör. şablonlar varsayılan listede yoktur); tekil okuma etkilenmez.</summary>
+    protected virtual IQueryable<TEntity> DefaultList(IQueryable<TEntity> source, IReadOnlyDictionary<string, string>? filters) => source;
 
     /// <summary>Kapsamdan bağımsız, her okumada/yazmada uygulanan kısıt (ör. üst kaydın görünürlüğü).</summary>
     protected virtual IQueryable<TEntity> Restrict(IQueryable<TEntity> source) => source;

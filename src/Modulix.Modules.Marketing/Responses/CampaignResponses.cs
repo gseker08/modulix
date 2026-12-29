@@ -133,9 +133,15 @@ internal sealed class CampaignResponses(
         Guid campaignId;
         if (manual)
         {
-            if (await ReadAsync(MarketingModule.Entities.Campaign, request.CampaignId!.Value, cancellationToken) is null)
+            var named = await ReadAsync(MarketingModule.Entities.Campaign, request.CampaignId!.Value, cancellationToken);
+            if (named is null)
             {
                 return Fail<RecordData>(RecordErrorCode.NotFound, MarketingMessages.NotFound.Campaign);
+            }
+
+            if (named.Values["isTemplate"]?.GetValue<bool>() == true)
+            {
+                return Fail<RecordData>(RecordErrorCode.Conflict, MarketingMessages.Campaign.TemplateBlocked);
             }
 
             campaignId = request.CampaignId.Value;

@@ -16905,6 +16905,8 @@
   "marketing.server.response.note-too-long": "The note can be at most {0} {0:plural:character|characters}.",
   "marketing.server.segment.code-exists": "A segment with this code already exists.",
   "marketing.server.campaign.code-exists": "A campaign with this code already exists.",
+  "marketing.server.campaign.template-blocked": "This action is not available for a template campaign.",
+  "marketing.server.campaign.template-has-history": "A campaign with a frozen audience, runs, responses, distributed activities or linked leads or opportunities cannot be made a template.",
   "marketing.server.segment-service.already-active": "The segment is already active.",
   "marketing.server.condition.field-required": "The field is required.",
   "logistics.server.trip.not-deletable": "A trip cannot be deleted; cancel it if needed.",
