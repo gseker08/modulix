@@ -61,7 +61,8 @@ public sealed record PublicQuoteGroupSubtotal(string GroupName, decimal Net);
 
 /// <summary>Bir dönemin tutarları: <see cref="Period"/> null ise tek seferlik. Yalnız tekrarlayan kalemi olan belgede dolu gelir.</summary>
 public sealed record PublicQuotePeriod(
-    string? Period, decimal ListTotal, decimal DiscountTotal, decimal NetTotal, IReadOnlyList<PublicQuoteTax> TaxGroups, decimal TaxTotal, decimal GrossTotal);
+    string? Period, decimal ListTotal, decimal DiscountTotal, decimal NetTotal, IReadOnlyList<PublicQuoteTax> TaxGroups, decimal TaxTotal, decimal GrossTotal,
+    decimal PolicyDiscount = 0);
 
 /// <summary>Müşterinin gördüğü sabit belge verisi. Alan adları sunucudaki belge verisiyle (QuoteDocumentSnapshot) aynıdır; maliyet ve iç not yoktur.</summary>
 public sealed record PublicQuoteContent(
@@ -72,7 +73,7 @@ public sealed record PublicQuoteContent(
     string? PaymentTerms, string? DeliveryTerms, string? CommercialTerms,
     IReadOnlyList<PublicQuoteGroupSubtotal>? GroupSubtotals = null, bool IncludesUnlistedCharges = false,
     string? ReportingCurrency = null, decimal? ExchangeRate = null, DateOnly? ExchangeRateDate = null, decimal? ReportingGross = null,
-    IReadOnlyList<PublicQuotePeriod>? PeriodTotals = null);
+    IReadOnlyList<PublicQuotePeriod>? PeriodTotals = null, decimal PolicyDiscount = 0);
 
 public sealed record PublicQuoteDecisionInfo(string Decision, string SignerName, DateTimeOffset At);
 

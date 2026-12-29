@@ -183,9 +183,9 @@ internal static class Field
     /// Yalnız yazılan JSON dizisi alanı (ör. teklif satırı özellik değerleri): dizi biçimi doğrulanır, öğe doğrulaması ve yazım
     /// çağıranın deposundadır; hiçbir yanıtta okunmaz. Dizi verilmezse (null) alan yazılmaz.
     /// </summary>
-    public static RecordField<T> PendingJsonArray<T>(string name, Action<T, JsonArray> set) =>
+    public static RecordField<T> PendingJsonArray<T>(string name, Action<T, JsonArray> set, ServerMessage? invalid = null) =>
         new RecordField<T>(name, required: false, nullable: true,
-            node => node is JsonArray array ? ParsedValue.Of(array) : ParsedValue.Fail(CrmMessages.Quote.LinePropertiesInvalid),
+            node => node is JsonArray array ? ParsedValue.Of(array) : ParsedValue.Fail(invalid ?? CrmMessages.Quote.LinePropertiesInvalid),
             _ => null,
             (e, v) =>
             {

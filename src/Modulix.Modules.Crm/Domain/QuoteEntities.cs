@@ -129,6 +129,18 @@ public sealed class Quote : CrmEntity, IOwnedEntity
     /// </summary>
     public string? ServiceScopeSnapshot { get; internal set; }
 
+    /// <summary>
+    /// Teklifte seçili indirim politikalarının kopyası (JSON; <c>QuoteDiscountState</c>): ad, oran/tutar ve sınırlar seçim anında sabitlenir,
+    /// politika tanımı sonradan değişse de teklif etkilenmez. Seçim yoksa null.
+    /// </summary>
+    public string? DiscountPolicies { get; internal set; }
+
+    /// <summary>Ana toplama giren satırlardaki politika indirimi toplamı (<see cref="DiscountTotal"/> içindedir).</summary>
+    public decimal PolicyDiscountTotal { get; internal set; }
+
+    /// <summary>Kayıt gövdesindeki <c>discountPolicyIds</c> alanı (yalnız yazılır, haritalanmaz). Null ise seçim korunur, boş dizi kaldırır.</summary>
+    internal System.Text.Json.Nodes.JsonArray? PendingDiscountPolicyIds { get; set; }
+
     public Guid? CreatedBy { get; internal set; }
 
     public Guid? UpdatedBy { get; internal set; }
@@ -206,6 +218,9 @@ public sealed class QuoteLine : CrmEntity
 
     /// <summary>Satırın toplam hacim indirimi tutarı.</summary>
     public decimal VolumeDiscount { get; internal set; }
+
+    /// <summary>Satırın politika indirimi: yüzdeli politika payı ile tutarlı politika payı.</summary>
+    public decimal PolicyDiscount { get; internal set; }
 
     /// <summary>Boşsa tek seferlik; doluysa dönem (Monthly, Yearly...).</summary>
     public string? RecurringPeriod { get; internal set; }

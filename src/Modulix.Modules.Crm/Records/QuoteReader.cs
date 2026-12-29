@@ -60,6 +60,14 @@ internal sealed class QuoteReader(IModuleData data, IModuleFiles files)
         return candidates.FirstOrDefault(p => QuoteSurchargeContextBuilder.Slug(p.Code) == slug)?.Name;
     }
 
+    /// <summary>Etkin ve <paramref name="today"/> günü geçerli indirim politikaları; tutarlı olanlar yalnız verilen para biriminde (dar seçim listesi).</summary>
+    public async Task<List<DiscountPolicy>> SelectableDiscountPoliciesAsync(string? currency, DateOnly today, CancellationToken cancellationToken) =>
+        await data.Set<DiscountPolicy>().AsNoTracking()
+            .Where(p => p.IsActive && (p.ValidFrom == null || p.ValidFrom <= today) && (p.ValidTo == null || p.ValidTo >= today)
+                && (p.Amount == null || p.Currency == currency))
+            .OrderBy(p => p.Priority).ThenBy(p => p.Name).ThenBy(p => p.Id)
+            .ToListAsync(cancellationToken);
+
     /// <summary>Etkin onay kuralları (değerlendirme sunucu kararıdır; kural yönetimi izni gerekmez).</summary>
     public async Task<List<QuoteApprovalRuleInfo>> ActiveRulesAsync(CancellationToken cancellationToken) =>
         await data.Set<QuoteApprovalRule>().AsNoTracking().Where(r => r.IsActive)

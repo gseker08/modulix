@@ -43,6 +43,7 @@ internal static class QuoteEndpoints
         quotes.MapGet("/{id:guid}/history", HistoryAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/{id:guid}/actions", ActionsAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/settings", SettingsAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
+        quotes.MapGet("/discount-policy-options", DiscountPolicyOptionsAsync).RequirePermission(CrmModule.Permissions.QuotesWrite);
         QuoteSharingEndpoints.MapInternal(quotes);
         quotes.MapGet("/{id:guid}/approval-requirements", ApprovalRequirementsAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
         quotes.MapGet("/{id:guid}/compare", CompareAsync).RequirePermission(CrmModule.Permissions.QuotesRead);
@@ -270,6 +271,16 @@ internal static class QuoteEndpoints
         }
 
         return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", "teklifler.csv");
+    }
+
+    // Teklifte seçilebilecek politikaların dar listesi: onay eşiği ve azami yüzde verilmez (tam tanım crm.prices.read iznindedir).
+    private static async Task<IResult> DiscountPolicyOptionsAsync(string? currency, QuoteReader reader, TimeProvider time, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        var policies = await reader.SelectableDiscountPoliciesAsync(currency?.Trim().ToUpperInvariant(), today, ct);
+        return Results.Ok(policies
+            .Select(p => new QuoteDiscountPolicyOptionDto(p.Id, p.Name, p.Percent, p.Amount, p.Currency, p.Priority, p.Stackable))
+            .ToList());
     }
 
     private static async Task<IResult> SettingsAsync(IQuotePolicyProvider provider, CancellationToken ct)

@@ -259,12 +259,19 @@ public static class QuotePdf
                 });
             }
 
-            void Block(ColumnDescriptor target, decimal list, decimal discount, decimal net, IReadOnlyList<QuoteSnapshotTax> taxes, string totalLabel, decimal gross)
+            void Block(
+                ColumnDescriptor target, decimal list, decimal discount, decimal policy, decimal net, IReadOnlyList<QuoteSnapshotTax> taxes, string totalLabel, decimal gross)
             {
                 Row(target, t.Get("crm.public-quote.list-total"), Money(list, quote.Currency));
                 if (discount > 0)
                 {
                     Row(target, t.Get("crm.public-quote.discount-total"), "-" + Money(discount, quote.Currency));
+                }
+
+                // Toplam indirimin içindeki politika payı; adı ve oranı gösterilmez.
+                if (policy > 0)
+                {
+                    Row(target, t.Get("crm.quote-pdf.policy-discount"), Money(policy, quote.Currency));
                 }
 
                 Row(target, quote.PriceIncludesTax ? t.Get("crm.quote-pdf.net-total-excl-vat") : t.Get("crm.public-quote.net-total"), Money(net, quote.Currency));
@@ -285,7 +292,7 @@ public static class QuotePdf
                     column.Item().PaddingTop(period == periods[0] ? 0 : 10).ShowEntire().Column(block =>
                     {
                         block.Item().Text(t.Get(PeriodKey("period-title", period.Period))).Bold().FontColor(Accent);
-                        Block(block, period.ListTotal, period.DiscountTotal, period.NetTotal, period.TaxGroups, t.Get(PeriodKey("period-total", period.Period)), period.GrossTotal);
+                        Block(block, period.ListTotal, period.DiscountTotal, period.PolicyDiscount, period.NetTotal, period.TaxGroups, t.Get(PeriodKey("period-total", period.Period)), period.GrossTotal);
                     });
                 }
 
@@ -293,7 +300,7 @@ public static class QuotePdf
             }
             else
             {
-                Block(column, quote.ListTotal, quote.DiscountTotal, quote.NetTotal, quote.TaxGroups, t.Get("crm.quote-pdf.grand-total"), quote.GrossTotal);
+                Block(column, quote.ListTotal, quote.DiscountTotal, quote.PolicyDiscount, quote.NetTotal, quote.TaxGroups, t.Get("crm.quote-pdf.grand-total"), quote.GrossTotal);
             }
 
             if (quote.OptionalNet > 0)

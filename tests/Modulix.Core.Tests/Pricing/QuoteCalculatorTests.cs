@@ -203,4 +203,51 @@ public class QuoteCalculatorTests
 
         Assert.Equal(QuoteErrors.DiscountExceedsAmount, error.Code);
     }
+
+    [Fact]
+    public void A_system_document_discount_comes_after_the_line_discount_and_before_the_manual_document_discount()
+    {
+        // 6000 + 4000, satırlarda %10 sistem indirimi, 750 sistem belge indirimi, %10 elle belge indirimi.
+        QuoteLineInput first = Line(1, 6000m, 20m) with { SystemDiscount = 600m };
+        QuoteLineInput second = Line(1, 4000m, 10m) with { SystemDiscount = 400m };
+
+        QuoteCalculation result = QuoteCalculator.Calculate([first, second], Exclusive, QuoteDiscountKind.Percent, 10m, 750m);
+
+        Assert.Equal(1000m, result.LineDiscountTotal);
+        Assert.Equal(750m, result.SystemDocumentDiscountTotal);
+        Assert.Equal(1575m, result.DocumentDiscountTotal);
+        Assert.Equal([450m, 300m], result.Lines.Select(l => l.SystemDocumentShare));
+        Assert.Equal([4455m, 2970m], result.Lines.Select(l => l.Net));
+        Assert.Equal(7425m, result.OneTime.Net);
+        Assert.Equal(result.Lines.Sum(l => l.Tax), result.OneTime.Tax);
+    }
+
+    [Fact]
+    public void A_system_document_discount_skips_recurring_and_excluded_lines_and_is_clamped_to_what_is_left()
+    {
+        QuoteLineInput oneTime = Line(1, 100m, 0m);
+        QuoteLineInput monthly = Line(1, 500m, 0m, period: "Monthly");
+        var charge = new QuoteLineInput(Guid.NewGuid(), 1, 50m, 0m, ExcludedFromDocumentDiscount: true);
+
+        QuoteCalculation result = QuoteCalculator.Calculate([oneTime, monthly, charge], Exclusive, systemDocumentDiscount: 750m);
+        QuoteCalculation empty = QuoteCalculator.Calculate([], Exclusive, systemDocumentDiscount: 750m);
+
+        Assert.Equal(100m, result.SystemDocumentDiscountTotal);
+        Assert.Equal(50m, result.OneTime.Net);
+        Assert.Equal(500m, result.Recurring.Single().Net);
+        Assert.Equal(0m, empty.SystemDocumentDiscountTotal);
+    }
+
+    [Fact]
+    public void A_zero_system_document_discount_changes_nothing_in_tax_included_prices()
+    {
+        QuoteLineInput[] lines = [Line(3, 33.33m, 20m), Line(1, 10m, 10m)];
+
+        QuoteCalculation before = QuoteCalculator.Calculate(lines, new QuotePolicy(true), QuoteDiscountKind.Amount, 7m);
+        QuoteCalculation after = QuoteCalculator.Calculate(lines, new QuotePolicy(true), QuoteDiscountKind.Amount, 7m, 0m);
+
+        Assert.Equal(before.Lines, after.Lines);
+        Assert.Equal(before.DocumentDiscountTotal, after.DocumentDiscountTotal);
+        Assert.Equal(0m, after.SystemDocumentDiscountTotal);
+    }
 }

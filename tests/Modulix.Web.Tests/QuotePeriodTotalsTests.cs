@@ -26,6 +26,18 @@ public class QuotePeriodTotalsTests
     }
 
     [Fact]
+    public void Policy_discount_is_split_by_period_and_leaves_the_other_discounts()
+    {
+        QuoteLineDto monthly = Line(300m, 40m, 10m, "Monthly") with { VolumeDiscount = 15m, PolicyDiscount = 30m };
+        QuoteLineDto[] lines = [Line(100m, 19m, 6m, null) with { PolicyDiscount = 15m }, monthly];
+        var quote = Quote(400m, 75m, 100m, """[{"period":"Monthly","net":250,"tax":50,"gross":300}]""");
+
+        Assert.Equal((25m, 15m), (QuotePeriodTotals.OneTime(quote, lines).Discount, QuotePeriodTotals.OneTime(quote, lines).Policy));
+        Assert.Equal(30m, Assert.Single(QuotePeriodTotals.Recurring(quote, lines)).Policy);
+        Assert.Equal(5m, QuotePeriodTotals.OtherDiscount(monthly));
+    }
+
+    [Fact]
     public void A_quote_without_recurring_lines_keeps_the_server_totals()
     {
         var quote = Quote(110m, 10m, 100m, null);

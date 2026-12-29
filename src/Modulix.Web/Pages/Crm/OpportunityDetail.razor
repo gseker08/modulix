@@ -342,13 +342,16 @@
                     }
                     else
                     {
+                        bool showPolicy = primaryLines.Any(l => l.Included && l.Role != "PackageChild" && l.PolicyDiscount > 0);
                         <div class="table-frame">
                             <table class="table record-table line-table">
                                 <caption class="visually-hidden">@Texts.Get("crm.opp.linesCaption")</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">@Texts.Get("crm.opp.line.product")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.quantity")</th><th scope="col">@Texts.Get("crm.opp.line.unit")</th>
-                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.unitPrice")</th><th scope="col" class="text-end">@Texts.Get("crm.volume.column")</th>
+                                        @if (showPolicy) { <th scope="col" class="text-end">@Texts.Get("crm.quoteDetail.policy.column")</th> }
+                                        <th scope="col" class="text-end">@Texts.Get("crm.opp.line.discount")</th>
                                         <th scope="col" class="text-end">@Texts.Get("crm.opp.line.tax")</th><th scope="col" class="text-end">@Texts.Get("crm.opp.line.total")</th>
                                     </tr>
                                 </thead>
@@ -364,7 +367,8 @@
                                                 @if (line.PriceOverridden == true && line.ProductId is not null) { <span class="badge stage-open">@Texts.Get("crm.volume.manualBadge")</span> }
                                                 else { @VolumeDiscountText.Cell(line.VolumeDiscount, line.VolumeDiscountPercent, line.VolumeDiscountUnitAmount) }
                                             </td>
-                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(line.LineDiscount + line.DocumentDiscountShare - line.VolumeDiscount, lineQuote.Currency)</td>
+                                            @if (showPolicy) { <td data-label="@Texts.Get("crm.quoteDetail.policy.column")" class="text-end">@QuoteLabels.Money(line.PolicyDiscount, lineQuote.Currency)</td> }
+                                            <td data-label="@Texts.Get("crm.opp.line.discount")" class="text-end">@QuoteLabels.Money(QuotePeriodTotals.OtherDiscount(line), lineQuote.Currency)</td>
                                             <td data-label="@Texts.Get("crm.opp.line.tax")" class="text-end">%@(line.TaxRatePercent.ToString("0.##", Regional.Numbers))</td>
                                             <td data-label="@Texts.Get("crm.opp.line.total")" class="text-end">@QuoteLabels.Money(line.Gross, lineQuote.Currency)</td>
                                         </tr>

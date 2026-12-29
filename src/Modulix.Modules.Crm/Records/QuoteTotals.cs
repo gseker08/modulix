@@ -77,12 +77,16 @@ internal static class QuoteTotals
 
         var kind = Enum.TryParse<QuoteDiscountKind>(quote.DocumentDiscountKind, out var parsed) ? parsed : QuoteDiscountKind.None;
         QuoteCalculation calc;
+        var discounts = QuotePolicyDiscount.Read(quote.DiscountPolicies);
+        QuotePolicyDiscount.Result policyDiscount;
         try
         {
             // Taslak teklifte ek ücret kurallarının sonuçları satır olarak eşitlenir (ADR-0018 devamı, Dilim 2c); toplam bu satırlarla hesaplanır.
             lines = [.. (await QuoteSurchargeGenerator.SyncAsync(data, quote, lines, cancellationToken)).OrderBy(l => l.Position).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id)];
+            policyDiscount = QuotePolicyDiscount.Evaluate(discounts, lines);
             calc = QuoteCalculator.Calculate(
-                [.. lines.Select(ToInput)], new QuotePolicy(quote.PriceIncludesTax, quote.CalculationPolicyVersion), kind, quote.DocumentDiscountValue);
+                [.. lines.Select(l => QuotePolicyDiscount.ToInput(l, policyDiscount))], new QuotePolicy(quote.PriceIncludesTax, quote.CalculationPolicyVersion),
+                kind, quote.DocumentDiscountValue, policyDiscount.AllowedAmount);
         }
         catch (PricingException ex)
         {
@@ -100,7 +104,15 @@ internal static class QuoteTotals
             line.Net = r.Net;
             line.Tax = r.Tax;
             line.Gross = r.Gross;
+            line.PolicyDiscount = policyDiscount.PercentShares.GetValueOrDefault(line.StableKey) + r.SystemDocumentShare;
         }
+
+        quote.PolicyDiscountTotal = lines.Where(l => l.Included).Sum(l => l.PolicyDiscount);
+        quote.DiscountPolicies = QuotePolicyDiscount.Write(discounts with
+        {
+            CapApplied = policyDiscount.CapApplied,
+            AmountShortfall = policyDiscount.RequestedAmount - calc.SystemDocumentDiscountTotal,
+        });
 
         quote.ListTotal = calc.ListTotal;
         quote.DiscountTotal = calc.LineDiscountTotal + calc.DocumentDiscountTotal;
