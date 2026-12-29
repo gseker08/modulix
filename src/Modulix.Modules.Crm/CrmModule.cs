@@ -238,6 +238,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         public const string Product = "crm.product";
         public const string TaxRate = "crm.tax-rate";
         public const string PriceList = "crm.price-list";
+        public const string SegmentationPolicy = "crm.segmentation-policy";
         public const string PriceListItem = "crm.price-list-item";
         public const string SurchargeRule = "crm.surcharge-rule";
         public const string ProductComponent = "crm.product-component";
@@ -1049,7 +1050,7 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         {
             ["name"] = "Ad", ["kind"] = "Tür", ["taxOffice"] = "Vergi dairesi", ["taxNumber"] = "Vergi no", ["phone"] = "Telefon", ["email"] = "E-posta", ["website"] = "Web sitesi",
             ["city"] = "Şehir", ["address"] = "Adres", ["industry"] = "Sektör", ["status"] = "Durum", ["source"] = "Kaynak",
-            ["customerGroup"] = "Müşteri grubu", ["salesChannel"] = "Satış kanalı", ["sizeBand"] = "Büyüklük",
+            ["customerGroup"] = "Müşteri grubu", ["customerClass"] = "Müşteri sınıfı", ["salesChannel"] = "Satış kanalı", ["sizeBand"] = "Büyüklük",
             ["tags"] = "Etiketler", ["ownerId"] = "Sorumlu", ["notes"] = "Notlar", ["partyId"] = "Ortak firma kaydı", ["preferredLanguage"] = "Yazışma dili",
         }, "name")
         {
@@ -1345,12 +1346,16 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         }, "name"),
         new(Entities.PriceList, "Fiyat listesi (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
-            ["name"] = "Ad", ["currency"] = "Para birimi", ["scope"] = "Kapsam", ["companyId"] = "Firma", ["segment"] = "Müşteri grubu", ["validFrom"] = "Geçerlilik başı",
+            ["name"] = "Ad", ["currency"] = "Para birimi", ["scope"] = "Kapsam", ["companyId"] = "Firma", ["segment"] = "Segment değeri", ["segmentField"] = "Segment alanı", ["validFrom"] = "Geçerlilik başı",
             ["validTo"] = "Geçerlilik sonu", ["status"] = "Durum", ["tierMethod"] = "Kademe yöntemi", ["publishedAt"] = "Yayım zamanı",
         }, "name")
         {
             References = new Dictionary<string, string> { ["companyId"] = Entities.Company },
         },
+        new(Entities.SegmentationPolicy, "Segmentasyon ayarı (CRM)", Modulix.Shared.Access.CoreAccess.ManageSettings, new Dictionary<string, string>
+        {
+            ["pricingField"] = "Fiyatı belirleyen alan", ["classes"] = "Müşteri sınıfları",
+        }),
         new(Entities.SurchargeRule, "Ek ücret kuralı (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["description"] = "Açıklama", ["priority"] = "Öncelik", ["isActive"] = "Etkin", ["kind"] = "Tür", ["currency"] = "Para birimi",
@@ -1835,6 +1840,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<IRecordStore, ProductRecordStore>();
         services.AddScoped<IRecordStore, TaxRateRecordStore>();
         services.AddScoped<IRecordStore, PriceListRecordStore>();
+        services.AddScoped<IRecordStore, SegmentationRecordStore>();
+        services.AddScoped<SegmentationReader>();
         services.AddScoped<IRecordStore, PriceListItemRecordStore>();
         services.AddScoped<IRecordStore, SurchargeRuleRecordStore>();
         services.AddScoped<IRecordStore, ProductComponentRecordStore>();

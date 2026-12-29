@@ -788,6 +788,27 @@ internal static class CrmMessages
             ServerMessage.Of("crm.server.sales-document.product-has-documents", "Bağlı satış belgesi olan ürün silinemez; önce belge bağlarını kaldırın.");
     }
 
+    public static class Segmentation
+    {
+        public static ServerMessage ClassName =>
+            ServerMessage.Of("crm.server.segmentation.class-name", "Sınıf adı boş olamaz ve en çok 60 karakter olabilir.");
+
+        public static ServerMessage DuplicateName =>
+            ServerMessage.Of("crm.server.segmentation.duplicate-name", "Sınıf adları birbirinden farklı olmalıdır.");
+
+        public static ServerMessage ClassCount =>
+            ServerMessage.Of("crm.server.segmentation.class-count", "En az 2, en çok 10 etkin sınıf tanımlanmalıdır.");
+
+        public static ServerMessage UnknownClass =>
+            ServerMessage.Of("crm.server.segmentation.unknown-class", "Sınıf listesi güncel değil; sayfayı yenileyip yeniden deneyin.");
+
+        public static ServerMessage ClassInUse =>
+            ServerMessage.Of("crm.server.segmentation.class-in-use", "Firmada ya da fiyat listesinde kullanılan sınıf silinemez; pasife alın.");
+
+        public static ServerMessage CannotDelete =>
+            ServerMessage.Of("crm.server.segmentation.cannot-delete", "Segmentasyon ayarı silinemez.");
+    }
+
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>
     public static class Pricing
     {

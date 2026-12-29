@@ -66,11 +66,13 @@
                 </select>
             </div>
             <div>
-                <label class="form-label" for="segment">@Texts.Get("crm.priceCalculator.field.segment")</label>
+                <label class="form-label" for="segment">@PricingLabels.FieldLabel(PricingField)</label>
                 <select id="segment" class="form-select" @bind="form.Segment">
                     <option value="">—</option>
-                    @* Firmanın grubu başta: seçeneğin değeri firmadaki anahtarla birebir aynı olsun. *@
-                    @foreach (var group in PricingLabels.CustomerGroups(customerGroups, lists.Select(l => l.Segment).Prepend(GroupOf(form.CompanyId))))
+                    @* Firmanın değeri başta: seçeneğin değeri firmadaki anahtarla birebir aynı olsun. *@
+                    @foreach (var group in PricingLabels.CustomerGroups(
+                        PricingLabels.FieldValues(PricingField, choiceLists, segmentation?.Classes ?? []),
+                        lists.Where(l => (l.SegmentField ?? SegmentationFields.CustomerGroup) == PricingField).Select(l => l.Segment).Prepend(GroupOf(form.CompanyId))))
                     {
                         <option value="@group.Key">@group.Label</option>
                     }
@@ -183,7 +185,10 @@
     private List<MeasureUnitDto> units = [];
     private List<PriceListDto> lists = [];
     private List<CompanyDto> companies = [];
-    private ChoiceListDto? customerGroups;
+    private IReadOnlyList<ChoiceListDto> choiceLists = [];
+    private SegmentationOptionsDto? segmentation;
+
+    private string PricingField => segmentation?.PricingField ?? SegmentationFields.CustomerGroup;
     private List<DiscountPolicyDto> policies = [];
     private readonly HashSet<Guid> selectedPolicies = [];
     private readonly CalcForm form = new();
@@ -208,7 +213,8 @@
         }
 
         lists = (await Api.GetAllAsync<PriceListDto>("/api/crm/price-lists?status=Published")).Items;
-        customerGroups = (await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists")).Value?.FirstOrDefault(l => l.Key == CrmLists.CustomerGroup);
+        choiceLists = (await Api.GetAsync<List<ChoiceListDto>>("/api/choice-lists")).Value ?? [];
+        segmentation = (await Api.GetAsync<SegmentationOptionsDto>("/api/crm/segmentation/options")).Value;
         policies = (await Api.GetAllAsync<DiscountPolicyDto>("/api/crm/discount-policies?active=true")).Items;
         if (Session.Can(CrmAccess.CompaniesRead))
         {
@@ -241,7 +247,15 @@
         ClearResult();
     }
 
-    private string? GroupOf(Guid? companyId) => companies.FirstOrDefault(c => c.Id == companyId)?.CustomerGroup;
+    // Firmanın fiyatı belirleyen alandaki değeri.
+    private string? GroupOf(Guid? companyId) => companies.FirstOrDefault(c => c.Id == companyId) is not { } company
+        ? null
+        : PricingField switch
+        {
+            SegmentationFields.CustomerClass => company.CustomerClass,
+            SegmentationFields.SalesChannel => company.SalesChannel,
+            _ => company.CustomerGroup,
+        };
 
     // Firma değişince grubu gelir; önceki firmadan gelmiş değer temizlenir, elle seçilmiş değer grupsuz firmada korunur.
     private void OnCompanyChanged(Guid? companyId)

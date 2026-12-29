@@ -181,6 +181,124 @@
     }
 }
 
+/* ---- Rapor: dağılım satırları (BarList), dörtlü ızgara ve yığılmış çubuk ---- */
+/* Etiket sütunu en uzun etiket kadar (en çok kartın %38'i), çubuk kalan alanı alır; subgrid ile satırlar hizalı kalır. */
+.bar-list {
+    display: grid;
+    grid-template-columns: fit-content(38%) minmax(2rem, 1fr) auto;
+    column-gap: var(--mx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bar-list > li,
+.bar-list .bar-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--mx-space-2);
+}
+
+.bar-list .bar-row {
+    margin: 0 calc(-1 * var(--mx-space-1));
+    padding: 0.35rem var(--mx-space-1);
+    border-radius: var(--mx-radius);
+    color: inherit;
+    text-decoration: none;
+}
+
+    .bar-list a.bar-row:hover,
+    .bar-list a.bar-row:focus-visible {
+        background: var(--mx-surface-hover);
+        color: inherit;
+    }
+
+    .bar-list .bar-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .bar-list .bar-value {
+        white-space: nowrap;
+    }
+
+        .bar-list .bar-value small {
+            color: var(--mx-text-secondary);
+        }
+
+@media (min-width: 1280px) {
+    .chart-grid.chart-grid-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.chart-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mx-space-2);
+    margin-bottom: var(--mx-space-3);
+}
+
+    .chart-card .chart-card-head h2 {
+        margin: 0;
+    }
+
+.chart-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mx-space-2);
+}
+
+.chart-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--mx-space-2);
+}
+
+    .chart-figure strong {
+        font-size: var(--mx-fs-hero);
+        line-height: 1;
+    }
+
+.stack-bar {
+    display: flex;
+    height: 0.875rem;
+    margin: var(--mx-space-3) 0 var(--mx-space-2);
+    border-radius: 999px;
+    background: var(--mx-tone-neutral-bg);
+    overflow: hidden;
+}
+
+    .stack-bar i {
+        display: block;
+        height: 100%;
+    }
+
+.stack-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mx-space-1) var(--mx-space-4);
+    margin: 0;
+    color: var(--mx-text-secondary);
+    font-size: var(--mx-fs-helper);
+}
+
+    .stack-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--mx-space-1);
+    }
+
+    .stack-legend strong {
+        color: var(--mx-text-primary);
+    }
+
 /* ---- Açılır alt bölümler (adresler, telefon ve e-posta) ---- */
 .sub-section {
     margin-bottom: 0.75rem;

@@ -232,7 +232,8 @@ public sealed record CompanyDto(
     string? PreferredLanguage = null,
     string? CustomerGroup = null,
     string? SalesChannel = null,
-    string? SizeBand = null);
+    string? SizeBand = null,
+    string? CustomerClass = null);
 
 /// <summary>
 /// Sorumlu boş bırakılırsa kaydı oluşturan kullanıcı atanır. Liste alanları (durum, aşama, tip) boş bırakılırsa yeni
@@ -261,7 +262,8 @@ public sealed record SaveCompanyRequest(
     string? PreferredLanguage = null,
     string? CustomerGroup = null,
     string? SalesChannel = null,
-    string? SizeBand = null);
+    string? SizeBand = null,
+    string? CustomerClass = null);
 
 public sealed record ContactDto(
     Guid Id,

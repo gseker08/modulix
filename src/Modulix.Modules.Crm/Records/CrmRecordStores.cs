@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
@@ -49,6 +50,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         Field.ReadOnly<Company>("legacyIndustry", c => c.Industry),
         Field.ListChoice<Company>("status", CrmModule.Lists.CompanyStatus, c => c.Status, (c, v) => c.Status = v!),
         Field.ListChoice<Company>("source", CrmModule.Lists.CompanySource, c => c.Source, (c, v) => c.Source = v, required: false),
+        // Müşteri sınıfı segmentasyon politikasındaki etkin sınıflardan biridir (AppliedAsync); boş gönderilince temizlenir.
+        Field.Text<Company>("customerClass", ChoiceValueKeys.MaxLength, c => c.CustomerClass, (c, v) => c.CustomerClass = v),
         Field.ListChoice<Company>("customerGroup", CrmModule.Lists.CustomerGroup, c => c.CustomerGroup, (c, v) => c.CustomerGroup = v, required: false),
         Field.ListChoice<Company>("salesChannel", CrmModule.Lists.SalesChannel, c => c.SalesChannel, (c, v) => c.SalesChannel = v, required: false),
         Field.ListChoice<Company>("sizeBand", CrmModule.Lists.CompanySize, c => c.SizeBand, (c, v) => c.SizeBand = v, required: false),
@@ -89,6 +92,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         {
             ["status"] = async (q, v, ctx, ct) =>
                 await FilterValue.ChoiceAsync(v, CrmModule.Lists.CompanyStatus, ctx, ct) is { } status ? q.Where(c => c.Status == status) : null,
+            ["customerClass"] = async (q, v, ctx, ct) =>
+                (await SegmentationReader.ReadAsync(ctx.Data, ct)).FindClass(v) is { } found ? q.Where(c => c.CustomerClass == found.Key) : null,
             ["customerGroup"] = async (q, v, ctx, ct) =>
                 await FilterValue.ChoiceAsync(v, CrmModule.Lists.CustomerGroup, ctx, ct) is { } group ? q.Where(c => c.CustomerGroup == group) : null,
             ["salesChannel"] = async (q, v, ctx, ct) =>
@@ -103,7 +108,8 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
 
     // Liste başlıklarına göre sıralama (sort=name, sort=-name ...). Sorumlu adı üyelik tablosunda olduğundan sorumluya göre sıralama yoktur.
     protected override IReadOnlyCollection<string>? SortKeys { get; } =
-        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber", "createdAt", "-createdAt"];
+        ["name", "-name", "status", "-status", "city", "-city", "phone", "-phone", "industry", "-industry", "taxNumber", "-taxNumber",
+            "customerGroup", "-customerGroup", "customerClass", "-customerClass", "salesChannel", "-salesChannel", "createdAt", "-createdAt"];
 
     protected override IOrderedQueryable<Company> Order(IQueryable<Company> source, string? sort) => sort switch
     {
@@ -117,6 +123,14 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
         // Sektör adına göre (katalog); katalog öncesi serbest metin yalnızca kod yokken sıraya girer.
         "industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenBy(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
         "-industry" => source.OrderBy(c => (c.Party.Industry!.Name ?? c.Industry) == null).ThenByDescending(c => c.Party.Industry!.Name ?? c.Industry).ThenBy(c => c.Party.Name),
+        // Seçim listesi alanları saklanan anahtara göre sıralanır.
+        // Sınıf anahtarları oluşturma sırasıyla üretilir: anahtara göre sıralama tanım sırasını verir.
+        "customerClass" => source.OrderBy(c => c.CustomerClass == null).ThenBy(c => c.CustomerClass).ThenBy(c => c.Party.Name),
+        "-customerClass" => source.OrderBy(c => c.CustomerClass == null).ThenByDescending(c => c.CustomerClass).ThenBy(c => c.Party.Name),
+        "customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenBy(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "-customerGroup" => source.OrderBy(c => c.CustomerGroup == null).ThenByDescending(c => c.CustomerGroup).ThenBy(c => c.Party.Name),
+        "salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenBy(c => c.SalesChannel).ThenBy(c => c.Party.Name),
+        "-salesChannel" => source.OrderBy(c => c.SalesChannel == null).ThenByDescending(c => c.SalesChannel).ThenBy(c => c.Party.Name),
         "taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenBy(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "-taxNumber" => source.OrderBy(c => c.Party.TaxNumber == null).ThenByDescending(c => c.Party.TaxNumber).ThenBy(c => c.Party.Name),
         "createdAt" => source.OrderBy(c => c.CreatedAt).ThenBy(c => c.Party.Name),
@@ -196,6 +210,7 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
     protected override async Task AppliedAsync(Company entity, JsonObject values, CancellationToken cancellationToken)
     {
         await ResolveIndustryAsync(entity, values, cancellationToken);
+        await ResolveCustomerClassAsync(entity, values, cancellationToken);
         await EnsureTaxNumberFormatAsync(entity, cancellationToken);
         if (entity.Party.TaxNumber is { } number
             && await Context.Data.Set<Party>().AnyAsync(p => p.TaxNumber == number && p.Id != entity.PartyId, cancellationToken))
@@ -206,6 +221,25 @@ internal sealed partial class CompanyRecordStore(CrmStoreContext context) : CrmR
 
         // Eski telefon/e-posta/şehir/adres alanları yapılandırılmış ana kayıtlara yansır (ADR-0012).
         await LegacyContactSync.FromCompanyAsync(Context.Data, entity, cancellationToken);
+    }
+
+    // Yeni yazılan sınıf etkin olmalıdır; pasif sınıf yalnızca kayıtta zaten varsa kalabilir.
+    private async Task ResolveCustomerClassAsync(Company entity, JsonObject values, CancellationToken cancellationToken)
+    {
+        if (!values.ContainsKey("customerClass") || entity.CustomerClass is not { } written)
+        {
+            return;
+        }
+
+        var found = (await SegmentationReader.ReadAsync(Context.Data, cancellationToken)).FindClass(written);
+        var stored = await Context.Data.Set<Company>().AsNoTracking().Where(c => c.Id == entity.Id).Select(c => c.CustomerClass).SingleOrDefaultAsync(cancellationToken);
+        if (found is null || (!found.Active && stored != found.Key))
+        {
+            throw new RecordValidationException([new RecordFieldError(
+                "customerClass", found is null ? ServerMessages.Validation.NotInList : ServerMessages.Validation.Retired)]);
+        }
+
+        entity.CustomerClass = found.Key;
     }
 
     /// <summary>

@@ -35,6 +35,7 @@ public static class CrmForms
             new("tags", "Etiketler", "temel", 4),
             new("industry", "Sektör", "segmentasyon", 3),
             new("customerGroup", "Müşteri grubu", "segmentasyon", 3),
+            new("customerClass", "Müşteri sınıfı", "segmentasyon", 3),
             new("salesChannel", "Satış kanalı", "segmentasyon", 3),
             new("sizeBand", "Büyüklük", "segmentasyon", 3),
             new("website", "Web sitesi", "iletisim", 6),

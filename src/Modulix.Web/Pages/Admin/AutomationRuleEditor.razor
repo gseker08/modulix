@@ -470,6 +470,26 @@
                                                         <small class="text-muted d-block">@Texts.Get("admin.automationEditor.templateEmpty")</small>
                                                     }
                                                 }
+                                                else if (step.Action == JourneyRuleLinks.SendAction && p.Name == "contentId" && contents is not null)
+                                                {
+                                                    @* Yolculuk iletisi: içerik, kampanya içeriklerinden seçilir (kimlik elle yazılmaz); yayında sunucu yine denetler. *@
+                                                    <select class="form-select" aria-label="@p.Label" value="@step.ValueText(p.Name)" @onchange="e => step.SetValue(p.Name, p.Type, e.Value?.ToString())">
+                                                        <option value="">@Texts.Get("common.choose")</option>
+                                                        @if (!string.IsNullOrEmpty(step.ValueText(p.Name)) && contents.All(c => !string.Equals(c.Id, step.ValueText(p.Name), StringComparison.OrdinalIgnoreCase)))
+                                                        {
+                                                            <option value="@step.ValueText(p.Name)">@Texts.Get("admin.automationEditor.contentNotAvailable", step.ValueText(p.Name))</option>
+                                                        }
+
+                                                        @foreach (var content in contents)
+                                                        {
+                                                            <option value="@content.Id">@content.Label</option>
+                                                        }
+                                                    </select>
+                                                    @if (contents.Count == 0)
+                                                    {
+                                                        <small class="text-muted d-block">@Texts.Get("admin.automationEditor.contentEmpty")</small>
+                                                    }
+                                                }
                                                 else if (p.Options.Count > 0)
                                                 {
                                                     <select class="form-select" aria-label="@p.Label" value="@step.ValueText(p.Name)" @onchange="e => step.SetValue(p.Name, p.Type, e.Value?.ToString())">
@@ -649,6 +669,12 @@
 
         // "Şablonla e-posta gönder" aksiyonunun şablon seçicisi (en iyi çaba: izin yoksa ya da alınamazsa metin girişi kalır).
         templates = (await Api.GetAsync<List<TemplateDto>>("/api/templates")).Value;
+
+        // "Yolculuk iletisi gönder" aksiyonunun içerik seçicisi (en iyi çaba: aksiyon bu firmada yoksa çağrı yapılmaz; izin yoksa ya da alınamazsa metin girişi kalır).
+        if (catalogResult.Value.Actions.Any(a => a.Key == JourneyRuleLinks.SendAction))
+        {
+            contents = await LoadContentsAsync();
+        }
 
         catalog = catalogResult.Value;
 
@@ -1000,8 +1026,24 @@
 
     // Tuval, formun o anki (kaydedilmemiş) halini çizer: taslağı sunucuya göndermeden yerel olarak okunur.
     private IReadOnlyList<FlowNode> LiveFlow() =>
-        AutomationFlow.Build(JsonSerializer.SerializeToElement(definition.Build()), entity, catalog?.Actions ?? [],
-            templates?.ToDictionary(t => t.Id.ToString(), t => t.Name, StringComparer.OrdinalIgnoreCase));
+        AutomationFlow.Build(JsonSerializer.SerializeToElement(definition.Build()), entity, catalog?.Actions ?? [], ValueNames());
+
+    // Tuvalde kimlik yerine ad görünen değerler: e-posta şablonları ve yolculuk iletisinin kampanya içerikleri (kimlikler tekildir, çakışmaz).
+    private Dictionary<string, string> ValueNames()
+    {
+        Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (TemplateDto template in templates ?? [])
+        {
+            names[template.Id.ToString()] = template.Name;
+        }
+
+        foreach (JourneyContentChoice content in contents ?? [])
+        {
+            names[content.Id] = content.Label;
+        }
+
+        return names;
+    }
 
     private const string ApprovalRequestAction = "core.approval.request";
 
@@ -1012,6 +1054,20 @@
     private string TemplateName(string id) => templates?.FirstOrDefault(t => t.Id.ToString() == id)?.Name ?? id;
 
     private List<ApprovalDefinitionDto>? processes;
+
+    private IReadOnlyList<JourneyContentChoice>? contents;
+
+    private async Task<IReadOnlyList<JourneyContentChoice>?> LoadContentsAsync()
+    {
+        var list = await Api.GetAsync<PagedResult<CampaignContentDto>>($"/api/marketing/campaign-contents?pageSize={JourneyRuleLinks.MaxContentChoices}");
+        if (list.Value is not { } page)
+        {
+            return null;
+        }
+
+        var campaigns = (await Api.GetAsync<PagedResult<CampaignDto>>($"/api/marketing/campaigns?pageSize={JourneyRuleLinks.MaxContentChoices}")).Value?.Items ?? [];
+        return JourneyRuleLinks.ContentChoices(page.Items, campaigns);
+    }
 
     private int insertions;
 

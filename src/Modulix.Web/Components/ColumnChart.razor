@@ -1,32 +1,61 @@
 @using System.Globalization
-@* Dikey sütun grafik: en büyük değere göre ölçeklenir, tek renktir; son sütun güncel dönemdir ve tam tonda çizilir. Her sütunda değer etiketi vardır. *@
+@* Dikey sütun grafik: en büyük değere göre ölçeklenir, tek renktir; son sütun güncel dönemdir ve tam tonda çizilir. Her sütunda değer etiketi vardır.
+   Dense (çok dilimli rapor serisi): bütün sütunlar tam tonda, sıfır dilim ince çizgi, eksen etiketi seyrelir, sığmazsa yatay kayar.
+   Item.Href verilirse sütun bağlantıdır. *@
 @{
     var max = Items.Count == 0 ? 0 : Items.Max(i => i.Value);
+    var linked = Items.Any(i => i.Href is not null);
+    // Dar sütunda değer etiketi üst üste biner; değer ipucunda ve erişilebilir adda kalır.
+    var showValues = !Dense || Items.Count <= 31;
+    var step = Dense ? Math.Max(1, (int)Math.Ceiling(Items.Count / 10d)) : 1;
 }
-<div class="column-chart" role="img" aria-label="@Title">
-    @for (var i = 0; i < Items.Count; i++)
-    {
-        var item = Items[i];
-        // Üstteki değer etiketine yer kalsın diye en yüksek sütun %82'de biter; değeri olan sütun görünür kalır.
-        var height = max > 0 && item.Value > 0 ? Math.Max(2m, item.Value / max * 82m) : 0m;
-        <div class="column-chart-col @(i == Items.Count - 1 ? "current" : null)" title="@item.Title: @item.Display">
-            <span>@item.Display</span>
-            <i style="height:@height.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
-        </div>
-    }
-</div>
-<div class="column-chart-axis" aria-hidden="true">
-    @foreach (var item in Items)
-    {
-        <span>@item.Label</span>
-    }
+<div class="@(Dense ? "column-chart-scroll" : null)">
+    <div class="column-chart @(Dense ? "dense" : null)" role="@(linked ? "group" : "img")" aria-label="@Title">
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var item = Items[i];
+            // Üstteki değer etiketine yer kalsın diye en yüksek sütun %82'de biter; değeri olan sütun görünür kalır.
+            var height = max > 0 && item.Value > 0 ? Math.Max(2m, item.Value / max * 82m) : 0m;
+            var classes = $"column-chart-col{(!Dense && i == Items.Count - 1 ? " current" : null)}{(Dense && item.Value == 0 ? " zero" : null)}";
+            var tip = $"{item.Title}: {item.Display}";
+            if (item.Href is { } href)
+            {
+                <a class="@classes" href="@href" title="@tip" aria-label="@tip">
+                    @if (showValues && !(Dense && item.Value == 0))
+                    {
+                        <span>@item.Display</span>
+                    }
+                    <i style="height:@height.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+                </a>
+            }
+            else
+            {
+                <div class="@classes" title="@tip">
+                    @if (showValues && !(Dense && item.Value == 0))
+                    {
+                        <span>@item.Display</span>
+                    }
+                    <i style="height:@height.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+                </div>
+            }
+        }
+    </div>
+    <div class="column-chart-axis @(Dense ? "dense" : null)" aria-hidden="true">
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            <span>@(i % step == 0 ? Items[i].Label : string.Empty)</span>
+        }
+    </div>
 </div>
 
 @code {
-    /// <summary><paramref name="Label"/> eksende kısa ad, <paramref name="Title"/> ipucundaki tam ad.</summary>
-    public sealed record Item(string Label, string Title, decimal Value, string Display);
+    /// <summary><paramref name="Label"/> eksende kısa ad, <paramref name="Title"/> ipucundaki tam ad, <paramref name="Href"/> sütunun açtığı liste.</summary>
+    public sealed record Item(string Label, string Title, decimal Value, string Display, string? Href = null);
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Çok dilimli rapor serisi görünümü.</summary>
+    [Parameter] public bool Dense { get; set; }
 }

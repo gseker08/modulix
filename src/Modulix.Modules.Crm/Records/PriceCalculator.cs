@@ -62,10 +62,18 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
         // 2) Fiyat seçimi: yalnızca yayımlanmış, para birimi uyumlu ve kapsamı eşleşen listeler.
         var segment = string.IsNullOrWhiteSpace(request.Segment) ? null : request.Segment.Trim();
 
-        // İstekte grup yoksa firmanın müşteri grubu kullanılır (tenant süzgeci sorguda geçerlidir). Açık liste seçiliyken gerekmez.
+        // Fiyatı belirleyen alan segmentasyon ayarındandır (varsayılan müşteri grubu). İstekte değer yoksa firmanın o alandaki değeri
+        // kullanılır (tenant süzgeci sorguda geçerlidir); açık liste seçiliyken gerekmez.
+        var pricingField = (await SegmentationReader.ReadAsync(data, cancellationToken)).PricingField;
         if (segment is null && request.PriceListId is null && request.CompanyId is { } companyId)
         {
-            segment = await data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId).Select(c => c.CustomerGroup).SingleOrDefaultAsync(cancellationToken);
+            var company = data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId);
+            segment = await (pricingField switch
+            {
+                SegmentationRules.FieldCustomerClass => company.Select(c => c.CustomerClass),
+                SegmentationRules.FieldSalesChannel => company.Select(c => c.SalesChannel),
+                _ => company.Select(c => c.CustomerGroup),
+            }).SingleOrDefaultAsync(cancellationToken);
         }
 
         var lists = await data.Set<PriceList>().AsNoTracking()
@@ -73,7 +81,8 @@ internal sealed class PriceCalculator(IModuleData data, IExchangeRateReader rate
                 && (l.Id == request.PriceListId
                     || l.Scope == PricingRules.ScopeDefault
                     || (l.Scope == PricingRules.ScopeCustomer && request.CompanyId != null && l.CompanyId == request.CompanyId)
-                    || (l.Scope == PricingRules.ScopeSegment && segment != null && l.Segment == segment)))
+                    || (l.Scope == PricingRules.ScopeSegment && segment != null && l.Segment == segment
+                        && (l.SegmentField ?? SegmentationRules.FieldCustomerGroup) == pricingField)))
             .ToListAsync(cancellationToken);
         var listIds = lists.Select(l => l.Id).ToList();
         var items = await data.Set<PriceListItem>().AsNoTracking()

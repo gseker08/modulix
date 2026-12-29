@@ -280,7 +280,7 @@ public sealed record ReportMetaDto(DateOnly From, DateOnly To, string Granularit
 /// <param name="DrillDown">Aynı sayıyı veren talep listesi süzgeci (sorgu dizesi); <c>/api/support/tickets?</c> ve çalışma alanı sayfasıyla kullanılır.</param>
 public sealed record ReportCountDto(string Key, int Count, string DrillDown);
 
-public sealed record ReportSeriesPointDto(DateOnly Bucket, int Created);
+public sealed record ReportSeriesPointDto(DateOnly Bucket, int Created, string DrillDown = "");
 
 public sealed record ReportVolumeDto(
     int Total, IReadOnlyList<ReportSeriesPointDto> Series, IReadOnlyList<ReportCountDto> ByStatus, IReadOnlyList<ReportCountDto> ByType, IReadOnlyList<ReportCountDto> ByChannel,
@@ -304,8 +304,13 @@ public sealed record ReportReopenDto(int Resolved, int Reopened, double? RatePer
 public sealed record ReportCsatDto(
     int Sent, int NotSent, int Answered, double? ResponseRatePercent, double? AverageRating, IReadOnlyList<ReportCountDto> Distribution, int Low, bool SmallSample, string DrillDown);
 
+/// <summary>Seçilen dönemle aynı uzunlukta, hemen önceki dönem. Süreler takvim dakikasıdır; veri yoksa değer boştur.</summary>
+public sealed record ReportComparisonDto(
+    DateOnly PreviousFrom, DateOnly PreviousTo, int Created, double? FirstResponseMedianMinutes, double? ResolutionMedianMinutes, double? ResolutionCompliancePercent, double? AverageRating);
+
 public sealed record ReportOverviewDto(
-    ReportMetaDto Meta, ReportVolumeDto Volume, ReportBacklogDto Backlog, ReportTimesDto Times, IReadOnlyList<ReportSlaDto> Sla, ReportReopenDto Reopen, ReportCsatDto Csat);
+    ReportMetaDto Meta, ReportVolumeDto Volume, ReportBacklogDto Backlog, ReportTimesDto Times, IReadOnlyList<ReportSlaDto> Sla, ReportReopenDto Reopen, ReportCsatDto Csat,
+    ReportComparisonDto? Comparison = null);
 
 public sealed record RecurringCauseDto(string Cause, int Count, DateTimeOffset FirstAt, DateTimeOffset LastAt, IReadOnlyList<ReportCountDto> Categories, IReadOnlyList<Guid> TicketIds, string DrillDown);
 

@@ -90,6 +90,7 @@ public sealed class CrmDemoPart : IDemoSeedPart
             await run.SeedBoyssCatalogAsync();
             await run.SeedBoyssPricingAsync();
             await run.SeedBoyssDirectoryAsync();
+            await run.SeedBoyssSegmentationAsync();
             await run.SeedBoyssLeadsAsync();
             await run.SeedBoyssOpportunitiesAsync();
             await run.SeedBoyssActivitiesAsync();
@@ -103,6 +104,7 @@ public sealed class CrmDemoPart : IDemoSeedPart
         await run.SeedCatalogAsync();
         await run.SeedPricingAsync();
         await run.SeedDirectoryAsync();
+        await run.SeedSegmentationAsync();
         await run.SeedLeadsAsync();
         await run.SeedOpportunitiesAsync();
         await run.SeedActivitiesAsync();

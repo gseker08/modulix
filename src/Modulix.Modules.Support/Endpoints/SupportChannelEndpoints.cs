@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -183,6 +184,7 @@ internal static class SupportChannelEndpoints
             var result = await service.OverviewAsync(new ReportQuery(from, to, granularity, typeKey, queueId, categoryId, priority, partyId), ct);
             return result.IsSuccess ? Results.Ok(Map<ReportOverviewDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(SupportModule.Permissions.ReportsRead);
+        reports.MapGet("/overview/export", ExportReportAsync).RequirePermission(SupportModule.Permissions.ReportsRead);
         reports.MapGet("/complaints", async (DateOnly? from, DateOnly? to, int? minOccurrences, string? typeKey, Guid? queueId, Guid? categoryId, string? priority, Guid? partyId, ISupportReports service, CancellationToken ct) =>
         {
             var result = await service.ComplaintsAsync(new ReportQuery(from, to, null, typeKey, queueId, categoryId, priority, partyId), minOccurrences, ct);
@@ -191,6 +193,30 @@ internal static class SupportChannelEndpoints
     }
 
     private const string Prefix = "/api/support";
+
+    /// <summary>
+    /// Rapor özetinin CSV'si: ekrandaki sorguyla aynı hesap (aynı izin ve veri kapsamı), yalnızca toplu değerler; talep ya da kişi bilgisi yoktur.
+    /// Çıkış denetim kaydına yazılır.
+    /// </summary>
+    private static async Task<IResult> ExportReportAsync(
+        HttpRequest http, DateOnly? from, DateOnly? to, string? granularity, string? typeKey, Guid? queueId, Guid? categoryId, string? priority, Guid? partyId,
+        ISupportReports service, IRecordExportAudit exportAudit, CancellationToken ct)
+    {
+        var result = await service.OverviewAsync(new ReportQuery(from, to, granularity, typeKey, queueId, categoryId, priority, partyId), ct);
+        if (!result.IsSuccess)
+        {
+            return RecordProblems.ToProblem(result.Error!);
+        }
+
+        var report = result.Value!;
+        var filters = RecordRequests.FiltersFrom(http) ?? new Dictionary<string, string>();
+        await exportAudit.RecordAsync(
+            SupportModule.Entities.Ticket, report.Meta.TicketCount, filters,
+            new JsonObject { ["report"] = "overview", ["truncated"] = report.Meta.Truncated }, ct);
+
+        var csv = ReportCsv.Write(report);
+        return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", "destek-raporu.csv");
+    }
 
     /// <summary>
     /// CSV dışa aktarma. Kayıt boru hattından okunur (izin ve veri kapsamı liste ekranıyla aynı); mesaj gövdesi, iç not ve çözüm notu sütunu yoktur.
