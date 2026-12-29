@@ -80,6 +80,17 @@ public class CustomerClassificationJobTests(ModulixApiFactory factory) : IClassF
         Assert.Null(await RunAsync(s.TenantId));
         Assert.Equal((classified.Version, audits), ((await CardAsync(admin, company.Id)).Version, await AuditCountAsync(admin)));
 
+        // Ertesi gün iş yeniden hesaplar; sınıf değişmediyse firmaya yazmaz.
+        using (var scope = factory.OpenScope(s.TenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+            Assert.Equal(1, await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [crm].[SegmentationPolicies] SET [LastRunAt] = {DateTimeOffset.UtcNow.AddDays(-1)} WHERE [TenantId] = {s.TenantId}"));
+        }
+
+        Assert.Equal(0, (await RunAsync(s.TenantId))!.Updated);
+        Assert.Equal((classified.Version, audits), ((await CardAsync(admin, company.Id)).Version, await AuditCountAsync(admin)));
+
         // Ayar kaydedilince son hesap boşalır; eşiğe eşit ciro o sınıfa girer.
         var current = await SettingAsync(admin);
         var saved = await SaveAsync(admin, SegmentationMethods.FixedAmount,
@@ -132,7 +143,7 @@ public class CustomerClassificationJobTests(ModulixApiFactory factory) : IClassF
             (await admin.PostAsJsonAsync(Companies, new SaveCompanyRequest("Yeni", CustomerClass: a))).StatusCode);
 
         // Boş ve aynı değer hata değildir; saklanan sınıf korunur.
-        foreach (var value in new[] { null, c })
+        foreach (var value in new[] { null, "", c })
         {
             var kept = await admin.PutAsJsonAsync($"{Companies}/{target.Id}", new SaveCompanyRequest("Hedef", CustomerClass: value, Version: target.Version));
             Assert.True(kept.StatusCode == HttpStatusCode.OK, await kept.Content.ReadAsStringAsync());
@@ -321,6 +332,47 @@ public class CustomerClassificationJobTests(ModulixApiFactory factory) : IClassF
         Assert.Contains(log.Items.First().Changes, c => c.Field == "customerClass");
     }
 
+    [Fact]
+    public async Task Only_wins_inside_the_selected_period_count()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var firstDay = await CompanyAsync(admin, "Dönemin ilk günü");
+        var dayBefore = await CompanyAsync(admin, "Dönemden bir gün önce");
+        var lost = await CompanyAsync(admin, "Kaybedilen");
+        await CloseDateAsync(s.TenantId, await WonAsync(admin, firstDay.Id, 100m), Today.AddMonths(-3).AddDays(1));
+        await CloseDateAsync(s.TenantId, await WonAsync(admin, dayBefore.Id, 100m), Today.AddMonths(-3));
+        var opportunity = await PostAsync<OpportunityDto>(admin, Opportunities,
+            new SaveOpportunityRequest("Kayıp", lost.Id, Amount: 1_000_000m));
+        var closed = await admin.PostAsJsonAsync($"{Opportunities}/{opportunity.Id}/lose", new LoseOpportunityRequestDto(opportunity.Version, "Price"));
+        Assert.True(closed.IsSuccessStatusCode, await closed.Content.ReadAsStringAsync());
+        var setting = await SaveAsync(admin, SegmentationMethods.FixedAmount, Amounts(1000m, 50m), period: 3);
+
+        Assert.Equal(1, (await RunAsync(s.TenantId))!.Updated);
+
+        Assert.Equal<IEnumerable<string?>>([setting.Classes[1].Key, null, null], await ClassesAsync(admin, firstDay, dayBefore, lost));
+    }
+
+    [Fact]
+    public async Task Revenue_is_converted_to_the_company_currency()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var currency = (await admin.GetFromJsonAsync<SettingsResponse>("/api/settings"))!.Settings.Single(x => x.Key == "core.regional.currency");
+        var changed = await admin.PutAsJsonAsync("/api/settings", new SaveSettingsRequest(
+            new Dictionary<string, SettingWriteDto> { [currency.Key] = new("USD", currency.Version) }));
+        Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+        await RateAsync(admin, "USD", 40m);
+        var company = await CompanyAsync(admin, "Liralı satış");
+        await WonAsync(admin, company.Id, 4000m); // 100 USD
+        var setting = await SaveAsync(admin, SegmentationMethods.FixedAmount, Amounts(1000m, 100m));
+
+        var run = await RunAsync(s.TenantId);
+
+        Assert.Equal((1, 0), (run!.Updated, run.Skipped));
+        Assert.Equal(setting.Classes[1].Key, (await CardAsync(admin, company.Id)).CustomerClass);
+    }
+
     private static CustomerClassDto[] Shares() =>
         [new(null, "A", SharePercent: 80m), new(null, "B", SharePercent: 95m), new(null, "C", SharePercent: 100m)];
 
@@ -339,10 +391,10 @@ public class CustomerClassificationJobTests(ModulixApiFactory factory) : IClassF
     }
 
     private static async Task<SegmentationSettingsDto> SaveAsync(
-        HttpClient client, string method, IReadOnlyList<CustomerClassDto> classes, long? version = null, string? unclassified = null)
+        HttpClient client, string method, IReadOnlyList<CustomerClassDto> classes, long? version = null, string? unclassified = null, int period = 12)
     {
         var response = await client.PutAsJsonAsync(Url, new SaveSegmentationRequest(
-            SegmentationFields.CustomerGroup, classes, version, method, 12, unclassified));
+            SegmentationFields.CustomerGroup, classes, version, method, period, unclassified));
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<SegmentationSettingsDto>())!;
     }

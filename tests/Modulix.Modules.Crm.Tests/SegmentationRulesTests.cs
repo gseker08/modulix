@@ -14,6 +14,12 @@ public class SegmentationRulesTests
     }
 
     [Theory]
+    [InlineData(SegmentationRules.MethodTurnoverShare)]
+    [InlineData(SegmentationRules.MethodFixedAmount)]
+    public void Automatic_method_requires_classes(string method) =>
+        Assert.NotNull(SegmentationRecordStore.Check([], SegmentationRules.FieldCustomerGroup, method));
+
+    [Theory]
     [InlineData("A", "")]
     [InlineData("A", "a")]
     [InlineData("İnci", "inci")]
