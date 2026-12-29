@@ -19,6 +19,7 @@ using Modulix.Modules.Crm.Pricing;
 using Modulix.Modules.Crm.Quotes;
 using Modulix.Modules.Crm.Records;
 using Modulix.Modules.Crm.Reporting;
+using Modulix.Modules.Crm.Segmentation;
 using Modulix.Modules.Crm.Sequences;
 
 namespace Modulix.Modules.Crm;
@@ -1354,7 +1355,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         },
         new(Entities.SegmentationPolicy, "Segmentasyon ayarı (CRM)", Modulix.Shared.Access.CoreAccess.ManageSettings, new Dictionary<string, string>
         {
-            ["pricingField"] = "Fiyatı belirleyen alan", ["classes"] = "Müşteri sınıfları",
+            ["pricingField"] = "Fiyatı belirleyen alan", ["classes"] = "Müşteri sınıfları", ["classMethod"] = "Sınıf yöntemi",
+            ["periodMonths"] = "Dönem (ay)", ["unclassifiedMode"] = "Satışı olmayan firma", ["lastRunAt"] = "Son hesap zamanı",
+            ["lastRunSkippedCount"] = "Atlanan fırsat sayısı",
         }),
         new(Entities.SurchargeRule, "Ek ücret kuralı (CRM)", Permissions.PricesRead, new Dictionary<string, string>
         {
@@ -1589,6 +1592,8 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         // Eski teklif PDF'lerini ortak dosya deposuna kopyalar (ADR-0040); geçicidir, içerik sütunu düşürülürken kaldırılır.
         ModuleJobDefinition.For<QuoteDocumentMove>(QuoteDocumentMove.JobKey, TimeSpan.FromSeconds(300), QuoteDocumentMove.Identity),
         ModuleJobDefinition.For<LeadScoreJob>(LeadScoreJob.JobKey, TimeSpan.FromMinutes(5), LeadScoreJob.Identity),
+        ModuleJobDefinition.For<CustomerClassificationJob>(CustomerClassificationJob.JobKey, TimeSpan.FromHours(1), CustomerClassificationJob.Identity)
+            with { BusyInterval = TimeSpan.FromSeconds(30) },
         ModuleJobDefinition.For<DuplicateScanCleanupJob>(DuplicateScanCleanupJob.JobKey, TimeSpan.FromHours(24), DuplicateScanCleanupJob.Identity),
         ModuleJobDefinition.For<EmailBccCleanupJob>(EmailBccCleanupJob.JobKey, TimeSpan.FromHours(1), EmailBccCleanupJob.Identity),
         // CRM aktivitelerini bağlı Google ve Outlook takvimlerine yazar; firma açtıysa takvimdeki değişikliği sahibin yetkisiyle aktiviteye döndürür.
@@ -1700,6 +1705,12 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
             [DomainEventTypes.RecordDeleted],
             [Entities.LeadScoreRule],
             [Permissions.LeadsRead, Permissions.LeadsUpdate, Permissions.LeadsAssign]),
+        // Otomatik müşteri sınıfı işinin sistem kimliği: olay işlemez. Firmaları okur ve sınıfı değişeni kayıt boru hattından yazar.
+        EventSubscription.For<CustomerClassificationJobAnchor>(
+            CustomerClassificationJob.Identity,
+            [DomainEventTypes.RecordDeleted],
+            [Entities.SegmentationPolicy],
+            [Permissions.CompaniesRead, Permissions.CompaniesWrite]),
         // Toplu mükerrer taraması temizleme işinin (ADR-0013 eki, dilim 2) sistem kimliği: olay işlemez. Yalnızca eski tarama sonuçlarını siler;
         // kayıt boru hattına girmeyen salt sistem tablosunda çalıştığı için kayıt izni gerekmez, çapa yalnızca kimliği tanımlar.
         EventSubscription.For<DuplicateScanCleanupJobAnchor>(
@@ -1814,6 +1825,9 @@ public sealed class CrmModule : IModule, IModuleEndpoints, IModulePublicEndpoint
         services.AddScoped<QuoteDelivery>();
         services.AddScoped<Modulix.Modules.Crm.Reporting.ISalesReportingPolicyProvider, SalesReportingPolicyProvider>();
         services.AddScoped<LeadScoreJob>();
+        services.AddScoped<CustomerClassWriteSlot>();
+        services.AddScoped<CustomerClassificationJob>();
+        services.AddScoped<CustomerClassificationJobAnchor>();
         services.AddScoped<LeadScoreJobAnchor>();
         services.AddScoped<DuplicateScanCleaner>();
         services.AddScoped<IPendingWorkProvider, BulkDeletePendingProvider>();

@@ -844,8 +844,18 @@ public sealed class RecordPipeline(
     // Özel alanı olan türde etkin alan tanımları; diğerlerinde boş (veritabanına gidilmez).
     private static readonly IReadOnlySet<string> NoRequired = new HashSet<string>();
 
-    private async Task<IReadOnlySet<string>> ExtraRequiredAsync(TenantContext tenant, IRecordStore store, CancellationToken cancellationToken) =>
-        formLayouts is null ? NoRequired : await formLayouts.GetRequiredFieldsAsync(tenant, store.EntityKey, cancellationToken);
+    // Sistemin yönettiği alan, düzen zorunlu kılsa da istenmez (IRecordStore.SystemManagedFieldsAsync).
+    private async Task<IReadOnlySet<string>> ExtraRequiredAsync(TenantContext tenant, IRecordStore store, CancellationToken cancellationToken)
+    {
+        var required = formLayouts is null ? NoRequired : await formLayouts.GetRequiredFieldsAsync(tenant, store.EntityKey, cancellationToken);
+        if (required.Count == 0)
+        {
+            return required;
+        }
+
+        var managed = await store.SystemManagedFieldsAsync(cancellationToken);
+        return managed.Count == 0 ? required : required.Where(k => !managed.Contains(k)).ToHashSet(StringComparer.Ordinal);
+    }
 
     private async Task<IReadOnlyList<Customization.CustomFieldInfo>> CustomFieldsAsync(
         TenantContext tenant, IRecordStore store, CancellationToken cancellationToken) =>

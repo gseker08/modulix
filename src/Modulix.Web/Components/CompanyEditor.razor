@@ -143,6 +143,12 @@
                             </select>
                             <FieldError Field="customerGroup" Errors="errors" />
                             break;
+                        case "customerClass" when Lookups.CustomerClassAutomatic:
+                            <label class="form-label" for="customerClass">@f.Label</label>
+                            <input id="customerClass" class="form-control" readonly value="@(Lookups.Label(CrmLookups.CustomerClassList, source?.CustomerClass) is { Length: > 0 } className ? className : "—")" />
+                            <small class="text-muted">@Texts.Get("crm.company.editor.classAutomatic")</small>
+                            <FieldError Field="customerClass" Errors="errors" />
+                            break;
                         case "customerClass":
                             <label class="@f.LabelClass()" for="customerClass">@f.Label</label>
                             <select id="customerClass" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.CustomerClass">
@@ -438,7 +444,7 @@
             form.Address, form.Industry, form.Status, string.IsNullOrEmpty(form.Source) ? null : form.Source, form.Tags, form.OwnerId, CustomFieldText.ForSave(CustomFields, form.Custom),
             Kind: form.Kind, TaxOffice: form.TaxOffice, PartyId: form.Id is null ? usePartyId : null,
             PreferredLanguage: string.IsNullOrEmpty(form.PreferredLanguage) ? null : form.PreferredLanguage,
-            CustomerClass: string.IsNullOrEmpty(form.CustomerClass) ? null : form.CustomerClass,
+            CustomerClass: Lookups.CustomerClassAutomatic || string.IsNullOrEmpty(form.CustomerClass) ? null : form.CustomerClass,
             CustomerGroup: string.IsNullOrEmpty(form.CustomerGroup) ? null : form.CustomerGroup,
             SalesChannel: string.IsNullOrEmpty(form.SalesChannel) ? null : form.SalesChannel,
             SizeBand: string.IsNullOrEmpty(form.SizeBand) ? null : form.SizeBand);

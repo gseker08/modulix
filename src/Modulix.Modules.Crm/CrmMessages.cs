@@ -786,6 +786,18 @@ internal static class CrmMessages
 
         public static ServerMessage CannotDelete =>
             ServerMessage.Of("crm.server.segmentation.cannot-delete", "Segmentasyon ayarı silinemez.");
+
+        public static ServerMessage ShareLimits =>
+            ServerMessage.Of("crm.server.segmentation.share-limits", "Üst sınır yüzdeleri sırayla artmalı ve son etkin sınıfınki 100 olmalıdır.");
+
+        public static ServerMessage AmountThresholds =>
+            ServerMessage.Of("crm.server.segmentation.amount-thresholds", "Alt tutar eşikleri sırayla azalmalı ve son etkin sınıfınki 0 olmalıdır.");
+
+        public static ServerMessage Period =>
+            ServerMessage.Of("crm.server.segmentation.period", "Dönem 1 ile 120 ay arasında olmalıdır.");
+
+        public static ServerMessage ClassAutomatic =>
+            ServerMessage.Of("crm.server.segmentation.class-automatic", "Müşteri sınıfı otomatik hesaplanır; elle değiştirilemez.");
     }
 
     /// <summary>Ürün kataloğu, birim, vergi, kur, fiyat listesi, paket ve indirim politikası iletileri.</summary>

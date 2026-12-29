@@ -7,12 +7,28 @@ using Modulix.Shared.Crm;
 
 namespace Modulix.Modules.Crm.Records;
 
-/// <summary>Geçerli segmentasyon ayarı; satır yoksa varsayılan (müşteri grubu, sınıf yok).</summary>
+/// <summary>Geçerli segmentasyon ayarı; satır yoksa varsayılan (müşteri grubu, elle, sınıf yok).</summary>
 internal sealed record SegmentationState(Guid? Id, long? Version, string PricingField, IReadOnlyList<CustomerClassDefinition> Classes)
 {
+    public string ClassMethod { get; init; } = SegmentationRules.MethodManual;
+
+    public int PeriodMonths { get; init; } = SegmentationRules.DefaultPeriodMonths;
+
+    public string UnclassifiedMode { get; init; } = SegmentationRules.UnclassifiedNone;
+
+    public DateTimeOffset? LastRunAt { get; init; }
+
+    public int LastRunSkippedCount { get; init; }
+
+    /// <summary>Sınıfı sistem mi belirliyor?</summary>
+    public bool Automatic => ClassMethod != SegmentationRules.MethodManual;
+
     public CustomerClassDefinition? FindClass(string key) =>
         Classes.FirstOrDefault(c => string.Equals(c.Key, key.Trim(), StringComparison.OrdinalIgnoreCase));
 }
+
+/// <summary>Kazanılmış fırsatın ciro hesabında kullanılan alanları.</summary>
+internal sealed record WonSale(Guid CompanyId, DateOnly ClosedOn, decimal? Amount, string Currency);
 
 /// <summary>Segmentasyon ayarının ve etkisinin salt okunur sorguları (tenant süzgeci sorgularda geçerlidir).</summary>
 internal sealed class SegmentationReader(IModuleData data, IChoiceLists choiceLists)
@@ -22,13 +38,35 @@ internal sealed class SegmentationReader(IModuleData data, IChoiceLists choiceLi
         var row = await data.Set<SegmentationPolicy>().AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         return row is null
             ? new SegmentationState(null, null, SegmentationRules.FieldCustomerGroup, [])
-            : new SegmentationState(row.Id, row.Version, row.PricingField, Classes(row.ClassesJson));
+            : new SegmentationState(row.Id, row.Version, row.PricingField, Classes(row.ClassesJson))
+            {
+                ClassMethod = row.ClassMethod,
+                PeriodMonths = row.PeriodMonths,
+                UnclassifiedMode = row.UnclassifiedMode,
+                LastRunAt = row.LastRunAt,
+                LastRunSkippedCount = row.LastRunSkippedCount,
+            };
     }
 
     public static IReadOnlyList<CustomerClassDefinition> Classes(string json) =>
         JsonSerializer.Deserialize<List<CustomerClassDefinition>>(json, JsonSerializerOptions.Web) ?? [];
 
     public Task<SegmentationState> ReadAsync(CancellationToken cancellationToken) => ReadAsync(data, cancellationToken);
+
+    /// <summary>Gerçek kapanış günü aralıkta (uçlar dahil) olan Kazanıldı fırsatlar; tutar ve para birimi kazanılan değerdir (raporlardaki gibi).</summary>
+    public async Task<IReadOnlyList<WonSale>> WonSalesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        await data.Set<Opportunity>().AsNoTracking()
+            .Where(o => o.Status == Domain.OpportunityStatus.Won && o.ActualCloseDate >= from && o.ActualCloseDate <= to)
+            .Select(o => new WonSale(o.CompanyId, o.ActualCloseDate!.Value, o.WonAmount ?? o.Amount, o.WonCurrency ?? o.Currency))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>Bütün firmaların kayıttaki sınıfı, kimlik sırasıyla.</summary>
+    public async Task<IReadOnlyList<(Guid Id, string? CustomerClass)>> CompanyClassesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await data.Set<Company>().AsNoTracking()
+            .OrderBy(c => c.Id).Select(c => new { c.Id, c.CustomerClass }).ToListAsync(cancellationToken);
+        return [.. rows.Select(r => (r.Id, r.CustomerClass))];
+    }
 
     /// <summary>Her fiyat alanına bağlı yayımlı segment listesi sayısı.</summary>
     public async Task<IReadOnlyDictionary<string, int>> PublishedListCountsAsync(CancellationToken cancellationToken)

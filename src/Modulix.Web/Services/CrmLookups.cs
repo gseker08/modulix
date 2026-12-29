@@ -16,6 +16,9 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
     /// <summary>Müşteri sınıfları seçim listesi değildir (segmentasyon ayarı); ekranlar aynı yardımcıları kullansın diye liste gibi sunulur.</summary>
     public const string CustomerClassList = "crm.customer-class";
 
+    /// <summary>Müşteri sınıfı otomatik hesaplanıyorsa firma formunda salt okunur gösterilir.</summary>
+    public bool CustomerClassAutomatic { get; private set; }
+
     // Atanabilir üye listesi aktivitenin "Yeniden ata" eylemi içindir. Kapsam kayıt türüne göre (istisna ve platform tavanı dahil)
     // çözüldüğü için aktivitenin kendi türüyle sorulur; oturumdaki tek varsayılan kapsamdan çıkarım yapılmaz (ADR-0030).
     private const string AssignableEntityKey = CrmEntityKeys.Activity;
@@ -131,8 +134,9 @@ public sealed class CrmLookups(ApiClient api, SessionState session)
 
         CustomFields = (await customFields).Value ?? [];
         IReadOnlyList<ChoiceListDto> lists = (await choiceLists).Value ?? [];
-        if (segmentation is not null && (await segmentation).Value is { } options
-            && PricingLabels.FieldValues(SegmentationFields.CustomerClass, lists, options.Classes) is { } classes)
+        var options = segmentation is null ? null : (await segmentation).Value;
+        CustomerClassAutomatic = options is not null && options.ClassMethod != SegmentationMethods.Manual;
+        if (options is not null && PricingLabels.FieldValues(SegmentationFields.CustomerClass, lists, options.Classes) is { } classes)
         {
             lists = [.. lists, classes with { Key = CustomerClassList }];
         }

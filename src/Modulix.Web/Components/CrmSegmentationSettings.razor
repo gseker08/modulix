@@ -1,8 +1,9 @@
 @inject ApiClient Api
 @inject ToastService Toasts
+@inject SessionState Session
 
-@* CRM ayarlarının "Segmentasyon" sekmesi: fiyatı belirleyen alan ve müşteri sınıfları. Fiyat alanı değişiyorsa kaydetmeden önce
-   etkisi (/preview) onay penceresinde gösterilir. *@
+@* CRM ayarlarının "Segmentasyon" sekmesi: fiyatı belirleyen alan, müşteri sınıfı kuralı ve müşteri sınıfları. Fiyat alanı
+   değişiyorsa kaydetmeden önce etkisi (/preview) onay penceresinde gösterilir. *@
 @if (message is not null)
 {
     <div class="alert alert-danger" role="alert">@message</div>
@@ -20,6 +21,8 @@ else
     <form class="record-form settings-group" novalidate @onsubmit="SubmitAsync" @onsubmit:preventDefault>
         <FieldError Field="pricingField" Errors="errors" />
         <FieldError Field="classes" Errors="errors" />
+        <FieldError Field="classMethod" Errors="errors" />
+        <FieldError Field="unclassifiedMode" Errors="errors" />
 
         <FormSection Title="@Texts.Get("crm.segmentation.pricing.title")" Description="@Texts.Get("crm.segmentation.pricing.help")">
             <div class="form-grid">
@@ -39,7 +42,67 @@ else
             </div>
         </FormSection>
 
-        <FormSection Title="@Texts.Get("crm.segmentation.classes.title")" Description="@Texts.Get("crm.segmentation.classes.help")">
+        <FormSection Title="@Texts.Get("crm.segmentation.rule.title")" Description="@Texts.Get("crm.segmentation.rule.help")">
+            @if (Automatic && settings.ClassMethod == SegmentationMethods.Manual)
+            {
+                <div class="alert alert-warning" role="alert">@Texts.Get("crm.segmentation.rule.overwrite")</div>
+            }
+            @if (Automatic && !Session.IsFeatureOpen("crm.opportunities"))
+            {
+                <div class="alert alert-warning" role="alert">@Texts.Get("crm.segmentation.rule.opportunitiesClosed")</div>
+            }
+            <div class="form-grid">
+                <div>
+                    <label class="form-label" for="class-method">@Texts.Get("crm.segmentation.rule.method")</label>
+                    <select id="class-method" class="form-select" @bind="classMethod">
+                        <option value="@SegmentationMethods.Manual">@Texts.Get("crm.segmentation.method.manual")</option>
+                        <option value="@SegmentationMethods.TurnoverShare">@Texts.Get("crm.segmentation.method.share")</option>
+                        <option value="@SegmentationMethods.FixedAmount">@Texts.Get("crm.segmentation.method.amount")</option>
+                    </select>
+                </div>
+                @if (Automatic)
+                {
+                    <div>
+                        <label class="form-label" for="turnover-source">@Texts.Get("crm.segmentation.rule.source")</label>
+                        <input id="turnover-source" class="form-control" readonly value="@Texts.Get("crm.segmentation.rule.sourceWon")" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="period-months">@Texts.Get("crm.segmentation.rule.period")</label>
+                        <input id="period-months" type="number" min="1" max="120" class="form-control" @bind="periodMonths" />
+                        <small class="text-muted">@Texts.Get("crm.segmentation.rule.periodHelp")</small>
+                        <FieldError Field="periodMonths" Errors="errors" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="unclassified">@Texts.Get("crm.segmentation.rule.unclassified")</label>
+                        <select id="unclassified" class="form-select" @bind="unclassifiedMode">
+                            <option value="@SegmentationUnclassified.None">@Texts.Get("crm.segmentation.rule.unclassifiedNone")</option>
+                            <option value="@SegmentationUnclassified.Lowest">@Texts.Get("crm.segmentation.rule.unclassifiedLowest")</option>
+                        </select>
+                    </div>
+                }
+            </div>
+            @if (settings.ClassMethod != SegmentationMethods.Manual)
+            {
+                <dl class="detail-list">
+                    <div>
+                        <dt>@Texts.Get("crm.segmentation.rule.lastRun")</dt>
+                        <dd>@(settings.LastRunAt is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : Texts.Get("crm.segmentation.rule.pending"))</dd>
+                    </div>
+                    <div>
+                        <dt>@Texts.Get("crm.segmentation.rule.skipped")</dt>
+                        <dd>
+                            @(settings.LastRunAt is null ? "—" : Texts.Get("crm.segmentation.rule.skippedValue", settings.LastRunSkippedCount))
+                            @if (settings.LastRunAt is not null && settings.LastRunSkippedCount > 0)
+                            {
+                                <small class="text-muted d-block">@Texts.Get("crm.segmentation.rule.skippedKept")</small>
+                            }
+                        </dd>
+                    </div>
+                </dl>
+            }
+        </FormSection>
+
+        <FormSection Title="@Texts.Get("crm.segmentation.classes.title")" Description="@ClassesHelp">
             <Actions>
                 <button type="button" class="btn btn-tonal" @onclick="Add"><AppIcon Name="plus" Size="16" /> @Texts.Get("crm.segmentation.classes.add")</button>
             </Actions>
@@ -56,6 +119,10 @@ else
                                 <tr>
                                     <th>@Texts.Get("crm.segmentation.classes.order")</th>
                                     <th>@Texts.Get("common.field.name")</th>
+                                    @if (Automatic)
+                                    {
+                                        <th>@LimitTitle</th>
+                                    }
                                     <th>@Texts.Get("crm.segmentation.classes.active")</th>
                                     <th></th>
                                 </tr>
@@ -69,6 +136,18 @@ else
                                         <td data-label="@Texts.Get("common.field.name")">
                                             <input class="form-control" maxlength="60" aria-label="@Texts.Get("common.field.name")" @bind="row.Name" />
                                         </td>
+                                        @if (classMethod == SegmentationMethods.TurnoverShare)
+                                        {
+                                            <td data-label="@LimitTitle">
+                                                <input type="number" min="0" max="100" step="any" class="form-control" aria-label="@LimitTitle" @bind="row.SharePercent" />
+                                            </td>
+                                        }
+                                        else if (classMethod == SegmentationMethods.FixedAmount)
+                                        {
+                                            <td data-label="@LimitTitle">
+                                                <input type="number" min="0" step="any" class="form-control" aria-label="@LimitTitle" @bind="row.MinAmount" />
+                                            </td>
+                                        }
                                         <td data-label="@Texts.Get("crm.segmentation.classes.active")">
                                             <input class="form-check-input" type="checkbox" aria-label="@Texts.Get("crm.segmentation.classes.active")" @bind="row.Active" />
                                         </td>
@@ -134,6 +213,9 @@ else
     private SegmentationSettingsDto? settings;
     private SegmentationPreviewDto? preview;
     private string pricingField = SegmentationFields.CustomerGroup;
+    private string classMethod = SegmentationMethods.Manual;
+    private int periodMonths = 12;
+    private string unclassifiedMode = SegmentationUnclassified.None;
     private List<ClassRow> rows = [];
     private IReadOnlyDictionary<string, string[]>? errors;
     private string? message;
@@ -152,11 +234,30 @@ else
     private string PublishedSummary => string.Join(" · ", Fields.Select(f =>
         Texts.Get("crm.segmentation.pricing.publishedItem", PricingLabels.FieldLabel(f), settings?.PublishedLists.GetValueOrDefault(f) ?? 0)));
 
+    private bool Automatic => classMethod != SegmentationMethods.Manual;
+
+    private string LimitTitle => classMethod == SegmentationMethods.FixedAmount
+        ? Texts.Get("crm.segmentation.classes.minAmount", settings?.Currency ?? "")
+        : Texts.Get("crm.segmentation.classes.sharePercent");
+
+    private string ClassesHelp => Texts.Get(classMethod switch
+    {
+        SegmentationMethods.TurnoverShare => "crm.segmentation.classes.helpShare",
+        SegmentationMethods.FixedAmount => "crm.segmentation.classes.helpAmount",
+        _ => "crm.segmentation.classes.help",
+    });
+
     private void Apply(SegmentationSettingsDto loaded)
     {
         settings = loaded;
         pricingField = loaded.PricingField;
-        rows = [.. loaded.Classes.Select(c => new ClassRow { Key = c.Key, Name = c.Name, Active = c.Active })];
+        classMethod = loaded.ClassMethod;
+        periodMonths = loaded.PeriodMonths;
+        unclassifiedMode = loaded.UnclassifiedMode;
+        rows = [.. loaded.Classes.Select(c => new ClassRow
+        {
+            Key = c.Key, Name = c.Name, Active = c.Active, SharePercent = c.SharePercent, MinAmount = c.MinAmount,
+        })];
     }
 
     private void Add() => rows.Add(new ClassRow { Active = true });
@@ -181,8 +282,15 @@ else
     private async Task SaveAsync()
     {
         busy = true;
-        var result = await Api.PutAsync<SegmentationSettingsDto>(Url, new SaveSegmentationRequest(
-            pricingField, [.. rows.Select(r => new CustomerClassDto(r.Key, r.Name, r.Active))], settings!.Version));
+        var result = await PutAsync(settings!.Version);
+        if (result.Status == System.Net.HttpStatusCode.Conflict
+            && (await Api.GetAsync<SegmentationSettingsDto>(Url)).Value is { } current && SameRule(settings, current))
+        {
+            // Yalnız sınıflandırma işi son hesap bilgisini yazmış: girdiler korunarak yeni sürümle bir kez daha denenir.
+            settings = current;
+            result = await PutAsync(current.Version);
+        }
+
         busy = false;
         preview = null;
         errors = result.FieldErrors;
@@ -194,6 +302,14 @@ else
         }
     }
 
+    private Task<ApiResult<SegmentationSettingsDto>> PutAsync(long? version) => Api.PutAsync<SegmentationSettingsDto>(Url, new SaveSegmentationRequest(
+        pricingField, [.. rows.Select(r => new CustomerClassDto(r.Key, r.Name, r.Active, r.SharePercent, r.MinAmount))], version,
+        classMethod, periodMonths, unclassifiedMode));
+
+    private static bool SameRule(SegmentationSettingsDto loaded, SegmentationSettingsDto current) =>
+        loaded.PricingField == current.PricingField && loaded.ClassMethod == current.ClassMethod && loaded.PeriodMonths == current.PeriodMonths
+        && loaded.UnclassifiedMode == current.UnclassifiedMode && loaded.Classes.SequenceEqual(current.Classes);
+
     private sealed class ClassRow
     {
         public string? Key { get; init; }
@@ -201,5 +317,9 @@ else
         public string Name { get; set; } = string.Empty;
 
         public bool Active { get; set; }
+
+        public decimal? SharePercent { get; set; }
+
+        public decimal? MinAmount { get; set; }
     }
 }

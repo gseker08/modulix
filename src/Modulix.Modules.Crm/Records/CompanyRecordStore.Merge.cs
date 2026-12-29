@@ -69,7 +69,10 @@ internal sealed partial class CompanyRecordStore
         // Alan seçimleri: varsayılan hedef; "source" seçilen alan kaynaktan yazılır. Vergi no hedefe geçerken kaynağınki boşaltılır
         // (kaynak aynı işlemde silinir; benzersizlik hedef için korunur).
         var sharedBefore = SharedState(target);
-        foreach (var field in AllFields.Where(f => f.Name != "partyId" && choices.GetValueOrDefault(f.Name) == MergeRequest.FromSource))
+        // Otomatik yöntemde müşteri sınıfı elle taşınmaz: hedefinki kalır, iş yeniden hesaplar (seçim hata vermez).
+        var automaticClass = (await SegmentationReader.ReadAsync(data, cancellationToken)).Automatic;
+        foreach (var field in AllFields.Where(f => f.Name != "partyId" && !(automaticClass && f.Name == "customerClass")
+            && choices.GetValueOrDefault(f.Name) == MergeRequest.FromSource))
         {
             field.Write(target, field.Parse(field.Read(source)).Value);
         }
