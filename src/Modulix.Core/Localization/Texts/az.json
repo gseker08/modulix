@@ -16904,6 +16904,7 @@
   "orders.server.delivery.line-missing": "Çatdırılmadakı sətirlərdən biri bu çatdırılmada yoxdur.",
   "marketing.server.response.note-too-long": "Qeyd ən çox {0} simvol ola bilər.",
   "marketing.server.segment.code-exists": "Bu kodlu seqment artıq mövcuddur.",
+  "marketing.server.campaign.copy-too-many": "Tapşırıq, tədbir və ya hədəf auditoriya girişi {0} qeydi aşdığı üçün kampaniya köçürülə bilməz.",
   "marketing.server.campaign.code-exists": "Bu kodlu kampaniya artıq mövcuddur.",
   "marketing.server.campaign.template-blocked": "Şablon kampaniyada bu əməliyyat aparıla bilməz.",
   "marketing.server.campaign.template-has-history": "Dondurulmuş auditoriyası, icrası, cavabı, paylanmış fəaliyyəti və ya bağlı potensial müştərisi və ya satış imkanı olan kampaniya şablon edilə bilməz.",

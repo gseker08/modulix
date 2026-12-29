@@ -38,6 +38,9 @@ internal static class MarketingMessages
         public static ServerMessage TemplateHasHistory =>
             ServerMessage.Of("marketing.server.campaign.template-has-history", "Dondurulmuş kitlesi, çalıştırması, yanıtı, dağıtılmış etkinliği ya da bağlı müşteri adayı veya fırsatı olan kampanya şablon yapılamaz.");
 
+        public static ServerMessage CopyTooMany(string max) =>
+            ServerMessage.Of("marketing.server.campaign.copy-too-many", "Görev, etkinlik ya da hedef kitle girdisi {0} kaydı aştığı için kampanya kopyalanamaz.", max);
+
         public static ServerMessage CodeExists =>
             ServerMessage.Of("marketing.server.campaign.code-exists", "Bu kodlu bir kampanya zaten var.");
 

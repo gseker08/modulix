@@ -16904,6 +16904,7 @@
   "orders.server.delivery.line-missing": "One of the lines in the delivery is not part of this order delivery.",
   "marketing.server.response.note-too-long": "The note can be at most {0} {0:plural:character|characters}.",
   "marketing.server.segment.code-exists": "A segment with this code already exists.",
+  "marketing.server.campaign.copy-too-many": "The campaign cannot be copied because it has more than {0} tasks, activities or audience entries.",
   "marketing.server.campaign.code-exists": "A campaign with this code already exists.",
   "marketing.server.campaign.template-blocked": "This action is not available for a template campaign.",
   "marketing.server.campaign.template-has-history": "A campaign with a frozen audience, runs, responses, distributed activities or linked leads or opportunities cannot be made a template.",

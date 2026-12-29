@@ -575,6 +575,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<IRecordStore, CampaignActivityRecordStore>();
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();
         services.AddScoped<ICampaignAudience, CampaignAudienceService>();
+        services.AddScoped<Campaigns.ICampaignCopy, Campaigns.CampaignCopyService>();
         services.AddScoped<Records.DistributionSnapshots>();
         services.AddScoped<Records.CampaignActivityResultStore>();
         services.AddScoped<Distribution.CampaignActivityPlanner>();

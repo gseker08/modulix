@@ -16904,6 +16904,7 @@
   "orders.server.delivery.line-missing": "Teslimattaki kalemlerden biri bu teslimatta yok.",
   "marketing.server.response.note-too-long": "Not en fazla {0} karakter olabilir.",
   "marketing.server.segment.code-exists": "Bu kodlu bir segment zaten var.",
+  "marketing.server.campaign.copy-too-many": "Görev, etkinlik ya da hedef kitle girdisi {0} kaydı aştığı için kampanya kopyalanamaz.",
   "marketing.server.campaign.code-exists": "Bu kodlu bir kampanya zaten var.",
   "marketing.server.campaign.template-blocked": "Şablon kampanyada bu işlem yapılamaz.",
   "marketing.server.campaign.template-has-history": "Dondurulmuş kitlesi, çalıştırması, yanıtı, dağıtılmış etkinliği ya da bağlı müşteri adayı veya fırsatı olan kampanya şablon yapılamaz.",

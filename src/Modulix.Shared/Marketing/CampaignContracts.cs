@@ -270,3 +270,14 @@ public sealed record CampaignActivityResultsPageDto(IReadOnlyList<CampaignActivi
 public sealed record CloseCampaignActivityPreviewDto(int? OpenCount);
 
 public sealed record CloseCampaignActivityRequest(decimal? ActualCost = null, DateTimeOffset? ActualEnd = null, bool ConfirmOpenActivities = false);
+
+/// <summary>Kampanyayı kopyalama: yeni kampanyanın adı ve kodu.</summary>
+public sealed record CopyCampaignRequest(string Name, string Code);
+
+/// <summary>
+/// Kopyaya aktarılmayan kayıtlar. <c>Kind</c>: tasks, activities, task-assignee, activity-owner, audience-include, audience-exclude, products,
+/// documents, price-list, topic, financials. <c>Reason</c>: no-permission, inactive, unavailable, inactive-member. Okunamayan kayıtlarda sayı 0'dır.
+/// </summary>
+public sealed record CampaignCopySkip(string Kind, int Count, string Reason);
+
+public sealed record CampaignCopyResult(Guid Id, IReadOnlyList<CampaignCopySkip> Skipped);
