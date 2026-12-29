@@ -1,0 +1,137 @@
+@* Kampanya etkinliğini CRM aktivitelerine dağıtma penceresi: sahip seçimi ve yazmayan önizleme sayıları; dağıtım sunucuda yeniden hesaplanır. *@
+@inject ApiClient Api
+
+<Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@Texts.Get("marketing.activities.distributeTitle")" Subtitle="@Activity.Subject" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else if (preview is not null)
+        {
+            <fieldset disabled="@busy">
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label" for="pd-mode">@Texts.Get("marketing.activities.ownerMode")</label>
+                        <select id="pd-mode" class="form-select" @bind="ownerMode">
+                            <option value="@DistributeOwnerModes.LinkedRecordOwner">@Texts.Get("marketing.activities.owner.linked")</option>
+                            <option value="@DistributeOwnerModes.Me">@Texts.Get("marketing.activities.owner.me")</option>
+                            <option value="@DistributeOwnerModes.User">@Texts.Get("marketing.activities.owner.user")</option>
+                        </select>
+                    </div>
+                    @if (ownerMode == DistributeOwnerModes.User)
+                    {
+                        <div class="span-6">
+                            <label class="form-label" for="pd-owner">@Texts.Get("common.field.owner")</label>
+                            <LookupPicker Id="pd-owner" LookupKey="@OwnerLookup" @bind-Value="ownerId" Placeholder="@Texts.Get("common.none")" Invalid="ownerError" />
+                            @if (ownerError) { <div class="invalid-feedback d-block">@Texts.Get("marketing.activities.ownerRequired")</div> }
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            @if (preview.BlockCode is { } block)
+            {
+                <div class="alert alert-warning" role="alert">@Texts.Get($"marketing.activities.block.{block}")</div>
+            }
+            <dl class="detail-list">
+                <div>
+                    <dt>@Texts.Get("marketing.activities.audience")</dt>
+                    <dd>@Texts.Get("marketing.activities.snapshotAt", CrmLabels.Time(preview.SnapshotTakenAt))</dd>
+                </div>
+                <div>
+                    <dt>@Texts.Get("marketing.activities.newTargets")</dt>
+                    <dd>@Texts.Get("marketing.activities.targetCount", preview.NewTargets)</dd>
+                </div>
+                @if (preview.AlreadyOpen > 0)
+                {
+                    <div>
+                        <dt>@MarketingLabels.ActivitySkipReason(DistributeSkipReasons.AlreadyOpen)</dt>
+                        <dd>@Texts.Get("marketing.activities.skippedCount", preview.AlreadyOpen)</dd>
+                    </div>
+                }
+                @foreach (var (reason, count) in preview.Skipped.Where(x => x.Value > 0))
+                {
+                    <div>
+                        <dt>@ReasonText(reason)</dt>
+                        <dd>@Texts.Get("marketing.activities.skippedCount", count)</dd>
+                    </div>
+                }
+                @if (preview.SnapshotExcluded > 0)
+                {
+                    <div>
+                        <dt>@Texts.Get("marketing.activities.snapshotExcluded")</dt>
+                        <dd>@Texts.Get("marketing.activities.skippedCount", preview.SnapshotExcluded)</dd>
+                    </div>
+                }
+            </dl>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.cancel")</button>
+        <button type="button" class="btn btn-primary" disabled="@(busy || preview is null || preview.BlockCode is not null || preview.NewTargets == 0)"
+                aria-busy="@(busy ? "true" : "false")" @onclick="DistributeAsync">
+            @(preview is { NewTargets: > 0 } ? Texts.Get("marketing.activities.openCount", preview.NewTargets) : Texts.Get("marketing.activities.distribute"))
+        </button>
+    </Footer>
+</Modal>
+
+@code {
+    private DistributePreviewDto? preview;
+    private string ownerMode = DistributeOwnerModes.LinkedRecordOwner;
+    private Guid? ownerId;
+    private string? error;
+    private bool loading = true;
+    private bool busy;
+    private bool ownerError;
+
+    [Parameter, EditorRequired] public CampaignActivityDto Activity { get; set; } = default!;
+
+    /// <summary>Sekmedeki sorumlu seçicisinin arama anahtarı.</summary>
+    [Parameter, EditorRequired] public string OwnerLookup { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<DistributeResult> OnDistributed { get; set; }
+
+    private string ReasonText(string reason) => reason switch
+    {
+        DistributeSkipReasons.RecentlyContacted when Activity.ExcludeContactedWithinDays is { } days => Texts.Get("marketing.activities.recentDays", days),
+        DistributeSkipReasons.NoContact when Activity.Channel == "Phone" => Texts.Get("marketing.activities.noPhone"),
+        DistributeSkipReasons.NoContact when Activity.Channel == "Email" => Texts.Get("marketing.activities.noEmail"),
+        _ => MarketingLabels.ActivitySkipReason(reason),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Api.PostAsync<DistributePreviewDto>($"/api/marketing/campaign-activities/{Activity.Id}/distribute/preview", new DistributeRequest());
+        preview = result.Value;
+        error = result.IsSuccess ? null : result.Error;
+        loading = false;
+    }
+
+    private async Task DistributeAsync()
+    {
+        ownerError = ownerMode == DistributeOwnerModes.User && ownerId is null;
+        if (ownerError)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await Api.PostAsync<DistributeResult>(
+            $"/api/marketing/campaign-activities/{Activity.Id}/distribute",
+            new DistributeRequest(ownerMode, ownerMode == DistributeOwnerModes.User ? ownerId : null));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            error = result.FieldErrors.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error;
+            return;
+        }
+
+        await OnDistributed.InvokeAsync(result.Value!);
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

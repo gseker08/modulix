@@ -32,6 +32,13 @@ public static class MarketingLabels
     public const string JourneyExitReasonGroup = "marketing.journey-exit-reason";
     public const string JourneySkipGroup = "marketing.journey-skip";
 
+    public const string ActivityChannelGroup = "marketing.campaign-activity-channel";
+    public const string ActivityKindGroup = "marketing.campaign-activity-kind";
+    public const string ActivityPriorityGroup = "marketing.campaign-activity-priority";
+    public const string ActivityStatusGroup = "marketing.campaign-activity-status";
+    public const string ActivityOutcomeGroup = "marketing.campaign-activity-outcome";
+    public const string ActivitySkipGroup = "marketing.campaign-activity-skip";
+
     public static string KeyOf(string group, string key) => $"{group}.{key.Replace(':', '-').ToLowerInvariant()}";
 
     public static string Of(string group, string key, string fallback) => Texts.GetOr(KeyOf(group, key), fallback);
@@ -79,6 +86,24 @@ public static class MarketingLabels
 
     internal static readonly (string Key, string Label)[] ResponseStatusSource =
         [("New", "Yeni"), ("InProgress", "İşlemde"), ("Converted", "Müşteri adayına dönüştü"), ("Closed", "Kapalı")];
+
+    internal static readonly (string Key, string Label)[] ActivityChannelSource =
+        [("Phone", "Telefon"), ("Appointment", "Randevu"), ("Letter", "Mektup"), ("Email", "E-posta"), ("Other", "Diğer")];
+
+    internal static readonly (string Key, string Label)[] ActivityKindSource =
+        [("Research", "Araştırma"), ("ContentPreparation", "İçerik hazırlığı"), ("TargetListCreation", "Hedef listesi oluşturma"), ("LeadQualification", "Müşteri adayı nitelendirme"), ("ContentDistribution", "İçerik dağıtımı"), ("DirectInitialContact", "Doğrudan ilk temas"), ("DirectFollowUpContact", "Doğrudan takip teması"), ("ReminderDistribution", "Hatırlatma dağıtımı")];
+
+    internal static readonly (string Key, string Label)[] ActivityPrioritySource =
+        [("Low", "Düşük"), ("Normal", "Normal"), ("High", "Yüksek")];
+
+    internal static readonly (string Key, string Label)[] ActivityStatusSource =
+        [("Proposed", "Önerildi"), ("Pending", "Bekliyor"), ("InProgress", "Sürüyor"), ("Done", "Tamamlandı"), ("Cancelled", "İptal")];
+
+    internal static readonly (string Key, string Label)[] ActivityOutcomeSource =
+        [("Created", "Aktivite açıldı"), ("LinkFailed", "Açıldı, kayda bağlanamadı"), ("Failed", "Başarısız"), ("Skipped", "Atlandı")];
+
+    internal static readonly (string Key, string Label)[] ActivitySkipSource =
+        [("already-open", "Zaten açık"), ("opted-out", "İletişim istemiyor"), ("no-contact", "İletişim bilgisi yok"), ("recently-contacted", "Yakın zamanda ulaşıldı")];
 
     internal static readonly (string Key, string Label)[] ChannelSource = [("Email", "E-posta"), ("Phone", "Telefon"), ("Sms", "SMS"), ("WhatsApp", "WhatsApp")];
 
@@ -197,6 +222,30 @@ public static class MarketingLabels
     public static IReadOnlyList<(string Key, string Label)> ResponseKinds => Translate(ResponseKindGroup, ResponseKindSource);
 
     public static IReadOnlyList<(string Key, string Label)> ResponseStatuses => Translate(ResponseStatusGroup, ResponseStatusSource);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivityChannels => Translate(ActivityChannelGroup, ActivityChannelSource);
+
+    public static string ActivityChannel(string key) => Lookup(ActivityChannelGroup, ActivityChannelSource, key);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivityKinds => Translate(ActivityKindGroup, ActivityKindSource);
+
+    public static string ActivityKind(string key) => Lookup(ActivityKindGroup, ActivityKindSource, key);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivityPriorities => Translate(ActivityPriorityGroup, ActivityPrioritySource);
+
+    public static string ActivityPriority(string key) => Lookup(ActivityPriorityGroup, ActivityPrioritySource, key);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivityStatuses => Translate(ActivityStatusGroup, ActivityStatusSource);
+
+    public static string ActivityStatus(string key) => Lookup(ActivityStatusGroup, ActivityStatusSource, key);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivityOutcomes => Translate(ActivityOutcomeGroup, ActivityOutcomeSource);
+
+    public static string ActivityOutcome(string key) => Lookup(ActivityOutcomeGroup, ActivityOutcomeSource, key);
+
+    public static IReadOnlyList<(string Key, string Label)> ActivitySkipReasons => Translate(ActivitySkipGroup, ActivitySkipSource);
+
+    public static string ActivitySkipReason(string key) => Lookup(ActivitySkipGroup, ActivitySkipSource, key);
 
     public static IReadOnlyList<(string Key, string Label)> Channels => Translate(ChannelGroup, ChannelSource);
 

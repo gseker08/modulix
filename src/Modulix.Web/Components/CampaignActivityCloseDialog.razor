@@ -1,0 +1,111 @@
+@* Kampanya etkinliğini kapatma penceresi: açık aktivite uyarısı ve onayı, gerçekleşen bitiş ve (financials.read ile) gerçekleşen maliyet. *@
+@inject ApiClient Api
+
+<Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@Texts.Get("marketing.activities.closeTitle")" Subtitle="@Activity.Subject" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+        @if (loading)
+        {
+            <LoadingState />
+        }
+        else
+        {
+            <fieldset disabled="@busy">
+                @if (openCount > 0)
+                {
+                    <div class="alert alert-warning" role="alert">@Texts.Get("marketing.activities.openWarning", openCount)</div>
+                    <div class="form-check">
+                        <input id="pc-confirm" class="form-check-input" type="checkbox" @bind="confirmed" />
+                        <label class="form-check-label" for="pc-confirm">@Texts.Get("marketing.activities.confirmOpen")</label>
+                        @if (confirmError && !confirmed) { <div class="invalid-feedback d-block">@Texts.Get("marketing.activities.confirmRequired")</div> }
+                    </div>
+                }
+                <div class="form-grid">
+                    <div class="span-6">
+                        <label class="form-label" for="pc-end">@Texts.Get("marketing.activities.actualEnd")</label>
+                        <input id="pc-end" class="form-control" type="datetime-local" @bind="actualEnd" />
+                        <FieldError Field="actualEnd" Errors="errors" />
+                    </div>
+                    @if (CanFinancials)
+                    {
+                        <div class="span-6">
+                            <label class="form-label" for="pc-cost">@Texts.Get("marketing.campaignDetail.actualCost") (@Currency)</label>
+                            <input id="pc-cost" class="form-control" type="number" min="0" step="0.01" placeholder="@Texts.Get("common.none")" @bind="actualCost" />
+                            <FieldError Field="actualCost" Errors="errors" />
+                        </div>
+                    }
+                </div>
+            </fieldset>
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.cancel")</button>
+        <button type="button" class="btn btn-primary" disabled="@(busy || loading)" aria-busy="@(busy ? "true" : "false")" @onclick="SubmitAsync">@Texts.Get("marketing.activities.closeActivity")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private int openCount;
+    private bool confirmed;
+    private bool confirmError;
+    private bool loading = true;
+    private bool busy;
+    private string? error;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private DateTime? actualEnd;
+    private decimal? actualCost;
+
+    [Parameter, EditorRequired] public CampaignActivityDto Activity { get; set; } = default!;
+
+    [Parameter] public string Currency { get; set; } = "TRY";
+
+    [Parameter] public bool CanFinancials { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        actualEnd = Activity.ActualEnd is { } end ? Regional.ToTenant(end).DateTime : null;
+        actualCost = Activity.ActualCost;
+        await PreviewAsync();
+        loading = false;
+    }
+
+    private async Task PreviewAsync()
+    {
+        var result = await Api.PostAsync<CloseCampaignActivityPreviewDto>($"/api/marketing/campaign-activities/{Activity.Id}/close/preview", new { });
+        openCount = result.Value?.OpenCount ?? 0;
+        if (!result.IsSuccess) { error = result.Error; }
+    }
+
+    private async Task SubmitAsync()
+    {
+        confirmError = openCount > 0 && !confirmed;
+        if (confirmError)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        errors = null;
+        var result = await Api.PostAsync<CampaignActivityDto>(
+            $"/api/marketing/campaign-activities/{Activity.Id}/close",
+            new CloseCampaignActivityRequest(CanFinancials ? actualCost : null, actualEnd is { } end ? Regional.FromTenant(end) : null, confirmed));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            errors = result.FieldErrors.Count == 0 ? null : result.FieldErrors;
+            error = errors is null ? result.Error : null;
+            // 409: önizlemeden sonra açık aktivite oluşmuş olabilir; uyarı ve onay kutusu gösterilir.
+            if (result.Status == System.Net.HttpStatusCode.Conflict) { await PreviewAsync(); }
+            return;
+        }
+
+        await OnClosed.InvokeAsync();
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

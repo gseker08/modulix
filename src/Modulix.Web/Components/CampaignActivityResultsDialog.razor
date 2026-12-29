@@ -1,0 +1,69 @@
+@* Kampanya etkinliğinin hedef bazında dağıtım sonuçları (salt okunur, sayfalı). Adres gösterilmez. *@
+@inject ApiClient Api
+
+<Modal Open="true" KeepOpen="true" Class="wide" Title="@Texts.Get("marketing.activities.results")" Subtitle="@Activity.Subject" OnClose="OnClose">
+    @if (error is not null)
+    {
+        <div class="alert alert-warning" role="alert">@error</div>
+    }
+    else if (items is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (items.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("marketing.activities.noResults")" />
+    }
+    else
+    {
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("marketing.activities.results")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@Texts.Get("marketing.activities.col.target")</th>
+                        <th scope="col">@Texts.Get("common.field.kind")</th>
+                        <th scope="col">@Texts.Get("marketing.activities.col.outcome")</th>
+                        <th scope="col">@Texts.Get("marketing.activities.col.reason")</th>
+                        <th scope="col">@Texts.Get("marketing.activities.col.openedAt")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in items.Items)
+                    {
+                        <tr>
+                            <td data-label="@Texts.Get("marketing.activities.col.target")" class="primary">@(r.Label ?? "—")</td>
+                            <td data-label="@Texts.Get("common.field.kind")">@MarketingLabels.Label(MarketingLabels.Targets, r.Target)</td>
+                            <td data-label="@Texts.Get("marketing.activities.col.outcome")"><span class="badge stage-@OutcomeTone(r.Outcome)">@MarketingLabels.ActivityOutcome(r.Outcome)</span></td>
+                            <td data-label="@Texts.Get("marketing.activities.col.reason")">@(r.ReasonCode is { } code ? MarketingLabels.ActivitySkipReason(code) : "—")</td>
+                            <td data-label="@Texts.Get("marketing.activities.col.openedAt")">@(r.FirstOpenedAt is { } at ? CrmLabels.Time(at) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pager Page="items.Page" PageSize="items.PageSize" TotalCount="items.TotalCount" PageChanged="LoadAsync" />
+    }
+</Modal>
+
+@code {
+    private const int PageSize = 25;
+
+    private CampaignActivityResultsPageDto? items;
+    private string? error;
+
+    [Parameter, EditorRequired] public CampaignActivityDto Activity { get; set; } = default!;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static string OutcomeTone(string outcome) => outcome switch { "Created" => "won", "Failed" => "lost", "LinkFailed" => "lead", _ => "onhold" };
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int page)
+    {
+        var result = await Api.GetAsync<CampaignActivityResultsPageDto>($"/api/marketing/campaign-activities/{Activity.Id}/results?page={page}&pageSize={PageSize}");
+        items = result.Value ?? items;
+        error = result.IsSuccess ? null : result.Error;
+    }
+}

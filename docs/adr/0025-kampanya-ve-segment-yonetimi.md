@@ -256,3 +256,10 @@ Anlık görüntü yalnızca hedef kimliğini, kaynak segment sürümünü ve se�
 - **Toplam maliyet**: etkinliklerin `ActualCost` toplamı (iptal edilenler dahil) + `MiscCost`; hiçbiri yoksa boştur. Saklanmaz, okumada hesaplanır; `actualCost` anahtarıyla döner, süzülemez ve sıralanamaz.
 - **Taşıma** (migration `AddCampaignDynamicsFields`): `Draft` → `Proposed`, `Purpose` → `Offer`, elle girilen `ActualCost` → `MiscCost`. Tenant tenant çalışır, tekrar çalıştırılabilir, sürüm artmaz.
 - **Bilinen sınırlar**: yeni alanları bilmeyen eski istemcinin `PUT` isteği yeni metin alanlarını ve (finans izni olan kullanıcıda) taşınan çeşitli maliyeti ile tahmini geliri boşaltabilir, bu yüzden yayından sonra açık sekmeler yenilenmelidir (eski tutar `ActualCost` sütununda yedek kalır); elle girilip taşınan maliyet ayrıca etkinliklere de yazılmışsa toplamda çift sayılır; yolculuk gönderimi kampanya durumuna bakmaz; eski `Purpose` ve `ActualCost` sütunları sonraki sürümde kaldırılacaktır; kampanya formu form metadata'sına (ADR-0021) taşınmadı.
+
+### 29 Aralık 2026, etkinlik — uygulama notu
+
+- **Alanlar**: kanal (`Phone`, `Appointment`, `Letter`, `Email`, `Other`), isteğe bağlı etkinlik türü, öncelik, gerçekleşen tarihler, "son X günde ulaşılanı hariç tut". Eski `Type` sütunu kalır ve geri alma güvenliği için kanalın ters eşlemesiyle yazılır.
+- **Dağıtım**: önizleme ve dağıtım aynı planlayıcıyı kullanır; dağıtım önizlemeye güvenmez. Aktivite sahibi: hedef kaydın sorumlusu, ben ya da seçilen kullanıcı. `Phone`/`Email` kanalında iletişim bilgisi ve pazarlama izni denetlenir. Sonuç `marketing.CampaignActivityResults` tablosunda (RLS) hedef başına tek satırdır; ad ve adres saklanmaz.
+- **Kapatma**: ayrı durum yoktur, etkinlik `Done` olur; açık aktivite engel değil onay ister.
+- **Bilinen sınırlar**: kayıt birleştirme sonuç satırını yeniden hedeflemez; yeni alanları bilmeyen eski API istemcisinin tam `PUT` isteği bu alanları temizleyebilir; eşzamanlı iki dağıtımda aktiviteler CRM anahtarıyla tekildir ama sonuç satırları sonraki çağrıda tamamlanabilir.
