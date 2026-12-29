@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Infrastructure.Tenancy;
 using Modulix.Core.Modules;
@@ -327,6 +328,104 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
                 Directory.Delete(directory, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public async Task Record_owner_outside_the_callers_activity_scope_falls_back_instead_of_failing()
+    {
+        var w = await WorldAsync(2);
+        var recordOwner = await factory.CreateUserAsync(w.Tenant);
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "UPDATE [crm].[Companies] SET [OwnerId] = @o; SELECT @@ROWCOUNT", ("@o", recordOwner.Id)));
+
+        // Kapsam tümü; yalnızca aktivite kayıt türünde kendi kayıtları.
+        var caller = await factory.CreateUserAsync(w.Tenant);
+        using (var scope = factory.OpenScope(w.Tenant.Id))
+        {
+            var roles = scope.ServiceProvider.GetRequiredService<IRoleService>();
+            var role = await roles.CreateAsync("Kısıtlı aktivite", [.. Manager, .. Crm, .. CrmActivities], CancellationToken.None,
+                scopeOverrides: new Dictionary<string, RecordScope> { [CrmModule.Entities.Activity] = RecordScope.Own });
+            Assert.True(await roles.SetMembershipRolesAsync(await factory.GetMembershipIdAsync(caller.Id, w.Tenant.Id), [role.Id], CancellationToken.None));
+        }
+
+        var client = factory.CreateBrowserClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(caller.Email!, ModulixApiFactory.Password))).StatusCode);
+
+        var result = await DistributeAsync(client, w.Activity.Id);
+
+        Assert.True(result is { Created: 2, Failed: 0 }, string.Join(";", result.Errors));
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities] WHERE [OwnerId] = @o", ("@o", caller.Id)));
+    }
+
+    [Fact]
+    public async Task Read_only_license_allows_previews_but_blocks_distribute_and_close()
+    {
+        var w = await WorldAsync(1);
+        await factory.SetEntitlementEndAsync(w.Tenant.Id, MarketingModule.ModuleKey, DateTimeOffset.UtcNow.AddDays(-90));
+        var url = $"{Activities}/{w.Activity.Id}";
+
+        Assert.Equal(1, (await PreviewAsync(w.Client, w.Activity.Id)).NewTargets);
+        Assert.Equal(HttpStatusCode.OK, (await w.Client.PostAsync($"{url}/close/preview", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Client.PostAsync($"{url}/distribute", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Client.PostAsJsonAsync($"{url}/close", new CloseCampaignActivityRequest(ConfirmOpenActivities: true))).StatusCode);
+        Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
+    }
+
+    [Theory]
+    [InlineData("Accepted", 5, true, true)]
+    [InlineData("Accepted", 5, false, true)]
+    [InlineData("Failed", 5, true, false)]
+    [InlineData("Accepted", 45, true, false)]
+    public async Task Recent_deliveries_count_only_when_sent_within_the_window_and_match_target_or_person(
+        string status, int daysAgo, bool byTarget, bool skipped)
+    {
+        var w = await WorldAsync(1);
+        var personId = await factory.ScalarAsync<Guid>(w.Tenant.Id, "SELECT [PersonId] FROM [crm].[Contacts]");
+        var partyId = await factory.ScalarAsync<Guid>(w.Tenant.Id, "SELECT [PartyId] FROM [crm].[Companies]");
+        var runId = Guid.CreateVersion7();
+        var at = DateTimeOffset.UtcNow.AddDays(-daysAgo);
+        await factory.ScalarAsync<int>(w.Tenant.Id,
+            "INSERT INTO [marketing].[CampaignRuns] ([Id], [TenantId], [CampaignId], [Status], [CreatedAt], [UpdatedAt], [Version]) "
+            + "VALUES (@run, @tenant, @campaign, 'Completed', @at, @at, 1); SELECT @@ROWCOUNT",
+            ("@run", runId), ("@tenant", w.Tenant.Id), ("@campaign", w.Campaign.Id), ("@at", at));
+        await factory.ScalarAsync<int>(w.Tenant.Id,
+            "INSERT INTO [marketing].[CampaignDeliveries] ([Id], [TenantId], [RunId], [TargetId], [PersonId], [IdempotencyKey], [Status], [Attempts], [CreatedAt], [UpdatedAt]) "
+            + "VALUES (NEWID(), @tenant, @run, @target, @person, 'k', @status, 1, @at, @at); SELECT @@ROWCOUNT",
+            ("@tenant", w.Tenant.Id), ("@run", runId), ("@target", byTarget ? partyId : Guid.NewGuid()),
+            ("@person", byTarget ? Guid.NewGuid() : personId), ("@status", status), ("@at", at));
+        var limited = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(
+            CampaignId: w.Campaign.Id, Subject: "Sınırlı tur", Channel: "Appointment", ExcludeContactedWithinDays: 30));
+
+        var preview = await PreviewAsync(w.Client, limited.Id);
+
+        Assert.Equal(skipped ? 0 : 1, preview.NewTargets);
+        Assert.Equal(skipped ? 1 : 0, preview.Skipped.GetValueOrDefault("recently-contacted"));
+    }
+
+    [Fact]
+    public async Task Letter_channel_opens_task_activities()
+    {
+        var w = await WorldAsync(2);
+        var letter = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(CampaignId: w.Campaign.Id, Subject: "Mektup", Channel: "Letter"));
+
+        var result = await DistributeAsync(w.Client, letter.Id);
+
+        Assert.True(result is { Created: 2, Failed: 0 }, string.Join(";", result.Errors));
+        Assert.Equal(2, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities] WHERE [Type] = 'Task'"));
+    }
+
+    [Fact]
+    public async Task Email_channel_checks_contact_and_consent_and_skips_targets_without_permission()
+    {
+        var w = await WorldAsync(2);
+        await ConsentAsync(w.Client, "Email", "kisi0@dag.test", "Denied");
+        var mail = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(CampaignId: w.Campaign.Id, Subject: "E-posta turu", Channel: "Email"));
+
+        var result = await DistributeAsync(w.Client, mail.Id);
+
+        Assert.True(result is { Created: 1, Skipped: 1, Failed: 0 }, string.Join(";", result.Errors));
+        Assert.Equal(1, result.SkippedByReason!["opted-out"]);
+        Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities] WHERE [Type] = 'Email'"));
     }
 
     // ---- Yardımcılar ----

@@ -13,7 +13,8 @@ namespace Modulix.Modules.Crm.Records;
 
 /// <summary>
 /// Takip aktivitesi bağlantı sözleşmesinin CRM uygulaması (ADR-0022, dilim 7): aktiviteyi ve istenen kayda bağını kayıt boru hattından açar (izin, kapsam,
-/// audit, olay). Bağ kurulamazsa aktivite yine kalır. Atanan kullanıcı boşsa aktivite çağıran kullanıcıya açılır.
+/// audit, olay). Bağ kurulamazsa aktivite yine kalır. Atanan kullanıcı boşsa aktivite çağıran kullanıcıya açılır; kayıt sorumlusu çağıranın atama
+/// kapsamı dışındaysa istenen kullanıcıya, o da olmazsa çağırana açılır.
 /// <para>
 /// <b>Idempotency</b> (ADR-0027, Dilim 3): <see cref="FollowUpRequest.IdempotencyKey"/> verilirse aktivite <c>(externalSource = "automation", externalId = anahtar)</c>
 /// ile açılır; bu çift veritabanında tekildir (filtreli benzersiz indeks), böylece en az bir kez teslim eden çağıran ikinci aktivite açamaz: anahtar zaten varsa
@@ -61,11 +62,6 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
             assigneeId = recordOwner;
         }
 
-        if (assigneeId is { } assignee)
-        {
-            values["ownerId"] = assignee.ToString();
-        }
-
         if (key is not null)
         {
             values["externalSource"] = AutomationSource;
@@ -75,7 +71,18 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         RecordResult<RecordData> created;
         using (key is null ? null : gate.Open(CrmModule.Permissions.ActivitiesWrite))
         {
-            created = await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.Activity, null, values), cancellationToken);
+            created = await CreateActivityAsync(values, assigneeId, cancellationToken);
+
+            // Kayıt sorumlusu çağıranın atama kapsamı dışındaysa istenen kullanıcıya, o da olmazsa çağırana açılır. Reddedilen oluşturmanın
+            // bekleyen değişiklikleri boru hattınca atılır.
+            if (assigneeId != request.AssigneeId && IsOwnerRejected(created))
+            {
+                created = await CreateActivityAsync(values, request.AssigneeId, cancellationToken);
+                if (request.AssigneeId is not null && IsOwnerRejected(created))
+                {
+                    created = await CreateActivityAsync(values, null, cancellationToken);
+                }
+            }
         }
 
         if (!created.IsSuccess)
@@ -98,6 +105,20 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         }), cancellationToken);
         return new FollowUpResult(created.Value.Id, null, LinkFailed: !linked.IsSuccess);
     }
+
+    private async Task<RecordResult<RecordData>> CreateActivityAsync(JsonObject template, Guid? ownerId, CancellationToken cancellationToken)
+    {
+        JsonObject values = template.DeepClone().AsObject();
+        if (ownerId is { } owner)
+        {
+            values["ownerId"] = owner.ToString();
+        }
+
+        return await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.Activity, null, values), cancellationToken);
+    }
+
+    private static bool IsOwnerRejected(RecordResult<RecordData> result) =>
+        !result.IsSuccess && result.Error!.FieldErrors?.Any(e => e.Field == "ownerId") == true;
 
     /// <summary>Aktivite istenen kayda bağlı mı? İlk deneme bağ kurulmadan kesilmiş olabilir; bağ burada onarılmaz (ADR-0022).</summary>
     public async Task<bool> IsLinkedAsync(Guid activityId, string entityKey, Guid recordId, CancellationToken cancellationToken)
