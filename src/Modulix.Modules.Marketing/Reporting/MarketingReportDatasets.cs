@@ -3,13 +3,14 @@ using Modulix.Core.Contracts.Reporting;
 namespace Modulix.Modules.Marketing.Reporting;
 
 /// <summary>
-/// Pazarlama modülünün ortak rapor merkezine katkısı (ADR-0054, dilim 4b): kampanyalar veri kümesi. Veri kümesi kayıt boru hattından okunur
+/// Pazarlama modülünün ortak rapor merkezine katkısı (ADR-0054, dilim 4b): kampanyalar ve kampanya etkinlikleri veri kümeleri. Veri kümesi kayıt boru hattından okunur
 /// (izin, veri kapsamı ve hassas alan kuralları kampanya kayıt türünündür). Sorumlunun departmanı, ana departmanı ve ekibi kayıtta saklanmaz;
 /// rapor çalışırken ortak motor çözer. Gönderim ve yanıt göstergeleri bu veri kümesinden değil, kampanya raporundan okunur.
 /// </summary>
 internal static class MarketingReportDatasets
 {
     public const string Campaigns = "marketing.campaigns";
+    public const string CampaignActivities = "marketing.campaign-activities";
 
     private static readonly IReadOnlyList<DatasetOption> Statuses =
         [new("Proposed", "Önerildi"), new("ReadyToLaunch", "Başlatmaya hazır"), new("Launched", "Başlatıldı"), new("Completed", "Tamamlandı"), new("Cancelled", "İptal"), new("Suspended", "Askıda"), new("Archived", "Arşiv")];
@@ -22,10 +23,32 @@ internal static class MarketingReportDatasets
 
     private static readonly IReadOnlyList<DatasetOption> Targets = [new("Company", "Firma"), new("Person", "Kişi"), new("Lead", "Müşteri adayı")];
 
+    private static readonly IReadOnlyList<DatasetOption> ActivityStatuses =
+        [new("Proposed", "Önerildi"), new("Pending", "Bekliyor"), new("InProgress", "Sürüyor"), new("Done", "Tamamlandı"), new("Cancelled", "İptal")];
+
+    private static readonly IReadOnlyList<DatasetOption> ActivityChannels =
+        [new("Phone", "Telefon"), new("Appointment", "Randevu"), new("Letter", "Mektup"), new("Email", "E-posta"), new("Other", "Diğer")];
+
     private const ColumnUse All = ColumnUse.Group | ColumnUse.Filter | ColumnUse.Show;
     private const ColumnUse FilterShow = ColumnUse.Filter | ColumnUse.Show;
 
-    public static ModuleReporting Reporting { get; } = new([CampaignDataset()], []);
+    public static ModuleReporting Reporting { get; } = new([CampaignDataset(), CampaignActivityDataset()], []);
+
+    // Etkinlik tutarlarının kendi para birimi yoktur; bu yüzden toplanmaz, yalnız süzülür ve gösterilir (financials.read kayıt kuralıdır).
+    private static DatasetDefinition CampaignActivityDataset() => new(
+        CampaignActivities, "Kampanya etkinlikleri", MarketingModule.Entities.CampaignActivity, 1,
+        [
+            new("subject", "Konu", DatasetColumnKind.Text, FilterShow),
+            new("status", "Durum", DatasetColumnKind.Choice, All) { Options = ActivityStatuses, StoreFilter = "status" },
+            new("channel", "Kanal", DatasetColumnKind.Choice, All) { Options = ActivityChannels, StoreFilter = "channel" },
+            new("ownerId", "Sorumlu", DatasetColumnKind.User, All) { StoreFilter = "ownerId" },
+            new("plannedStart", "Planlanan başlangıç", DatasetColumnKind.DateTime, All),
+            new("budget", "Bütçe", DatasetColumnKind.Number, FilterShow),
+            new("actualCost", "Gerçekleşen maliyet", DatasetColumnKind.Number, FilterShow),
+        ])
+    {
+        DefaultColumns = ["subject", "status", "channel", "ownerId", "plannedStart"],
+    };
 
     private static DatasetDefinition CampaignDataset() => new(
         Campaigns, "Kampanyalar", MarketingModule.Entities.Campaign, 1,

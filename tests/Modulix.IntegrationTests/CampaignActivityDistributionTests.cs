@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Modulix.Core.Contracts.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+using Modulix.Infrastructure.Tenancy;
 using Modulix.Core.Modules;
 using Modulix.Infrastructure.Identity;
 using Modulix.Modules.Crm;
@@ -110,8 +112,11 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
         var rows = string.Join(',', Enumerable.Range(0, 201).Select(_ => $"{{\"t\":\"{Guid.NewGuid()}\",\"s\":\"E\"}}"));
         Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id,
             "UPDATE [marketing].[AudienceSnapshots] SET [Recipients] = @r; SELECT @@ROWCOUNT", ("@r", $"[{rows}]")));
+        var letter = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(CampaignId: w.Campaign.Id, Subject: "Mektup", Channel: "Letter"));
 
-        var response = await w.Client.PostAsync($"{Activities}/{w.Activity.Id}/distribute", null);
+        var preview = await PreviewAsync(w.Client, letter.Id);
+        Assert.Equal((201, "too-many"), (preview.NewTargets, preview.BlockCode));
+        var response = await w.Client.PostAsync($"{Activities}/{letter.Id}/distribute", null);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
     }
@@ -167,6 +172,163 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
         Assert.True(put.StatusCode is HttpStatusCode.OK or HttpStatusCode.UnprocessableEntity);
     }
 
+    [Fact]
+    public async Task Preview_writes_nothing_matches_the_distribution_and_results_list_one_row_per_target()
+    {
+        var w = await WorldAsync(3);
+        await ConsentAsync(w.Client, "Phone", Phone(0), "Denied");
+        Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id,
+            "DELETE FROM [crm].[ContactPoints] WHERE [Value] LIKE '%5320000001'; SELECT @@ROWCOUNT"));
+
+        var preview = await PreviewAsync(w.Client, w.Activity.Id);
+        Assert.Equal((1, 0, (string?)null), (preview.NewTargets, preview.AlreadyOpen, preview.BlockCode));
+        Assert.Equal(1, preview.Skipped["opted-out"]);
+        Assert.Equal(1, preview.Skipped["no-contact"]);
+        Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
+        Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults]"));
+
+        var result = await DistributeAsync(w.Client, w.Activity.Id);
+        Assert.Equal((preview.NewTargets, 0, 2, 0), (result.Created, result.AlreadyExisted, result.Skipped, result.Failed));
+
+        var again = await DistributeAsync(w.Client, w.Activity.Id);
+        Assert.Equal((0, 1, 2), (again.Created, again.AlreadyExisted, again.Skipped));
+
+        var page = (await w.Client.GetFromJsonAsync<CampaignActivityResultsPageDto>($"{Activities}/{w.Activity.Id}/results"))!;
+        Assert.Equal(3, page.TotalCount);
+        var created = Assert.Single(page.Items, r => r.Outcome == "Created");
+        Assert.NotNull(created.CrmActivityId);
+        Assert.StartsWith("Dağıtım", created.Label);
+        Assert.Equal(["no-contact", "opted-out"], page.Items.Where(r => r.Outcome == "Skipped").Select(r => r.ReasonCode!).Order());
+
+        // Sonuç satırı olmayan eski dağıtım da "zaten açık" sayılır.
+        await factory.ScalarAsync<int>(w.Tenant.Id, "DELETE FROM [marketing].[CampaignActivityResults]; SELECT @@ROWCOUNT");
+        Assert.Equal((0, 1), ((await PreviewAsync(w.Client, w.Activity.Id)).NewTargets, (await PreviewAsync(w.Client, w.Activity.Id)).AlreadyOpen));
+    }
+
+    [Fact]
+    public async Task Recently_contacted_targets_are_skipped_only_when_the_day_limit_is_set()
+    {
+        var w = await WorldAsync(2);
+        Assert.Equal(2, (await DistributeAsync(w.Client, w.Activity.Id)).Created);
+
+        var limited = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(
+            CampaignId: w.Campaign.Id, Subject: "İkinci tur", Channel: "Appointment", ExcludeContactedWithinDays: 30));
+        var preview = await PreviewAsync(w.Client, limited.Id);
+        Assert.Equal((0, 2), (preview.NewTargets, preview.Skipped["recently-contacted"]));
+
+        var unlimited = await CreateActivityAsync(w.Client, new SaveCampaignActivityRequest(CampaignId: w.Campaign.Id, Subject: "Üçüncü tur", Channel: "Appointment"));
+        Assert.Equal(2, (await PreviewAsync(w.Client, unlimited.Id)).NewTargets);
+    }
+
+    [Theory]
+    [InlineData("LinkedRecordOwner")]
+    [InlineData("Me")]
+    [InlineData("User")]
+    public async Task Owner_mode_decides_who_gets_the_activity(string mode)
+    {
+        var w = await WorldAsync(1);
+        var recordOwner = await factory.CreateUserAsync(w.Tenant);
+        var selected = await factory.CreateUserAsync(w.Tenant);
+        var me = (await factory.CreateUserAsync(w.Tenant)).Id;
+        Assert.Equal(1, await factory.ScalarAsync<int>(w.Tenant.Id, "UPDATE [crm].[Companies] SET [OwnerId] = @o; SELECT @@ROWCOUNT", ("@o", recordOwner.Id)));
+        var caller = await factory.CreateUserAsync(w.Tenant);
+        await factory.CreateRoleAsync(w.Tenant.Id, [.. Manager, .. Crm, .. CrmActivities], RecordScope.All, caller);
+        var client = factory.CreateBrowserClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(caller.Email!, ModulixApiFactory.Password))).StatusCode);
+        me = caller.Id;
+
+        var request = new DistributeRequest(mode, mode == "User" ? selected.Id : null);
+        var response = await client.PostAsJsonAsync($"{Activities}/{w.Activity.Id}/distribute", request);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+
+        var expected = mode switch { "Me" => me, "User" => selected.Id, _ => recordOwner.Id };
+        Assert.Equal(expected, await factory.ScalarAsync<Guid>(w.Tenant.Id, "SELECT [OwnerId] FROM [crm].[Activities]"));
+    }
+
+    [Theory]
+    [InlineData("User")]
+    [InlineData("Herkes")]
+    public async Task Invalid_owner_choice_is_rejected_and_writes_nothing(string mode)
+    {
+        var w = await WorldAsync(1);
+
+        var response = await w.Client.PostAsJsonAsync($"{Activities}/{w.Activity.Id}/distribute", new DistributeRequest(mode, Guid.NewGuid()));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [crm].[Activities]"));
+    }
+
+    [Fact]
+    public async Task Closing_asks_for_confirmation_while_activities_are_open_and_blocks_further_distribution()
+    {
+        var w = await WorldAsync(2);
+        await DistributeAsync(w.Client, w.Activity.Id);
+        var close = $"{Activities}/{w.Activity.Id}/close";
+
+        var preview = await w.Client.PostAsync($"{close}/preview", null);
+        Assert.Equal(2, (await preview.Content.ReadFromJsonAsync<CloseCampaignActivityPreviewDto>())!.OpenCount);
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Client.PostAsJsonAsync(close, new CloseCampaignActivityRequest())).StatusCode);
+
+        // Maliyet girişi financials.read ister.
+        var cost = await w.Client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ActualCost: 10, ConfirmOpenActivities: true));
+        Assert.Equal(HttpStatusCode.Forbidden, cost.StatusCode);
+
+        var response = await w.Client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ConfirmOpenActivities: true));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var closed = (await response.Content.ReadFromJsonAsync<CampaignActivityDto>())!;
+        Assert.Equal("Done", closed.Status);
+        Assert.NotNull(closed.ActualEnd);
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Client.PostAsJsonAsync(close, new CloseCampaignActivityRequest(ConfirmOpenActivities: true))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await w.Client.PostAsync($"{Activities}/{w.Activity.Id}/distribute", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tenant_and_users_without_permission_cannot_preview_read_results_or_close()
+    {
+        var w = await WorldAsync(1);
+        await DistributeAsync(w.Client, w.Activity.Id);
+        var url = $"{Activities}/{w.Activity.Id}";
+
+        var other = await TenantAsync();
+        var foreign = await UserClientAsync(other, [.. Manager, .. Crm]);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.PostAsync($"{url}/distribute/preview", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.GetAsync($"{url}/results")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.PostAsync($"{url}/close/preview", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.PostAsJsonAsync($"{url}/close", new CloseCampaignActivityRequest(ConfirmOpenActivities: true))).StatusCode);
+        Assert.Equal(0, await factory.ScalarAsync<int>(other.Id, "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults]"));
+
+        var reader = await UserClientAsync(w.Tenant, [CampaignsRead, CampaignActivitiesRead, .. Crm]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync($"{url}/distribute/preview", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"{url}/results")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync($"{url}/close/preview", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Tenant_export_includes_the_results_and_tenant_delete_removes_them()
+    {
+        var w = await WorldAsync(1);
+        await DistributeAsync(w.Client, w.Activity.Id);
+        var directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var scope = factory.Services.CreateScope();
+            var transfer = scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>();
+            var export = await transfer.ExportAsync(w.Tenant.Id, directory, CancellationToken.None);
+            Assert.Contains(export.Tables, t => t is { Schema: "marketing", Table: "CampaignActivityResults", Rows: 1 });
+
+            var deleted = await transfer.DeleteAsync(w.Tenant.Id, CancellationToken.None);
+            Assert.Contains(deleted.Tables, t => t is { Schema: "marketing", Table: "CampaignActivityResults" });
+            Assert.Equal(0, await factory.ScalarAsync<int>(w.Tenant.Id, "SELECT COUNT(*) FROM [marketing].[CampaignActivityResults]"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     // ---- Yardımcılar ----
 
     private static async Task SetStatusAsync(HttpClient client, Guid campaignId, string status)
@@ -199,8 +361,9 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
             var contact = (await contactResponse.Content.ReadFromJsonAsync<ContactDto>())!;
             await OkAsync(client, "/api/crm/company-contacts", new SaveCompanyContactRequest(company.Id, contact.Id, IsPrimary: true));
             await OkAsync(client, "/api/crm/person-contact-points", new SavePersonContactPointRequest(contact.Id, $"kisi{i}@dag.test", "Email"));
-            var consent = new SaveConsentRequest("Email", $"kisi{i}@dag.test", "Marketing", "Granted", "manual", "test-kaniti", null, null, null);
-            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/communication/preferences", consent)).StatusCode);
+            await ConsentAsync(client, "Email", $"kisi{i}@dag.test", "Granted");
+            await OkAsync(client, "/api/crm/person-contact-points", new SavePersonContactPointRequest(contact.Id, Phone(i), "Phone"));
+            await ConsentAsync(client, "Phone", Phone(i), "Granted");
         }
 
         var segmentResponse = await client.PostAsJsonAsync("/api/marketing/segments", new SaveSegmentRequest(
@@ -214,6 +377,29 @@ public class CampaignActivityDistributionTests(ModulixApiFactory factory) : ICla
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"{Campaigns}/{campaign.Id}/audience/snapshot", null)).StatusCode);
         var activity = await ActivityAsync(client, campaign.Id, "PhoneRound");
         return new World(tenant, client, campaign, activity, ids);
+    }
+
+    private static string Phone(int i) => $"+90532000{i:D4}";
+
+    private static async Task ConsentAsync(HttpClient client, string channel, string address, string status)
+    {
+        var consent = new SaveConsentRequest(channel, address, "Marketing", status, "manual", "test-kaniti", null, null, null);
+        var response = await client.PutAsJsonAsync("/api/communication/preferences", consent);
+        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+    }
+
+    private static async Task<DistributePreviewDto> PreviewAsync(HttpClient client, Guid activityId, DistributeRequest? request = null)
+    {
+        var response = await client.PostAsJsonAsync($"{Activities}/{activityId}/distribute/preview", request ?? new DistributeRequest());
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<DistributePreviewDto>())!;
+    }
+
+    private static async Task<CampaignActivityDto> CreateActivityAsync(HttpClient client, SaveCampaignActivityRequest request)
+    {
+        var response = await client.PostAsJsonAsync(Activities, request);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        return (await response.Content.ReadFromJsonAsync<CampaignActivityDto>())!;
     }
 
     private static async Task OkAsync(HttpClient client, string url, object body)

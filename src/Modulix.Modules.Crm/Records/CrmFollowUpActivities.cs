@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Modules.Crm.Contracts.Activities;
+using Modulix.Core.Contracts.Authorization;
+using Modulix.Core.Contracts.Tenancy;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
@@ -18,7 +20,7 @@ namespace Modulix.Modules.Crm.Records;
 /// mevcut aktivite döner, eşzamanlı iki çağrıdan kaybeden de aynı yolla mevcut olanı bulur. Anahtar yalnızca bu yoldan, iş akışı kapısı iç çağrı için açılarak yazılır.
 /// </para>
 /// </summary>
-internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleData data, ActivityWorkflowGate gate) : IFollowUpActivities
+internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleData data, ActivityWorkflowGate gate, ITenantMembers members) : IFollowUpActivities
 {
     /// <summary>İdempotent aktivitelerin <c>externalSource</c> değeri.</summary>
     public const string AutomationSource = "automation";
@@ -50,7 +52,16 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
             values["notes"] = request.Description.Length > 2000 ? request.Description[..2000] : request.Description;
         }
 
-        if (request.AssigneeId is { } assignee)
+        var (linkKey, linkId) = await ResolveLinkAsync(request.LinkedEntityKey, request.LinkedRecordId, cancellationToken);
+        var assigneeId = request.AssigneeId;
+        if (request.AssignToLinkedRecordOwner
+            && await LinkedOwnerAsync(linkKey, linkId, cancellationToken) is { } recordOwner
+            && await members.IsActiveMemberAsync(recordOwner, cancellationToken))
+        {
+            assigneeId = recordOwner;
+        }
+
+        if (assigneeId is { } assignee)
         {
             values["ownerId"] = assignee.ToString();
         }
@@ -78,7 +89,6 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
             return new FollowUpResult(null, created.Error!.Message, created.Error.Code is RecordErrorCode.FeatureNotLicensed or RecordErrorCode.NoActiveTenant);
         }
 
-        var (linkKey, linkId) = await ResolveLinkAsync(request.LinkedEntityKey, request.LinkedRecordId, cancellationToken);
         var linked = await pipeline.CreateAsync(new RecordCommand(CrmModule.Entities.ActivityLink, null, new JsonObject
         {
             ["activityId"] = created.Value!.Id.ToString(),
@@ -115,11 +125,53 @@ internal sealed class CrmFollowUpActivities(IRecordPipeline pipeline, IModuleDat
         return (key, id);
     }
 
+    private async Task<Guid?> LinkedOwnerAsync(string key, Guid id, CancellationToken cancellationToken)
+    {
+        if (key == CrmModule.Entities.Company)
+        {
+            return await data.Set<Company>().AsNoTracking().Where(c => c.Id == id).Select(c => c.OwnerId).FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (key == CrmModule.Entities.Contact)
+        {
+            // Firmaya bağlı kişinin kendi sorumlusu yoksa firmanınki.
+            var contact = await data.Set<Contact>().AsNoTracking().Where(c => c.Id == id)
+                .Select(c => new { c.OwnerId, c.CompanyId }).FirstOrDefaultAsync(cancellationToken);
+            return contact?.OwnerId ?? (contact?.CompanyId is { } companyId
+                ? await data.Set<Company>().AsNoTracking().Where(c => c.Id == companyId).Select(c => c.OwnerId).FirstOrDefaultAsync(cancellationToken)
+                : null);
+        }
+
+        return key == CrmModule.Entities.Lead
+            ? await data.Set<Lead>().AsNoTracking().Where(l => l.Id == id).Select(l => l.OwnerId).FirstOrDefaultAsync(cancellationToken)
+            : null;
+    }
+
     private async Task<Guid?> ExistingAsync(string key, CancellationToken cancellationToken) =>
         await data.Set<Activity>().AsNoTracking()
             .Where(a => a.ExternalSource == AutomationSource && a.ExternalId == key)
             .Select(a => (Guid?)a.Id)
             .FirstOrDefaultAsync(cancellationToken);
+}
+
+/// <summary>
+/// Aktivite anahtarı önekiyle açılmış takip aktivitelerinin sorgusu. Veri kapsamı uygulanmaz; yalnızca kimlik ve açık bilgisi döner.
+/// </summary>
+internal sealed class CrmFollowUpActivityLookup(IModuleData data, ICurrentAccess access) : IFollowUpActivityLookup
+{
+    public async Task<IReadOnlyList<FollowUpState>?> FindByKeyPrefixAsync(string keyPrefix, CancellationToken cancellationToken)
+    {
+        if (!await access.IsModuleEnabledAsync(CrmModule.ModuleKey, cancellationToken))
+        {
+            return null;
+        }
+
+        var rows = await data.Set<Activity>().AsNoTracking()
+            .Where(a => a.ExternalSource == CrmFollowUpActivities.AutomationSource && a.ExternalId!.StartsWith(keyPrefix))
+            .Select(a => new { a.ExternalId, a.Id, a.Status })
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(r => new FollowUpState(r.ExternalId!, r.Id, Activities.ActivityStatus.IsOpen(r.Status)))];
+    }
 }
 
 /// <summary>"crm.follow-up" kimliğinin izin çapası (başka modüllerin zamanlanmış işleri adına aktivite açar); olay işlemez.</summary>

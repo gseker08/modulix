@@ -165,6 +165,7 @@ internal sealed class CampaignActivityRecordStore(MarketingStoreContext context)
         ["status"] = (q, v, _) => CampaignActivityStatuses.All.Contains(v) ? q.Where(x => x.Status == v) : null,
         ["type"] = (q, v, _) => CampaignActivityTypes.All.Contains(v) ? q.Where(x => x.Type == v) : null,
         ["channel"] = (q, v, _) => CampaignActivityChannels.All.Contains(v) ? ByChannel(q, v) : null,
+        ["ownerId"] = (q, v, c) => FilterValue.User(v, c) is { } id ? q.Where(x => x.OwnerId == id) : null,
     };
 
     // Okumadaki türetmeyle aynı: kanalı "Diğer" kalmış eski satır türünün kanalında sayılır.

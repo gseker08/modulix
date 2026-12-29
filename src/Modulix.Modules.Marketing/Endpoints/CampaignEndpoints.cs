@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -32,11 +33,47 @@ internal static class CampaignEndpoints
         ResourceEndpoints.MapResource<CampaignActivityDto, SaveCampaignActivityRequest>(group, Prefix, "campaign-activities", MarketingModule.Entities.CampaignActivity,
             MarketingModule.Permissions.CampaignActivitiesRead, MarketingModule.Permissions.CampaignActivitiesWrite);
 
-        // Dağıtım: izinler serviste (write + recipients.read) denetlenir; uç yazma iznini de ister.
-        group.MapPost("/campaign-activities/{id:guid}/distribute", async (Guid id, ICampaignActivityDistributor distributor, CancellationToken ct) =>
+        // Dağıtım: izinler serviste (write + recipients.read) denetlenir; uç yazma iznini de ister. Önizleme hiçbir şey yazmaz.
+        group.MapPost("/campaign-activities/{id:guid}/distribute/preview", async (Guid id, HttpRequest http, ICampaignActivityDistributor distributor, CancellationToken ct) =>
         {
-            var result = await distributor.DistributeAsync(id, ct);
+            var body = await ReadDistributeAsync(http, ct);
+            if (!body.Valid)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await distributor.PreviewAsync(id, body.Request, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesWrite);
+
+        group.MapPost("/campaign-activities/{id:guid}/distribute", async (Guid id, HttpRequest http, ICampaignActivityDistributor distributor, CancellationToken ct) =>
+        {
+            var body = await ReadDistributeAsync(http, ct);
+            if (!body.Valid)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await distributor.DistributeAsync(id, body.Request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesWrite);
+
+        group.MapGet("/campaign-activities/{id:guid}/results", async (Guid id, int? page, int? pageSize, ICampaignActivityResults results, CancellationToken ct) =>
+        {
+            var result = await results.ListAsync(id, page ?? 1, pageSize ?? 25, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesRead);
+
+        group.MapPost("/campaign-activities/{id:guid}/close/preview", async (Guid id, ICampaignActivityCloser closer, CancellationToken ct) =>
+        {
+            var result = await closer.PreviewAsync(id, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesWrite);
+
+        group.MapPost("/campaign-activities/{id:guid}/close", async (Guid id, CloseCampaignActivityRequest request, ICampaignActivityCloser closer, CancellationToken ct) =>
+        {
+            var result = await closer.CloseAsync(id, request, ct);
+            return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignActivityDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.CampaignActivitiesWrite);
 
         RunEndpoints.MapRunEndpoints(group);
@@ -86,6 +123,24 @@ internal static class CampaignEndpoints
                     result.Value.Page, result.Value.PageSize, result.Value.TotalCount))
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.CampaignsRead);
+    }
+
+    /// <summary>Gövde isteğe bağlıdır. Gövde parametresi olarak bağlanınca gövdesiz istek uca ulaşmadığı için JSON gövde varsa elle okunur.</summary>
+    private static async Task<(bool Valid, DistributeRequest? Request)> ReadDistributeAsync(HttpRequest http, CancellationToken ct)
+    {
+        if (!http.HasJsonContentType() || http.ContentLength is 0)
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            return (true, await http.ReadFromJsonAsync<DistributeRequest>(ct));
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
     }
 
     private static AudiencePreviewDto ToDto(AudiencePreview preview) => new(

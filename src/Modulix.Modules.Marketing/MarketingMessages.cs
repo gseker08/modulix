@@ -154,6 +154,21 @@ internal static class MarketingMessages
 
         public static ServerMessage TargetFailed =>
             ServerMessage.Of("marketing.server.distribution.target-failed", "Aktivite oluşturulamadı.");
+
+        public static ServerMessage ResultsNotSaved =>
+            ServerMessage.Of("marketing.server.distribution.results-not-saved", "Dağıtım sonuçları kaydedilemedi; aynı etkinlik başka bir istekle dağıtılıyor olabilir.");
+
+        public static ServerMessage OwnerMode =>
+            ServerMessage.Of("marketing.server.distribution.owner-mode", "Sahip seçimi geçersiz.");
+
+        public static ServerMessage OwnerUser =>
+            ServerMessage.Of("marketing.server.distribution.owner-user", "Seçilen kullanıcı bu firmanın etkin üyesi değil.");
+
+        public static ServerMessage CloseClosed =>
+            ServerMessage.Of("marketing.server.distribution.close-closed", "Tamamlanan ya da iptal edilen etkinlik kapatılamaz.");
+
+        public static ServerMessage OpenActivities(string count) =>
+            ServerMessage.Of("marketing.server.distribution.open-activities", "Bu etkinliğin {0} açık aktivitesi var; kapatmak için onaylayın.", count);
     }
 
     /// <summary>Segment hedeflerinin hızlı kampanya için çözülmesi.</summary>
