@@ -28,7 +28,7 @@
                     <details>
                         <summary>v@(c.VersionNo) — @(c.Subject ?? Texts.Get("marketing.runsPanel.noSubject"))</summary>
                         <pre class="cond-json">@c.Body</pre>
-                        @if (CanWrite && Campaign.Channel == "Email")
+                        @if (CanWrite && !Campaign.IsTemplate && Campaign.Channel == "Email")
                         {
                             <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => TestSendAsync(c)">@Texts.Get("marketing.runsPanel.testSend")</button>
                         }
@@ -138,7 +138,7 @@
         }
     }
 
-    @if (CanWrite && !Archived)
+    @if (CanWrite && !Archived && !Campaign.IsTemplate)
     {
         <form class="record-form" novalidate @onsubmit="CreateRunAsync" @onsubmit:preventDefault>
             <fieldset disabled="@busy">

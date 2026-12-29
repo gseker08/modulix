@@ -1,0 +1,121 @@
+@* Kampanya kopyalama penceresi (normal kampanyadan "Kopyala", şablondan "Kampanya oluştur"): ad ve kod alınır, aktarılamayan kayıtlar burada listelenir. *@
+@inject ApiClient Api
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<Modal Open="true" KeepOpen="true" Class="form-dialog" Title="@Texts.Get(Source.IsTemplate ? "marketing.campaign.template.create" : "marketing.campaign.copy.title")" Subtitle="@Source.Name" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null) { <div class="alert alert-danger" role="alert">@error</div> }
+        @if (result is null)
+        {
+            <form id="campaign-copy-form" class="record-form" novalidate @onsubmit="CopyAsync" @onsubmit:preventDefault>
+                <fieldset disabled="@busy">
+                    <div class="form-grid">
+                        <div class="span-8">
+                            <label class="form-label" for="cp-name">@Texts.Get("common.field.name")</label>
+                            <input id="cp-name" class="form-control" maxlength="150" @bind="name" />
+                            <FieldError Field="name" Errors="errors" />
+                        </div>
+                        <div class="span-4">
+                            <label class="form-label" for="cp-code">@Texts.Get("marketing.code")</label>
+                            <input id="cp-code" class="form-control" maxlength="40" aria-describedby="cp-code-help" @bind="code" />
+                            <small id="cp-code-help" class="text-muted">@Texts.Get("marketing.codeHelp")</small>
+                            <FieldError Field="code" Errors="errors" />
+                        </div>
+                    </div>
+                </fieldset>
+            </form>
+        }
+        else
+        {
+            <p role="status">@Texts.Get("marketing.campaign.copy.skippedIntro")</p>
+            @if (result.Skipped.Any(IsExclusion))
+            {
+                <div class="alert alert-warning" role="alert">@Texts.Get("marketing.campaign.copy.excludeWarning")</div>
+            }
+            <ul>
+                @foreach (var skip in result.Skipped)
+                {
+                    <li>@Line(skip)</li>
+                }
+            </ul>
+        }
+    </ChildContent>
+    <Footer>
+        @if (result is null)
+        {
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="CloseAsync">@Texts.Get("common.cancel")</button>
+            <button type="submit" form="campaign-copy-form" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get(Source.IsTemplate ? "marketing.campaign.template.create" : "marketing.campaign.copy.action")</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="CloseAsync">@Texts.Get("common.close")</button>
+            <button type="button" class="btn btn-primary" @onclick="Open">@Texts.Get("marketing.campaign.copy.open")</button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    private const int NameMaxLength = 150;
+    private const int CodeMaxLength = 40;
+    private const string CodeSuffix = "-kopya";
+
+    private string name = string.Empty;
+    private string code = string.Empty;
+    private string? error;
+    private bool busy;
+    private IReadOnlyDictionary<string, string[]>? errors;
+    private CampaignCopyResult? result;
+
+    [Parameter, EditorRequired] public CampaignDto Source { get; set; } = default!;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized()
+    {
+        string suggested = Source.IsTemplate ? Source.Name : Texts.Get("marketing.campaign.copy.nameSuggestion", Source.Name);
+        name = suggested[..Math.Min(suggested.Length, NameMaxLength)];
+        string stem = Source.Code[..Math.Min(Source.Code.Length, CodeMaxLength - CodeSuffix.Length)].TrimEnd('-');
+        code = (stem + CodeSuffix).ToLowerInvariant();
+    }
+
+    private static bool IsExclusion(CampaignCopySkip skip) => skip.Kind == "audience-exclude";
+
+    // Okunamayan kayıtlarda sunucu sayıyı gizler (0); o satır sayısız kurulur.
+    private static string Line(CampaignCopySkip skip)
+    {
+        string kind = Texts.Get($"marketing.campaign.copy.kind.{skip.Kind}");
+        string reason = Texts.Get($"marketing.campaign.copy.reason.{skip.Reason}");
+        return skip.Count > 0 && skip.Kind is not ("price-list" or "topic" or "financials")
+            ? Texts.Get("marketing.campaign.copy.lineCount", kind, skip.Count, reason)
+            : Texts.Get("marketing.campaign.copy.line", kind, reason);
+    }
+
+    private async Task CopyAsync()
+    {
+        busy = true;
+        error = null;
+        errors = null;
+        var response = await Api.PostAsync<CampaignCopyResult>($"/api/marketing/campaigns/{Source.Id}/copy", new CopyCampaignRequest(name.Trim(), code.Trim()));
+        busy = false;
+        if (!response.IsSuccess)
+        {
+            errors = response.FieldErrors;
+            error = response.FieldErrors.ContainsKey("name") || response.FieldErrors.ContainsKey("code")
+                ? null
+                : response.FieldErrors.Values.SelectMany(v => v).FirstOrDefault() ?? response.Error;
+            return;
+        }
+
+        Toasts.Success(Texts.Get("marketing.campaign.copy.done"));
+        result = response.Value!;
+        if (result.Skipped.Count == 0)
+        {
+            Open();
+        }
+    }
+
+    private void Open() => Navigation.NavigateTo($"pazarlama/kampanyalar/{result!.Id}");
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : OnClose.InvokeAsync();
+}

@@ -20,7 +20,7 @@ public sealed class NewRecordPageKey
         if (path != previous)
         {
             bool newFromRecord = IsNewFromRecord(previous, path);
-            if (newFromRecord || path == origin)
+            if (newFromRecord || path == origin || IsOtherRecord(previous, path))
             {
                 generation++;
             }
@@ -32,6 +32,14 @@ public sealed class NewRecordPageKey
         }
 
         return generation;
+    }
+
+    /// <summary>Aynı listenin bir kaydından başka kaydına geçiş (ör. kampanya kopyası açılınca).</summary>
+    private static bool IsOtherRecord(string from, string to)
+    {
+        int slash = to.LastIndexOf('/') + 1;
+        return slash > 0 && from.Length > slash && from.AsSpan(0, slash).SequenceEqual(to.AsSpan(0, slash))
+            && Guid.TryParse(from[slash..], out _) && Guid.TryParse(to[slash..], out _);
     }
 
     private static bool IsNewFromRecord(string from, string to)

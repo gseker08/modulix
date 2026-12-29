@@ -2,6 +2,7 @@
 @using System.Text.Json
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
 <PageTitle>@(campaign?.Name ?? Texts.Get("marketing.campaigns.col.name")) · Modulix</PageTitle>
 
@@ -31,13 +32,25 @@
             <div>
                 <h1>@campaign.Name</h1>
                 <p class="text-muted mb-0">
+                    @if (campaign.IsTemplate)
+                    {
+                        <span class="badge stage-proposal">@Texts.Get("marketing.campaign.template.badge")</span>
+                    }
                     <span class="badge stage-@MarketingLabels.CampaignBadge(campaign.Status)">@MarketingLabels.Label(MarketingLabels.CampaignStatuses, campaign.Status)</span>
                     @MarketingLabels.Label(MarketingLabels.CampaignTypeList, campaign.Type) · @MarketingLabels.Label(MarketingLabels.Targets, campaign.Target) · @MarketingLabels.Label(MarketingLabels.Channels, campaign.Channel) · <code>@campaign.Code</code>
                 </p>
             </div>
             <div class="header-actions">
                 <a class="btn btn-outline-secondary" href="pazarlama/kampanyalar">@Texts.Get("crm.quoteDetail.backToList")</a>
-                <HeaderActions Label="@Texts.Get("marketing.campaign.actions")" Any="@(CanChangeStatus || CanAudience)">
+                <HeaderActions Label="@Texts.Get("marketing.campaign.actions")" Any="@(CanWrite || CanAudience)">
+                    @if (CanWrite)
+                    {
+                        <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => copying = true">@Texts.Get(campaign.IsTemplate ? "marketing.campaign.template.create" : "marketing.campaign.copy.action")</button>
+                        @if (!IsArchived)
+                        {
+                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => SetTemplateAsync(!campaign.IsTemplate)">@Texts.Get(campaign.IsTemplate ? "marketing.campaign.template.unmark" : "marketing.campaign.template.mark")</button>
+                        }
+                    }
                     @if (CanChangeStatus)
                     {
                         @foreach (var next in MarketingLabels.CampaignStatuses.Where(x => x.Key != "Archived" && x.Key != campaign.Status))
@@ -54,7 +67,7 @@
         </div>
 
         <Notice Text="@message" Failed="@failed" />
-        <div class="alert alert-info" role="note">@Texts.Get("marketing.campaignDetail.liveOff")</div>
+        <div class="alert alert-info" role="note">@Texts.Get(campaign.IsTemplate ? "marketing.campaign.template.note" : "marketing.campaignDetail.liveOff")</div>
 
         <TabBar Tabs="Tabs" State="tabState" Label="@Texts.Get("marketing.campaignDetail.sections")" Changed="OnTabChangedAsync" />
 
@@ -390,7 +403,7 @@
                     <p class="text-muted">@Texts.Get("marketing.campaignDetail.previewIntro")</p>
                     <div class="form-actions">
                         <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="PreviewAsync">@Texts.Get("marketing.preview")</button>
-                        @if (CanAudience && !IsArchived)
+                        @if (CanAudience && !IsArchived && !campaign.IsTemplate)
                         {
                             <button type="button" class="btn btn-primary" disabled="@(busy || preview is null)" @onclick="SnapshotAsync">@Texts.Get("marketing.campaignDetail.freeze")</button>
                         }
@@ -449,7 +462,7 @@
         @if (tabState.Rendered("etkinlikler"))
         {
             <div id="tabpanel-etkinlikler" role="tabpanel" aria-labelledby="tab-etkinlikler" hidden="@tabState.Hidden("etkinlikler")">
-                <CampaignActivitiesTab CampaignId="campaign.Id" Archived="IsArchived" CostCurrency="@campaign.CostCurrency" OnCountChanged="c => activityCount = c" />
+                <CampaignActivitiesTab CampaignId="campaign.Id" Archived="IsArchived" IsTemplate="campaign.IsTemplate" CostCurrency="@campaign.CostCurrency" OnCountChanged="c => activityCount = c" />
             </div>
         }
 
@@ -542,6 +555,11 @@
                 }
             </div>
         }
+
+        @if (copying)
+        {
+            <CampaignCopyDialog Source="campaign" OnClose="() => copying = false" />
+        }
     }
 </AuthGate>
 
@@ -553,6 +571,7 @@
     private string? message;
     private bool failed;
     private bool busy;
+    private bool copying;
 
     // Genel bilgiler formunda kaydedilmemiş değişiklik: başlıktaki Kaydet ikonu dolu çizilir.
     private bool generalDirty;
@@ -621,7 +640,7 @@
 
     private bool CanEntries => CanWrite && !IsArchived;
 
-    private bool CanChangeStatus => CanWrite && !IsArchived;
+    private bool CanChangeStatus => CanWrite && !IsArchived && campaign?.IsTemplate != true;
 
     private bool CanFinancials => Session.Can(MarketingAccess.FinancialsRead);
 
@@ -810,6 +829,23 @@
         // Kaydedilmemiş girdi korunur: yalnız kaydın sürümü ve durumu yenilenir.
         if (generalDirty) { campaign = result.Value!; } else { Apply(result.Value!); }
         Report(Texts.Get("marketing.campaign.statusChanged", MarketingLabels.Label(MarketingLabels.CampaignStatuses, result.Value!.Status)), false);
+    }
+
+    private async Task SetTemplateAsync(bool isTemplate)
+    {
+        busy = true;
+        message = null;
+        var result = await Api.PostAsync<CampaignDto>($"/api/marketing/campaigns/{Id}/template", new CampaignTemplateRequest(campaign!.Version, isTemplate));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.FieldErrors.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error!);
+            return;
+        }
+
+        // Kaydedilmemiş girdi korunur.
+        if (generalDirty) { campaign = result.Value!; } else { Apply(result.Value!); }
+        Toasts.Success(Texts.Get(isTemplate ? "marketing.campaign.template.marked" : "marketing.campaign.template.unmarked"));
     }
 
     private async Task ToggleArchiveAsync()

@@ -1,6 +1,7 @@
 @page "/pazarlama/kampanyalar"
 @inject ApiClient Api
 @inject SessionState Session
+@inject ToastService Toasts
 
 <PageTitle>@Texts.Get("nav.app.marketing.campaigns") · Modulix</PageTitle>
 
@@ -62,7 +63,14 @@
     }
     else if (list is not null && list.Items.Count == 0)
     {
-        <p class="text-muted" role="status">@(Session.Can(MarketingAccess.CampaignsWrite) ? Texts.Get("marketing.campaigns.emptyCanCreate") : Texts.Get("marketing.campaigns.empty"))</p>
+        @if (templates)
+        {
+            <EmptyState Icon="layers" Title="@Texts.Get("marketing.campaigns.templates.empty")" Text="@Texts.Get("marketing.campaigns.templates.emptyHelp")" />
+        }
+        else
+        {
+            <p class="text-muted" role="status">@(Session.Can(MarketingAccess.CampaignsWrite) ? Texts.Get("marketing.campaigns.emptyCanCreate") : Texts.Get("marketing.campaigns.empty"))</p>
+        }
     }
     else if (list is not null)
     {
@@ -90,6 +98,14 @@
                             <td class="row-menu-cell">
                                 <RowMenu Label="@Texts.Get("common.rowActionsOf", c.Name)">
                                     <a class="view-menu-item" role="menuitem" href="pazarlama/kampanyalar/@c.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("common.open")</span></a>
+                                    @if (Session.Can(MarketingAccess.CampaignsWrite))
+                                    {
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => copying = c"><AppIcon Name="plus" Size="16" /> <span>@Texts.Get(c.IsTemplate ? "marketing.campaign.template.create" : "marketing.campaign.copy.action")</span></button>
+                                        @if (c.Status != "Archived")
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" disabled="@busy" @onclick="() => SetTemplateAsync(c, !c.IsTemplate)"><AppIcon Name="layers" Size="16" /> <span>@Texts.Get(c.IsTemplate ? "marketing.campaign.template.unmark" : "marketing.campaign.template.mark")</span></button>
+                                        }
+                                    }
                                 </RowMenu>
                             </td>
                         </tr>
@@ -99,12 +115,18 @@
         </div>
         <Pager PageSizeChoice="true" Page="list.Page" PageSize="list.PageSize" TotalCount="list.TotalCount" PageChanged="LoadAsync" />
     }
+
+    @if (copying is not null)
+    {
+        <CampaignCopyDialog Source="copying" OnClose="CloseCopyAsync" />
+    }
 </AuthGate>
 
 @code {
     private const string AllViews = "all";
     private const string MineView = "mine";
     private const string StatusViewPrefix = "status:";
+    private const string TemplatesView = "templates";
 
     // Başlık tıklamasıyla sıralanan sütunlar sunucudaki sort anahtarlarıdır (CampaignRecordStore.SortKeys). Varsayılan sıra: en yeni önce.
     private GridColumnDef[] Columns =>
@@ -129,6 +151,9 @@
     private string channel = string.Empty;
     private string search = string.Empty;
     private bool mine;
+    private bool templates;
+    private bool busy;
+    private CampaignDto? copying;
     private string view = AllViews;
 
     /// <summary>Etkin süzgeç sayısı ("Filtrele" rozeti); süzgeç satırı etkin süzgeç varken açık kalır.</summary>
@@ -154,10 +179,12 @@
         new(MineView, Texts.Get("marketing.campaigns.view.mine"), Icon: "star"),
         new(AllViews, Texts.Get("marketing.campaigns.view.all"), Icon: "target"),
         .. MarketingLabels.CampaignStatuses.Select(s => new ViewOption(StatusViewPrefix + s.Key, s.Label)),
+        new(TemplatesView, Texts.Get("marketing.campaigns.view.templates"), Icon: "layers"),
         .. views.Options,
     ];
 
     private string? CurrentFilters => GridFilters.Build(
+        templates ? ("template", "true") : null,
         mine ? ("ownerId", "me") : null,
         status.Length > 0 ? ("status", status) : null,
         type.Length > 0 ? ("type", type) : null,
@@ -171,7 +198,7 @@
 
     /// <summary>Hazır görünümün süzgeci.</summary>
     private static string? DefaultFilters(string key) =>
-        key == MineView ? "ownerId=me" : ViewStatus(key) is { Length: > 0 } value ? "status=" + value : null;
+        key == TemplatesView ? "template=true" : key == MineView ? "ownerId=me" : ViewStatus(key) is { Length: > 0 } value ? "status=" + value : null;
 
     private static string Canon(string? filters) =>
         string.Join('&', GridFilters.Parse(filters).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
@@ -196,6 +223,7 @@
 
     private void ApplyFilters(Dictionary<string, string> filters)
     {
+        templates = filters.GetValueOrDefault("template") == "true";
         mine = filters.GetValueOrDefault("ownerId") == "me";
         status = filters.GetValueOrDefault("status") ?? string.Empty;
         type = filters.GetValueOrDefault("type") ?? string.Empty;
@@ -247,10 +275,32 @@
         if (target != string.Empty) { parts.Add($"target={target}"); }
         if (channel != string.Empty) { parts.Add($"channel={channel}"); }
         if (mine) { parts.Add("ownerId=me"); }
+        if (templates) { parts.Add("template=true"); }
 
         var result = await Api.GetAsync<PagedResult<CampaignDto>>($"/api/marketing/campaigns?{string.Join('&', parts)}");
         list = result.Value;
         message = result.IsSuccess ? null : result.Error;
+    }
+
+    private async Task SetTemplateAsync(CampaignDto source, bool isTemplate)
+    {
+        busy = true;
+        var result = await Api.PostAsync<CampaignDto>($"/api/marketing/campaigns/{source.Id}/template", new CampaignTemplateRequest(source.Version, isTemplate));
+        busy = false;
+        if (!result.IsSuccess)
+        {
+            Toasts.Error(result.FieldErrors.Values.SelectMany(v => v).FirstOrDefault() ?? result.Error!);
+            return;
+        }
+
+        Toasts.Success(Texts.Get(isTemplate ? "marketing.campaign.template.marked" : "marketing.campaign.template.unmarked"));
+        await LoadAsync(1);
+    }
+
+    private async Task CloseCopyAsync()
+    {
+        copying = null;
+        await LoadAsync(list?.Page ?? 1);
     }
 
     private RenderFragment Cell(GridColumnDef column, CampaignDto c) => @<td data-label="@column.Label" class="@(column.Key == "name" ? "primary" : null)">@CellContent(column.Key, c)</td>;
