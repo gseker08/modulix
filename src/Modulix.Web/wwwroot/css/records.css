@@ -282,6 +282,10 @@
         fill: var(--mx-warning);
     }
 
+    .wh-fill.over {
+        fill: var(--mx-danger);
+    }
+
 @media (prefers-reduced-motion: no-preference) {
     .wh-fill {
         transform-box: fill-box;

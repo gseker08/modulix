@@ -63,6 +63,12 @@
 
         <div class="record-main">
             <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" TabsLabel="@Texts.Get("warehouse.locationEditor.tabs")">
+                <TabFooter Context="tabKey">
+                    @if (tabKey == CapacityTabKey)
+                    {
+                        @CapacityExtras
+                    }
+                </TabFooter>
                 <Field Context="f">
                     @switch (f.Key)
                     {
@@ -93,6 +99,21 @@
                             <label class="@f.LabelClass()" for="location-name">@f.Label</label>
                             <input id="location-name" class="form-control" maxlength="200" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Name" />
                             <FieldError Field="name" Errors="errors" />
+                            break;
+                        case "palletCapacity":
+                            <label class="@f.LabelClass()" for="location-pallet">@f.Label</label>
+                            <input id="location-pallet" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.PalletCapacity" />
+                            <FieldError Field="palletCapacity" Errors="errors" />
+                            break;
+                        case "weightCapacityKg":
+                            <label class="@f.LabelClass()" for="location-weight">@f.Label</label>
+                            <input id="location-weight" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.WeightCapacityKg" />
+                            <FieldError Field="weightCapacityKg" Errors="errors" />
+                            break;
+                        case "volumeCapacityM3":
+                            <label class="@f.LabelClass()" for="location-volume">@f.Label</label>
+                            <input id="location-volume" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.VolumeCapacityM3" />
+                            <FieldError Field="volumeCapacityM3" Errors="errors" />
                             break;
                         case "isActive":
                             <SegmentedChoice Id="location-active" Label="@f.Label" LabelClass="@f.LabelClass()" Options="SegmentOptions.Active" @bind-Value="form.IsActive" />
@@ -134,6 +155,10 @@
     private bool locked;
     private RecordResponse? source;
     private bool initialized;
+    private bool extrasPending;
+    private bool applySubtree;
+    private int? childCount;
+    private WarehouseLocationUsageDto? usage;
 
     /// <summary>Düzenlenecek lokasyon; null ise yeni lokasyon.</summary>
     [Parameter] public RecordResponse? Location { get; set; }
@@ -153,6 +178,13 @@
     [Parameter] public EventCallback Cancelled { get; set; }
 
     private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
+
+    // Kullanım özeti ve "alt lokasyonlara da uygula", firmanın düzeninde kapasite alanlarının bulunduğu sekmede çizilir.
+    private string? CapacityTabKey =>
+        layout?.Fields.FirstOrDefault(f => f.Key == "palletCapacity") is { } pallet ? layout.Sections.FirstOrDefault(s => s.Key == pallet.Section)?.Tab : null;
+
+    // Kapasite alanları kullanıcıdan gizliyse kayıtta hiç gelmez: gönderilmez ve alt ağaca uygulanamaz.
+    private bool CapacityVisible => Location is null || Location.Values.ContainsKey("palletCapacity");
 
     protected override async Task OnInitializedAsync()
     {
@@ -177,6 +209,8 @@
                 Id = r.Id, Version = r.Version, FacilityId = WarehouseLabels.Id(r, "facilityId"), ParentId = WarehouseLabels.Id(r, "parentId"),
                 ZoneId = WarehouseLabels.Id(r, "zoneId"), Value = WarehouseLabels.Text(r, "value"), Code = WarehouseLabels.Text(r, "code"),
                 Depth = WarehouseLabels.Number(r, "depth"), Name = WarehouseLabels.Text(r, "name"), IsActive = WarehouseLabels.Flag(r, "isActive", true),
+                PalletCapacity = WarehouseLabels.Optional(r, "palletCapacity"), WeightCapacityKg = WarehouseLabels.Optional(r, "weightCapacityKg"),
+                VolumeCapacityM3 = WarehouseLabels.Optional(r, "volumeCapacityM3"),
                 Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new LocationForm
@@ -187,6 +221,108 @@
             };
         errors = null;
         message = null;
+        applySubtree = false;
+        extrasPending = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!extrasPending)
+        {
+            return;
+        }
+
+        extrasPending = false;
+        usage = null;
+        childCount = null;
+        if (Location is not { } location)
+        {
+            return;
+        }
+
+        if (Session.Can(WarehouseAccess.LocationsRead) && Session.Can(WarehouseAccess.MovementsRead))
+        {
+            var result = await Api.GetAsync<List<WarehouseLocationUsageDto>>($"/api/warehouse/locations/usage?ids={location.Id}");
+            usage = result.Value?.FirstOrDefault();
+        }
+
+        childCount = await CountDescendantsAsync(location);
+    }
+
+    /// <summary>
+    /// Alt ağaçtaki lokasyon sayısı: alt düğümlerin kodu kökün koduyla başladığından kod aramasıyla gelen adaylar üst bağlantısından süzülür.
+    /// Sayılamazsa (çok büyük sonuç ya da hata) <c>null</c>; kutu sayısız gösterilir.
+    /// </summary>
+    private async Task<int?> CountDescendantsAsync(RecordResponse root)
+    {
+        var url = $"{Url}?facilityId={WarehouseLabels.Id(root, "facilityId")}&search={Uri.EscapeDataString(WarehouseLabels.Text(root, "code"))}&pageSize=200";
+        var candidates = new List<RecordResponse>();
+        for (var pageNumber = 1; pageNumber <= 5; pageNumber++)
+        {
+            var result = await Api.GetAsync<RecordPageResponse>($"{url}&page={pageNumber}");
+            if (result.Value is not { } chunk)
+            {
+                return null;
+            }
+
+            candidates.AddRange(chunk.Items);
+            if (candidates.Count >= chunk.TotalCount)
+            {
+                var children = candidates.ToLookup(c => WarehouseLabels.Id(c, "parentId"), c => c.Id);
+                var pending = new Stack<Guid>([root.Id]);
+                var count = 0;
+                while (pending.TryPop(out var id))
+                {
+                    foreach (var child in children[id])
+                    {
+                        count++;
+                        pending.Push(child);
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        return null;
+    }
+
+    private RenderFragment CapacityExtras => @<text>
+        @if (Location is not null && CapacityVisible && childCount != 0)
+        {
+            <div class="form-check">
+                <input id="location-apply-subtree" class="form-check-input" type="checkbox" @bind="applySubtree" />
+                <label class="form-check-label" for="location-apply-subtree">
+                    @(childCount is { } count ? Texts.Get("warehouse.capacity.applySubtreeCount", count) : Texts.Get("warehouse.capacity.applySubtree"))
+                </label>
+            </div>
+        }
+        @if (usage is { } u)
+        {
+            <dl class="detail-list">
+                <div><dt>@Texts.Get("warehouse.capacity.pallet")</dt><dd>@Measure("warehouse.capacity.pallets", "warehouse.capacity.usedPallets", u.PalletsUsed, u.PalletCapacity)</dd></div>
+                <div><dt>@Texts.Get("warehouse.capacity.weight")</dt><dd>@Measure("warehouse.capacity.kg", "warehouse.capacity.usedKg", u.WeightUsedKg, u.WeightCapacityKg)</dd></div>
+                <div><dt>@Texts.Get("warehouse.capacity.volume")</dt><dd>@Measure("warehouse.capacity.m3", "warehouse.capacity.usedM3", u.VolumeUsedM3, u.VolumeCapacityM3)</dd></div>
+                <div><dt>@Texts.Get("warehouse.locations.column.usage")</dt><dd>@(u.UsagePercent is { } percent ? Texts.Get("warehouse.capacity.byFullest", WarehouseLabels.Percent(percent)) : Texts.Get("warehouse.capacity.unknown"))</dd></div>
+            </dl>
+            @if (u.MissingMeasure)
+            {
+                <p class="small text-muted">@Texts.Get("warehouse.capacity.missing")</p>
+            }
+        }
+        <p class="small text-muted">@Texts.Get("warehouse.capacity.help")</p>
+    </text>;
+
+    private static string Measure(string amountKey, string usedKey, decimal? used, decimal? limit)
+    {
+        if (used is not { } u)
+        {
+            return Texts.Get("warehouse.capacity.noMeasure");
+        }
+
+        return limit is > 0
+            ? $"{Texts.Get(usedKey, WarehouseLabels.Number(u), WarehouseLabels.Number(limit.Value))} ({WarehouseLabels.Percent(u * 100m / limit.Value)})"
+            : Texts.Get("warehouse.capacity.noLimit", Texts.Get(amountKey, WarehouseLabels.Number(u)));
     }
 
     /// <summary>Tesis değişince tesise bağlı seçimler (üst lokasyon, alan) sıfırlanır: başka tesisin kaydı seçili kalmaz.</summary>
@@ -212,6 +348,15 @@
             ["isActive"] = form.IsActive,
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
+        // Yeni kayıtta boş sınır gönderilmez (alan izni olmayan kullanıcı kayıt açabilsin); düzenlemede boş değer sınırı temizler.
+        foreach (var (key, value) in new[] { ("palletCapacity", form.PalletCapacity), ("weightCapacityKg", form.WeightCapacityKg), ("volumeCapacityM3", form.VolumeCapacityM3) })
+        {
+            if (value is not null || (Location is not null && CapacityVisible))
+            {
+                values[key] = value;
+            }
+        }
+
         if (form.Id is null)
         {
             // Tesis, üst lokasyon ve değer yalnızca oluştururken verilir; sonra değiştirilemez.
@@ -224,6 +369,24 @@
         var result = form.Id is { } id
             ? await Api.PutAsync<RecordResponse>($"{Url}/{id}", request)
             : await Api.PostAsync<RecordResponse>(Url, request);
+
+        if (result.IsSuccess && applySubtree && form.Id is { } rootId)
+        {
+            var saved = result.Value!;
+            var apply = await Api.PutAsync<WarehouseCapacityApplyResult>(
+                $"/api/warehouse/locations/{rootId}/capacity",
+                new WarehouseCapacityApplyRequest(form.PalletCapacity, form.WeightCapacityKg, form.VolumeCapacityM3, saved.Version));
+            if (!apply.IsSuccess)
+            {
+                // Lokasyonun kendisi kaydedildi: pencere yeni sürümle açık kalır, yeniden denenebilir.
+                busy = false;
+                form.Version = saved.Version;
+                errors = apply.FieldErrors;
+                message = Texts.Get("warehouse.capacity.applyFailed", apply.FieldErrors?.GetValueOrDefault("id")?.FirstOrDefault() ?? apply.Error ?? string.Empty);
+                return;
+            }
+        }
+
         busy = false;
 
         if (result.IsSuccess)
@@ -261,7 +424,13 @@
 
         public Guid? Id { get; init; }
 
-        public long? Version { get; init; }
+        public long? Version { get; set; }
+
+        public decimal? PalletCapacity { get; set; }
+
+        public decimal? WeightCapacityKg { get; set; }
+
+        public decimal? VolumeCapacityM3 { get; set; }
 
         public Guid? FacilityId { get; set; }
 

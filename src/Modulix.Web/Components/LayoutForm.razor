@@ -50,6 +50,9 @@ else
 
     [Parameter] public string? TabsLabel { get; set; }
 
+    /// <summary>Sekmenin bölüm kartlarından sonra çizilecek ek içerik (parametre sekme anahtarıdır); alan olmayan özet ve seçenekler içindir.</summary>
+    [Parameter] public RenderFragment<string>? TabFooter { get; set; }
+
     /// <summary>Kayıt güncellenemiyorsa alanlar kilitli çizilir.</summary>
     [Parameter] public bool ReadOnly { get; set; }
 
@@ -102,6 +105,10 @@ else
                         }
                     </div>
                 </FormSection>
+            }
+            @if (TabFooter is not null)
+            {
+                @TabFooter(tab.Key)
             }
             </fieldset>
         </div>

@@ -114,6 +114,7 @@
     private static readonly string Url = "/api/records/" + WarehouseAccess.LocationEntityKey;
 
     private const string AllViews = "all";
+    private const string CapacityField = "palletCapacity";
     private const string RootView = "root";
     private const string ActiveView = "active";
     private const string InactiveView = "inactive";
@@ -127,6 +128,8 @@
         new("facility", Texts.Get("warehouse.facility"), "warehouse", "facility", "-facility"),
         new("zone", Texts.Get("warehouse.zone"), "layers", "zone", "-zone"),
         new("depth", Texts.Get("warehouse.depth"), "list", "depth", "-depth"),
+        new("capacity", Texts.Get("warehouse.locations.column.capacity"), "package"),
+        new("usage", Texts.Get("warehouse.locations.column.usage"), "chart-column"),
         new("isActive", Texts.Get("common.field.status"), "tag", "isActive", "-isActive"),
     ];
 
@@ -148,6 +151,11 @@
     private string facilityId = "";
     private string zoneId = "";
 
+    private readonly Dictionary<Guid, WarehouseLocationUsageDto> usage = [];
+
+    // Kullanım stok bakiyesinden hesaplanır: iki okuma izni de yoksa sütun tanımlanmaz ve uç çağrılmaz.
+    private bool CanSeeUsage => Session.Can(WarehouseAccess.LocationsRead) && Session.Can(WarehouseAccess.MovementsRead);
+
     private int ActiveFilters => (facilityId.Length > 0 ? 1 : 0) + (zoneId.Length > 0 ? 1 : 0);
 
     private Guid? FacilityFilter => Guid.TryParse(facilityId, out var id) ? id : null;
@@ -161,7 +169,7 @@
             await Lookups.LoadAsync();
             facilities = await WarehouseLabels.NamesAsync(Api, WarehouseAccess.FacilityEntityKey, f => WarehouseLabels.Text(f, "code") + " · " + WarehouseLabels.Text(f, "name"));
             zones = await WarehouseLabels.NamesAsync(Api, WarehouseAccess.ZoneEntityKey, z => WarehouseLabels.Text(z, "code") + " · " + WarehouseLabels.Text(z, "name"));
-            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(WarehouseAccess.LocationEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            grid.Define([.. BaseColumns.Where(c => c.Key != "usage" || CanSeeUsage), .. Lookups.FieldsOf(WarehouseAccess.LocationEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
             await views.LoadAsync();
             await LoadAsync(1);
         }
@@ -210,8 +218,33 @@
         await LoadAsync(1);
     }
 
-    // Sütun seçimi/sırası değişince veri yeniden çekilmez; olay işleyicisi sayfada olduğu için tablo yeniden çizilir.
-    private Task ColumnsChanged() => Task.CompletedTask;
+    // Sütun seçimi/sırası değişince liste yeniden çekilmez; yalnızca sonradan açılan doluluk sütununun kullanımı istenir.
+    private Task ColumnsChanged() => usage.Count == 0 ? LoadUsageAsync() : Task.CompletedTask;
+
+    /// <summary>Sayfadaki satırların kullanımı tek istekte (uç en çok 100 kimlik alır).</summary>
+    private async Task LoadUsageAsync()
+    {
+        usage.Clear();
+        if (page is null || page.Items.Count == 0 || !CanSeeUsage || !grid.Visible.Contains("usage"))
+        {
+            return;
+        }
+
+        foreach (var chunk in page.Items.Select(i => i.Id).Chunk(100))
+        {
+            var result = await Api.GetAsync<List<WarehouseLocationUsageDto>>("/api/warehouse/locations/usage?" + string.Join('&', chunk.Select(id => $"ids={id}")));
+            if (result.Value is not { } rows)
+            {
+                message = result.Error;
+                return;
+            }
+
+            foreach (var row in rows)
+            {
+                usage[row.LocationId] = row;
+            }
+        }
+    }
 
     private string? CurrentFilters => GridFilters.Build(
         root is { } r ? ("root", r) : null, isActive is { } a ? ("isActive", a) : null, ("facilityId", facilityId), ("zoneId", zoneId));
@@ -263,6 +296,7 @@
         var result = await Api.GetAsync<RecordPageResponse>(url);
         page = result.Value;
         message = result.Error;
+        await LoadUsageAsync();
     }
 
     private RenderFragment Cell(GridColumnDef column, RecordResponse location) => @<td data-label="@column.Label" class="@(column.Key == "code" ? "primary" : null)">@CellContent(column.Key, location)</td>;
@@ -274,6 +308,8 @@
         "facility" => @<text>@WarehouseLabels.NameOf(facilities, WarehouseLabels.Id(location, "facilityId"))</text>,
         "zone" => @<text>@(WarehouseLabels.Id(location, "zoneId") is { } zone ? WarehouseLabels.NameOf(zones, zone) : "—")</text>,
         "depth" => @<text>@WarehouseLabels.Number(location, "depth")</text>,
+        "capacity" => @<span class="@(LocationCapacityText.Limits(location) is null ? "text-muted" : null)">@(LocationCapacityText.Limits(location) ?? Texts.Get("warehouse.capacity.undefined"))</span>,
+        "usage" => @<text><LocationUsageCell Usage="usage.GetValueOrDefault(location.Id)" CapacityKnown="@(location.Values.ContainsKey(CapacityField))" /></text>,
         "isActive" => @<span class="badge @WarehouseLabels.ActiveBadge(WarehouseLabels.Flag(location, "isActive"))">@WarehouseLabels.ActiveText(WarehouseLabels.Flag(location, "isActive"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(WarehouseAccess.LocationEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, location.Values["custom"] as JsonObject)</text>,
