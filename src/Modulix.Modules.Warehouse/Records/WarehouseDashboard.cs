@@ -14,7 +14,8 @@ namespace Modulix.Modules.Warehouse.Records;
 /// (<see cref="ICompanyShared"/>); görünürlük bölüm başına okuma izniyle, beyanname bölümünde ayrıca sorumlu kapsamıyla (ADR-0083) belirlenir. Sayılar tutar toplamaz: farklı birimlerdeki
 /// miktarlar karıştırılmaz, hareketler adetle sayılır.
 /// </summary>
-internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access, IChoiceLists choiceLists, ICustomsDashboardSource customs, TimeProvider time)
+internal sealed class WarehouseDashboard(
+    IModuleData data, ICurrentAccess access, IRecordAccess recordAccess, IChoiceLists choiceLists, ICustomsDashboardSource customs, TimeProvider time)
     : IWarehouseDashboard
 {
     private const int RecentLimit = WarehouseDashboardRules.RecentLimit;
