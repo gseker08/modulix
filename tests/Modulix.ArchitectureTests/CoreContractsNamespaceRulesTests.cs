@@ -36,6 +36,7 @@ public partial class CoreContractsNamespaceRulesTests
         "Modulix.Core.Contracts.Pricing", // ortak hesap çekirdeği: para, birim, indirim, teklif toplamı (ADR-0044 karar 2)
         "Modulix.Core.Contracts.Records",
         "Modulix.Core.Contracts.Reporting",
+        "Modulix.Core.Contracts.Sanctions", // yaptırım listesi taraması; bütün modüllerin kullandığı ortak sözleşme (ADR-0085)
         "Modulix.Core.Contracts.Sectors",
         "Modulix.Core.Contracts.Settings", // ayar okuma (ITenantSettingReader, ADR-0046)
         "Modulix.Core.Contracts.SharedRecords",
