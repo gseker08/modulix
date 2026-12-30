@@ -69,6 +69,9 @@ public sealed class Facility : WarehouseEntity
     /// </summary>
     public bool AllowMixedZones { get; internal set; }
 
+    /// <summary>Açıkken hedef lokasyonun kapasitesini aşan giriş ve transfer reddedilir. Varsayılan açık.</summary>
+    public bool EnforceCapacity { get; internal set; } = true;
+
     /// <summary>Pasif tesis yeni işlem almaz; geçmiş kayıtları korunur.</summary>
     public bool IsActive { get; internal set; } = true;
 }
@@ -125,8 +128,8 @@ public sealed class LocationLevel : WarehouseEntity
 /// Lokasyon ağacının bir düğümü (K11). Düğümün seviyesi derinliğinden gelir: n. derinlik, tesisin sıraya göre n. seviye tanımına
 /// uyar; değeri o seviyenin karakter kümesine ve uzunluk aralığına uymalıdır. <see cref="Code"/> üst düğümün kodu, seviyenin ayracı
 /// ve bu düğümün değerinden üretilir (ör. <c>ANT-A-02-04-C</c>) ve tesis içinde benzersizdir. Kod ve değer oluşturulduktan sonra
-/// değişmez (alt düğümlerin kodları buna bağlı olduğundan); düğüm taşınması sonraki bir adımdır. Kapasite ve kısıtlar stok
-/// dilimiyle gelir.
+/// değişmez (alt düğümlerin kodları buna bağlı olduğundan); düğüm taşınması sonraki bir adımdır. Kapasiteler isteğe bağlıdır
+/// ve yalnızca düğümün kendi doğrudan bakiyesine uygulanır (<see cref="CapacityRules"/>).
 /// </summary>
 public sealed class Location : WarehouseEntity
 {
@@ -159,6 +162,15 @@ public sealed class Location : WarehouseEntity
     public string Path { get; internal set; } = string.Empty;
 
     public string? Name { get; internal set; }
+
+    /// <summary>Palet sayısı sınırı; boşsa sınır yok.</summary>
+    public decimal? PalletCapacity { get; internal set; }
+
+    /// <summary>Ağırlık sınırı (kg); boşsa sınır yok.</summary>
+    public decimal? WeightCapacityKg { get; internal set; }
+
+    /// <summary>Hacim sınırı (m³); boşsa sınır yok.</summary>
+    public decimal? VolumeCapacityM3 { get; internal set; }
 
     /// <summary>Pasif lokasyon yeni yerleştirme almaz; geçmiş kayıtları korunur.</summary>
     public bool IsActive { get; internal set; } = true;
@@ -263,6 +275,15 @@ public sealed class StockItem : WarehouseEntity
     /// yoktur: varlığı yalnızca değer değiştiğinde kayıt boru hattından doğrulanır. CRM kapansa da değer korunur.
     /// </summary>
     public Guid? ProductId { get; internal set; }
+
+    /// <summary>Bir birimin ağırlığı (kg); boşsa ağırlık kapasitesi bu kart için hesaplanmaz.</summary>
+    public decimal? UnitWeightKg { get; internal set; }
+
+    /// <summary>Bir birimin hacmi (m³); boşsa hacim kapasitesi bu kart için hesaplanmaz.</summary>
+    public decimal? UnitVolumeM3 { get; internal set; }
+
+    /// <summary>Bir palete sığan birim sayısı; boşsa palet kapasitesi bu kart için hesaplanmaz.</summary>
+    public decimal? UnitsPerPallet { get; internal set; }
 
     /// <summary>Pasif kart yeni işlem almaz; geçmiş kayıtları korunur.</summary>
     public bool IsActive { get; internal set; } = true;

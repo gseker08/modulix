@@ -124,6 +124,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
     public void MapEndpoints(IEndpointRouteBuilder routes)
     {
         WarehouseDashboardEndpoints.MapEndpoints(routes);
+        WarehouseCapacityEndpoints.MapEndpoints(routes);
         CustomsEndpoints.MapEndpoints(routes);
         WarehouseOrderIssueEndpoints.MapEndpoints(routes);
     }
@@ -183,7 +184,8 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Entities.Facility, "Tesis", Permissions.FacilitiesRead, new Dictionary<string, string>
         {
             ["code"] = "Kod", ["name"] = "Ad", ["description"] = "Açıklama", ["countryCode"] = "Ülke",
-            ["customsEnabled"] = "Gümrük uzantısı", ["allowMixedZones"] = "Karma alanlara izin", ["isActive"] = "Etkin",
+            ["customsEnabled"] = "Gümrük uzantısı", ["allowMixedZones"] = "Karma alanlara izin", ["enforceCapacity"] = "Kapasite denetimi",
+            ["isActive"] = "Etkin",
         }, "name"),
         new(Entities.Zone, "Alan", Permissions.ZonesRead, new Dictionary<string, string>
         {
@@ -195,7 +197,8 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Entities.Location, "Lokasyon", Permissions.LocationsRead, new Dictionary<string, string>
         {
             ["facilityId"] = "Tesis", ["parentId"] = "Üst lokasyon", ["zoneId"] = "Alan", ["value"] = "Değer", ["depth"] = "Derinlik",
-            ["code"] = "Kod", ["name"] = "Ad", ["isActive"] = "Etkin",
+            ["code"] = "Kod", ["name"] = "Ad", ["palletCapacity"] = "Palet kapasitesi", ["weightCapacityKg"] = "Ağırlık kapasitesi (kg)",
+            ["volumeCapacityM3"] = "Hacim kapasitesi (m³)", ["isActive"] = "Etkin",
         }, "code")
         {
             References = new Dictionary<string, string>
@@ -225,7 +228,8 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Entities.StockItem, "Stok kartı", Permissions.StockItemsRead, new Dictionary<string, string>
         {
             ["code"] = "Stok kodu", ["name"] = "Ad", ["unitKey"] = "Birim", ["gtip"] = "GTİP", ["description"] = "Açıklama", ["isActive"] = "Etkin",
-            ["productId"] = "CRM ürünü",
+            ["productId"] = "CRM ürünü", ["unitWeightKg"] = "Birim ağırlık (kg)", ["unitVolumeM3"] = "Birim hacim (m³)",
+            ["unitsPerPallet"] = "Paletteki birim sayısı",
         }, "code"),
         new(Entities.CustomsDeclaration, "Gümrük beyannamesi", Permissions.DeclarationsRead, new Dictionary<string, string>
         {
@@ -528,6 +532,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LotTimelineSource>();
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();
         services.AddScoped<Dashboard.IWarehouseDashboard, WarehouseDashboard>();
+        services.AddScoped<LocationCapacityService>();
         services.AddScoped<OrderIssueGate>();
         services.AddScoped<OrderIssueQueries>();
         services.AddScoped<Lifecycle.IOrderStockIssue, Lifecycle.OrderStockIssue>();

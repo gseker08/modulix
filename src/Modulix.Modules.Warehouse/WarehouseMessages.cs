@@ -91,6 +91,15 @@ internal static class WarehouseMessages
         public static ServerMessage OnlyAdjustmentReverses =>
             ServerMessage.Of("warehouse.server.movement.only-adjustment-reverses", "Yalnızca düzeltme türündeki hareket başka bir hareketi geri alabilir.");
 
+        public static ServerMessage PalletCapacityExceeded =>
+            ServerMessage.Of("warehouse.server.movement.pallet-capacity-exceeded", "Hedef lokasyonun palet kapasitesi aşılıyor.");
+
+        public static ServerMessage WeightCapacityExceeded =>
+            ServerMessage.Of("warehouse.server.movement.weight-capacity-exceeded", "Hedef lokasyonun ağırlık kapasitesi aşılıyor.");
+
+        public static ServerMessage VolumeCapacityExceeded =>
+            ServerMessage.Of("warehouse.server.movement.volume-capacity-exceeded", "Hedef lokasyonun hacim kapasitesi aşılıyor.");
+
         public static ServerMessage QuantityPositive =>
             ServerMessage.Of("warehouse.server.movement.quantity-positive", "Miktar zorunludur ve sıfırdan büyük olmalıdır.");
 
@@ -229,6 +238,9 @@ internal static class WarehouseMessages
     /// <summary>Lokasyon kayıtları.</summary>
     public static class Location
     {
+        public static ServerMessage SubtreeTooLarge(int max) =>
+            ServerMessage.Of("warehouse.server.location.subtree-too-large", "Alt lokasyonlarla birlikte en fazla {0} lokasyon tek seferde güncellenebilir.", max);
+
         public static ServerMessage ParentOtherFacility =>
             ServerMessage.Of("warehouse.server.location.parent-other-facility", "Üst lokasyon başka bir tesise ait.");
 

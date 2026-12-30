@@ -71,17 +71,37 @@ internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access
         var perFacility = totals.Select(t => (FacilityId: t.Key, Locations: t.Value, Occupied: occupied.GetValueOrDefault(t.Key))).ToList();
         var passiveWithStock = await scoped.CountAsync(l => !l.IsActive && stocked.Contains(l.Id), ct);
 
+        var usage = await UsagePercentsAsync(leaves, ct);
         var ids = perFacility.Select(p => p.FacilityId).ToList();
         var names = await data.Set<Facility>().AsNoTracking().Where(f => ids.Contains(f.Id))
             .Select(f => new { f.Id, f.Code, f.Name, f.CustomsEnabled }).ToDictionaryAsync(f => f.Id, ct);
         var byFacility = perFacility
             .Where(p => names.ContainsKey(p.FacilityId))
-            .Select(p => new FacilityOccupancy(p.FacilityId, names[p.FacilityId].Code, names[p.FacilityId].Name, names[p.FacilityId].CustomsEnabled, p.Locations, p.Occupied))
+            .Select(p => new FacilityOccupancy(p.FacilityId, names[p.FacilityId].Code, names[p.FacilityId].Name, names[p.FacilityId].CustomsEnabled, p.Locations, p.Occupied,
+                usage.GetValueOrDefault(p.FacilityId)))
             .OrderByDescending(f => f.Locations == 0 ? 0d : (double)f.Occupied / f.Locations)
             .ThenBy(f => f.Code, StringComparer.Ordinal)
             .ToList();
 
         return new OccupancyView(perFacility.Sum(p => p.Locations), perFacility.Sum(p => p.Occupied), passiveWithStock, byFacility);
+    }
+
+    /// <summary>Tesis başına kapasite doluluğu (yalnız uç lokasyonlar). Kapasite alanı gizli olan kullanıcıya boş döner.</summary>
+    private async Task<Dictionary<Guid, decimal?>> UsagePercentsAsync(IQueryable<Location> leaves, CancellationToken ct)
+    {
+        if (await LocationCapacityService.HidesCapacityAsync(recordAccess, ct))
+        {
+            return [];
+        }
+
+        var limited = leaves.Where(l => l.PalletCapacity != null || l.WeightCapacityKg != null || l.VolumeCapacityM3 != null);
+        var locations = await limited.Select(l => new { l.Id, l.FacilityId, l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3 }).ToListAsync(ct);
+        var rows = (await data.CapacityRowsAsync(limited.Select(l => l.Id), ct)).ToLookup(r => r.LocationId);
+        return locations.GroupBy(l => l.FacilityId).ToDictionary(g => g.Key, g => CapacityRules.Total(g.Select(l =>
+        {
+            var limits = new CapacityLimits(l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3);
+            return (limits, CapacityRules.Usage(limits, rows[l.Id].Select(r => r.Line)));
+        })));
     }
 
     private async Task<StockItemCounts> StockItemsAsync(DateTimeOffset since, CancellationToken ct)

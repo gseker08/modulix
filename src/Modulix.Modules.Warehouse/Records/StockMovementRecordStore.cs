@@ -262,10 +262,14 @@ internal sealed class StockMovementRecordStore(
 
     /// <summary>
     /// Bakiyeye etkiyi uygular. Önce hepsi denetlenir (yetersiz stok), sonra değiştirilir; denetim başarısızsa izlenen bakiyelerde değişiklik kalmaz. Var olan satırın
-    /// sürümü artar (eşzamanlılık belirteci), yeni satır eklenir.
+    /// sürümü artar (eşzamanlılık belirteci), yeni satır eklenir. Giriş ve transferde hedefin kapasitesi de denetlenir (ters kayıt denetlenmez).
     /// </summary>
     private async Task ApplyBalancesAsync(StockMovement entity, List<RecordFieldError> errors, CancellationToken cancellationToken)
     {
+        // Hedef lokasyon bakiyelerden ÖNCE izlenerek yüklenir: sürümü, aynı lokasyona eşzamanlı girişleri sıraya sokar (biri 409 alır).
+        var target = entity.ReversesMovementId is null && entity.ToLocationId is { } targetId
+            ? await Context.Data.Set<Location>().SingleAsync(l => l.Id == targetId, cancellationToken)
+            : null;
         var planned = new List<(StockBalance Balance, bool IsNew, decimal Delta)>();
         foreach (var effect in LedgerRules.Effects(entity.FromLocationId, entity.ToLocationId, entity.Quantity))
         {
@@ -280,6 +284,12 @@ internal sealed class StockMovementRecordStore(
             }
 
             planned.Add((balance ?? new StockBalance { LotId = entity.LotId, LocationId = effect.LocationId }, balance is null, effect.Delta));
+        }
+
+        if (errors.Count == 0 && target is not null)
+        {
+            var current = planned.Single(p => p.Balance.LocationId == target.Id).Balance.Quantity;
+            await CheckCapacityAsync(entity, target, current + entity.Quantity, errors, cancellationToken);
         }
 
         if (errors.Count > 0)
@@ -298,6 +308,52 @@ internal sealed class StockMovementRecordStore(
             {
                 balance.Touch();
             }
+        }
+    }
+
+    /// <summary>
+    /// Kapasite denetimi: tesiste denetim açıksa ve giren kartta, sınırı tanımlı en az bir ölçü varsa, hareket sonrası hedefteki bütün partiler
+    /// toplanır. Geçen giriş hedef lokasyonun sürümünü artırır (eşzamanlı ikinci giriş 409 alır).
+    /// </summary>
+    private async Task CheckCapacityAsync(
+        StockMovement entity, Location target, decimal lotQuantity, List<RecordFieldError> errors, CancellationToken cancellationToken)
+    {
+        var limits = new CapacityLimits(target.PalletCapacity, target.WeightCapacityKg, target.VolumeCapacityM3);
+        if (!limits.Any
+            || !await Context.Data.Set<Facility>().AsNoTracking().Where(f => f.Id == target.FacilityId).Select(f => f.EnforceCapacity).SingleAsync(cancellationToken))
+        {
+            return;
+        }
+
+        var item = await (from lot in Context.Data.Set<Lot>().AsNoTracking()
+                          where lot.Id == entity.LotId
+                          join card in Context.Data.Set<StockItem>().AsNoTracking() on lot.StockItemId equals card.Id
+                          select new { card.UnitWeightKg, card.UnitVolumeM3, card.UnitsPerPallet })
+            .SingleAsync(cancellationToken);
+        var incoming = new CapacityLine(lotQuantity, item.UnitWeightKg, item.UnitVolumeM3, item.UnitsPerPallet);
+        var rows = await Context.Data.CapacityRowsAsync(
+            Context.Data.Set<Location>().Where(l => l.Id == target.Id).Select(l => l.Id), cancellationToken);
+        List<CapacityLine> after = [.. rows.Where(r => r.LotId != entity.LotId).Select(r => r.Line), incoming];
+
+        var check = CapacityRules.Check(limits, incoming, after);
+        if (check.Pallet)
+        {
+            errors.Add(new RecordFieldError("quantity", WarehouseMessages.Movement.PalletCapacityExceeded));
+        }
+
+        if (check.Weight)
+        {
+            errors.Add(new RecordFieldError("quantity", WarehouseMessages.Movement.WeightCapacityExceeded));
+        }
+
+        if (check.Volume)
+        {
+            errors.Add(new RecordFieldError("quantity", WarehouseMessages.Movement.VolumeCapacityExceeded));
+        }
+
+        if (check.Applies && errors.Count == 0)
+        {
+            target.Touch();
         }
     }
 

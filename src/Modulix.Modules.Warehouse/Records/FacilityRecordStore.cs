@@ -28,6 +28,7 @@ internal sealed partial class FacilityRecordStore(WarehouseStoreContext context)
         Field.Text<Facility>("countryCode", Facility.CountryCodeLength, f => f.CountryCode, (f, v) => f.CountryCode = v),
         Field.Flag<Facility>("customsEnabled", f => f.CustomsEnabled, (f, v) => f.CustomsEnabled = v),
         Field.Flag<Facility>("allowMixedZones", f => f.AllowMixedZones, (f, v) => f.AllowMixedZones = v),
+        Field.Flag<Facility>("enforceCapacity", f => f.EnforceCapacity, (f, v) => f.EnforceCapacity = v),
         Field.Flag<Facility>("isActive", f => f.IsActive, (f, v) => f.IsActive = v),
     ];
 
