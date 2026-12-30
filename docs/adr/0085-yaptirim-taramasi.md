@@ -19,7 +19,7 @@
 
 ## Kapsam dışı
 
-Ekranlar (ayrı iş), eşleşmeye göre engelleme, `core.person` taraması, bildirim/e-posta, Depo ve Lojistik çağrıları.
+Ekranlar, eşleşmeye göre engelleme, `core.person` taraması, bildirim/e-posta, Depo ve Lojistik çağrıları.
 
 ## Bilinen sınırlar
 

@@ -1,0 +1,56 @@
+@using Modulix.Shared.Sanctions
+@inject ApiClient Api
+@inject SessionState Session
+
+@* Kayıt başlığındaki yaptırım uyarısı (ADR-0085): tarafın bekleyen ya da gerçek eşleşmesi varsa core.sanctions.read izni olana rozet;
+   tıklayınca Yaptırım taraması ekranı o tarafla süzülmüş açılır. Eşleşme yoksa hiçbir şey çizilmez ("temiz" rozeti yoktur). *@
+@if (state is not null && PartyId is { } party)
+{
+    bool confirmed = state == SanctionsMatchStatuses.Confirmed;
+    <a class="badge @SanctionsText.StatusBadge(state)" href="@($"{SanctionsText.PageRoute}?partyId={party}&gorunum={(confirmed ? SanctionsText.TabDecided : SanctionsText.TabPending)}")">
+        @Texts.Get(confirmed ? "sanctions.ui.badge.confirmed" : "sanctions.ui.badge.pending")
+    </a>
+}
+
+@code {
+    private string? state;
+    private (Guid? Party, int Version) loaded;
+
+    [Parameter] public Guid? PartyId { get; set; }
+
+    /// <summary>Artırılınca rozet yeniden yüklenir.</summary>
+    [Parameter] public int Version { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == (PartyId, Version))
+        {
+            return;
+        }
+
+        loaded = (PartyId, Version);
+        state = null;
+        if (PartyId is not { } party || !Session.Can(CoreAccess.ReadSanctions))
+        {
+            return;
+        }
+
+        // Gerçek eşleşme bekleyenden önce gelir.
+        if (await ExistsAsync(party, SanctionsMatchStatuses.Confirmed))
+        {
+            state = SanctionsMatchStatuses.Confirmed;
+        }
+        else if (await ExistsAsync(party, SanctionsMatchStatuses.Pending))
+        {
+            state = SanctionsMatchStatuses.Pending;
+        }
+
+        if (PartyId != party)
+        {
+            state = null;
+        }
+    }
+
+    private async Task<bool> ExistsAsync(Guid party, string status) =>
+        (await Api.GetAsync<SanctionsMatchPageDto>(SanctionsText.MatchesUrl(status, "", "", party, 1, 1))).Value?.TotalCount > 0;
+}

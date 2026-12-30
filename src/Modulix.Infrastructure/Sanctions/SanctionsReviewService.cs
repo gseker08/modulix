@@ -37,7 +37,7 @@ public sealed record SanctionsSourceStatus(
     DateTimeOffset? LastSuccessAt,
     string? LastErrorCode);
 
-public sealed record SanctionsMatchView(SanctionsMatch Match, string PartyName);
+public sealed record SanctionsMatchView(SanctionsMatch Match, string PartyName, PartyKind? PartyKind);
 
 public sealed record SanctionsDecisionView(SanctionsDecision Decision, string DecidedByName);
 
@@ -103,14 +103,15 @@ public sealed class SanctionsReviewService(
     }
 
     public async Task<(IReadOnlyList<SanctionsMatchView> Items, int Page, int PageSize, int TotalCount)> ListMatchesAsync(
-        SanctionsMatchState? status, string? source, Guid? partyId, int? page, int? pageSize, CancellationToken cancellationToken)
+        IReadOnlyList<SanctionsMatchState>? states, string? source, Guid? partyId, string? search, int? page, int? pageSize,
+        CancellationToken cancellationToken)
     {
         int number = Math.Max(page ?? 1, 1);
         int size = Math.Clamp(pageSize ?? 25, 1, MaxPageSize);
         IQueryable<SanctionsMatch> query = db.Set<SanctionsMatch>().AsNoTracking();
-        if (status is { } state)
+        if (states is not null)
         {
-            query = query.Where(m => m.Status == state);
+            query = query.Where(m => states.Contains(m.Status));
         }
 
         if (!string.IsNullOrEmpty(source))
@@ -121,6 +122,12 @@ public sealed class SanctionsReviewService(
         if (partyId is { } party)
         {
             query = query.Where(m => m.PartyId == party);
+        }
+
+        if (search?.Trim() is { Length: > 0 } term)
+        {
+            IQueryable<Party> parties = db.Set<Party>().Where(p => p.Name.Contains(term));
+            query = query.Where(m => m.EntryName.Contains(term) || m.SubjectName.Contains(term) || parties.Any(p => p.Id == m.PartyId));
         }
 
         if (await VisibleAsync(query, cancellationToken) is not { } visible)
@@ -134,14 +141,14 @@ public sealed class SanctionsReviewService(
             .Skip((number - 1) * size)
             .Take(size)
             .ToListAsync(cancellationToken);
-        Dictionary<Guid, string> names = await PartyNamesAsync([.. matches.Select(m => m.PartyId).Distinct()], cancellationToken);
-        return ([.. matches.Select(m => new SanctionsMatchView(m, names.GetValueOrDefault(m.PartyId, m.SubjectName)))], number, size, total);
+        Dictionary<Guid, PartyLabel> labels = await PartiesAsync([.. matches.Select(m => m.PartyId).Distinct()], cancellationToken);
+        return ([.. matches.Select(m => View(m, labels))], number, size, total);
     }
 
     public async Task<SanctionsMatchDetailView> GetMatchAsync(Guid id, CancellationToken cancellationToken)
     {
         SanctionsMatch match = await FindVisibleAsync(id, cancellationToken);
-        Dictionary<Guid, string> names = await PartyNamesAsync([match.PartyId], cancellationToken);
+        Dictionary<Guid, PartyLabel> labels = await PartiesAsync([match.PartyId], cancellationToken);
         List<SanctionsDecision> decisions = await db.Set<SanctionsDecision>().AsNoTracking()
             .Where(d => d.MatchId == id)
             .OrderByDescending(d => d.DecidedAt)
@@ -157,7 +164,7 @@ public sealed class SanctionsReviewService(
         IReadOnlySet<string> hidden = await fieldAccess.GetHiddenFieldsAsync(RequireTenant(), SharedEntities.Party, cancellationToken);
 
         return new SanctionsMatchDetailView(
-            new SanctionsMatchView(match, names.GetValueOrDefault(match.PartyId, match.SubjectName)),
+            View(match, labels),
             hidden.Contains("taxNumber") ? null : match.SubjectTaxNumber,
             JsonSerializer.Deserialize<SanctionsEntrySnapshot>(match.EntrySnapshotJson)!,
             fetchedAt,
@@ -410,8 +417,17 @@ public sealed class SanctionsReviewService(
         return true;
     }
 
-    private async Task<Dictionary<Guid, string>> PartyNamesAsync(Guid[] ids, CancellationToken cancellationToken) =>
+    private sealed record PartyLabel(Guid Id, string Name, PartyKind Kind);
+
+    // Silinmiş tarafın adı eşleşmedeki taranan addır; türü bilinmez.
+    private static SanctionsMatchView View(SanctionsMatch match, Dictionary<Guid, PartyLabel> parties) =>
+        parties.GetValueOrDefault(match.PartyId) is { } party
+            ? new SanctionsMatchView(match, party.Name, party.Kind)
+            : new SanctionsMatchView(match, match.SubjectName, null);
+
+    private async Task<Dictionary<Guid, PartyLabel>> PartiesAsync(Guid[] ids, CancellationToken cancellationToken) =>
         await db.Set<Party>().AsNoTracking()
             .Where(p => ids.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
+            .Select(p => new PartyLabel(p.Id, p.Name, p.Kind))
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
 }

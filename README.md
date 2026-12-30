@@ -991,9 +991,11 @@ dotnet run --project src/Modulix.Api -- test-email ayse@acme.demo
 
 `FromAddress` veya `Smtp:Host` boşsa işleyici başlamaz ve uyarı yazar; e-postalar kuyrukta bekler, ayarlar tamamlanıp uygulama yeniden başlatılınca gönderilir.
 
-## Yaptırım listesi taraması ([ADR-0085](docs/adr/0085-yaptirim-taramasi.md)) — sunucu dilimi
+## Yaptırım listesi taraması ([ADR-0085](docs/adr/0085-yaptirim-taramasi.md))
 
-OFAC (SDN), AB, BM ve MASAK listeleri sunucuya alınır; firma kayıtları (`core.party`) arka planda taranır, olası eşleşme inceleme kuyruğuna düşer. Sonuç yalnız uyarıdır, hiçbir işlemi engellemez. Ekranları henüz yoktur.
+OFAC (SDN), AB, BM ve MASAK listeleri sunucuya alınır; firma kayıtları (`core.party`) arka planda taranır, olası eşleşme inceleme kuyruğuna düşer. Sonuç yalnız uyarıdır, hiçbir işlemi engellemez.
+
+**Ekranlar:** Yönetim > Yaptırım taraması (`/yonetim/yaptirim-taramasi`; bekleyenler, karar verilenler, listeler; inceleme ve "Ad tara" pencereleri). CRM firma kartında bekleyen ya da gerçek eşleşme rozeti ve "İşlemler" menüsünde "Yaptırım listesinde tara" vardır.
 
 **Yapılandırma** (varsayılan kapalıdır, kapalıyken dış ağa çıkılmaz):
 
@@ -1010,7 +1012,7 @@ OFAC (SDN), AB, BM ve MASAK listeleri sunucuya alınır; firma kayıtları (`cor
 | Uç | İzin |
 | --- | --- |
 | `GET /lists` (kaynak başına sürüm, kayıt sayısı, son hata) | `core.sanctions.read` |
-| `GET /matches?status=&source=&partyId=&page=&pageSize=`, `GET /matches/{id}` | `core.sanctions.read` |
+| `GET /matches?status=&source=&partyId=&search=&page=&pageSize=` (`status=decided`: bekleyen dışındakiler; `search`: taraf ya da listedeki ad), `GET /matches/{id}` | `core.sanctions.read` |
 | `POST /parties/{partyId}/screen`, `POST /screen` `{ name, kind?, taxNumber?, imo? }` | `core.sanctions.screen` |
 | `POST /matches/{id}/decision` `{ decision, reason, version }` (`pending`, `confirmed`, `falsePositive`; eski sürüm 409) | `core.sanctions.review` |
 

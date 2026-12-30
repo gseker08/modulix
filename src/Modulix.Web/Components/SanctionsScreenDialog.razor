@@ -1,0 +1,147 @@
+@using Modulix.Shared.Sanctions
+@inject ApiClient Api
+
+@* "Ad tara" penceresi (ADR-0085): taraf kaydı olmayan bir adı listelerde arar; kayıt oluşturmaz. Liste yoksa sonuç "temiz" değil "tarama yapılamadı"dır. *@
+<Modal KeepOpen="true" Open="Open" Title="@Texts.Get("sanctions.ui.screenName")" Class="wide" OnClose="OnClose">
+    <ChildContent>
+        <form id="@FormId" @onsubmit="ScreenAsync" @onsubmit:preventDefault>
+            <div class="row g-3 mb-3">
+                <div class="col-md-8">
+                    <label class="form-label" for="screen-name">@Texts.Get("sanctions.ui.field.name")</label>
+                    <input id="screen-name" class="form-control" maxlength="300" aria-required="true" @bind="name" />
+                    <FieldError Field="name" Errors="fieldErrors" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="screen-kind">@Texts.Get("sanctions.ui.col.kind")</label>
+                    <select id="screen-kind" class="form-select" @bind="kind">
+                        <option value="">@SanctionsText.ScreenKindName("")</option>
+                        @foreach (string key in SanctionsText.ScreenKinds)
+                        {
+                            <option value="@key">@SanctionsText.ScreenKindName(key)</option>
+                        }
+                    </select>
+                    <FieldError Field="kind" Errors="fieldErrors" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="screen-tax">@Texts.Get("sanctions.ui.field.taxNumber")</label>
+                    <input id="screen-tax" class="form-control" maxlength="50" @bind="taxNumber" />
+                    <FieldError Field="taxNumber" Errors="fieldErrors" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="screen-imo">@Texts.Get("sanctions.ui.field.imo")</label>
+                    <input id="screen-imo" class="form-control" maxlength="50" @bind="imo" />
+                    <FieldError Field="imo" Errors="fieldErrors" />
+                </div>
+            </div>
+        </form>
+
+        <Notice Text="@error" Failed="true" />
+
+        <div role="status" aria-live="polite">
+            @if (response is not null)
+            {
+                @if (response.Status == "unavailable")
+                {
+                    <div class="alert alert-warning">@Texts.Get("sanctions.ui.result.unavailable")</div>
+                }
+                else if (response.Hits.Count == 0)
+                {
+                    <EmptyState Icon="shield" Compact="true" Title="@Texts.Get("sanctions.ui.result.clear")" />
+                }
+                else
+                {
+                    <h3 class="h6">@Texts.Get("sanctions.ui.result.hits", response.Hits.Count)</h3>
+                    <div class="table-frame">
+                        <table class="table record-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Texts.Get("sanctions.ui.col.list")</th>
+                                    <th scope="col">@Texts.Get("sanctions.ui.col.entry")</th>
+                                    <th scope="col">@Texts.Get("sanctions.ui.col.match")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (SanctionsHitDto hit in response.Hits)
+                                {
+                                    <tr>
+                                        <td data-label="@Texts.Get("sanctions.ui.col.list")"><span class="badge tag">@SanctionsText.SourceName(hit.Source)</span></td>
+                                        <td class="primary" data-label="@Texts.Get("sanctions.ui.col.entry")">
+                                            @hit.PrimaryName
+                                            @if (hit.MatchedName != hit.PrimaryName)
+                                            {
+                                                <span class="text-muted">@Texts.Get("sanctions.ui.result.alias", hit.MatchedName)</span>
+                                            }
+                                        </td>
+                                        <td data-label="@Texts.Get("sanctions.ui.col.match")">@SanctionsText.MatchText(hit.MatchKind, hit.Score)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="OnClose">@Texts.Get("common.close")</button>
+        <button type="submit" form="@FormId" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("sanctions.ui.screen.submit")</button>
+    </Footer>
+</Modal>
+
+@code {
+    private const string FormId = "sanctions-screen-form";
+
+    private string name = "";
+    private string kind = "";
+    private string taxNumber = "";
+    private string imo = "";
+    private bool busy;
+    private bool wasOpen;
+    private string? error;
+    private SanctionsScreenResponse? response;
+    private IReadOnlyDictionary<string, string[]> fieldErrors = new Dictionary<string, string[]>();
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Pencere her açılışta boş gelir.
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            name = kind = taxNumber = imo = "";
+            busy = false;
+            error = null;
+            response = null;
+            fieldErrors = new Dictionary<string, string[]>();
+        }
+
+        wasOpen = Open;
+    }
+
+    private async Task ScreenAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        response = null;
+        fieldErrors = new Dictionary<string, string[]>();
+        ApiResult<SanctionsScreenResponse> result = await Api.PostAsync<SanctionsScreenResponse>(
+            "/api/sanctions/screen",
+            new SanctionsScreenRequest(name, kind.Length == 0 ? null : kind, Optional(taxNumber), Optional(imo)));
+        busy = false;
+        response = result.Value;
+        fieldErrors = result.FieldErrors;
+        if (fieldErrors.Count == 0)
+        {
+            error = result.Error;
+        }
+    }
+
+    private static string? Optional(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

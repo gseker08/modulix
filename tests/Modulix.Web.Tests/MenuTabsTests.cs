@@ -134,13 +134,13 @@ public class MenuTabsTests
             .Distinct()];
 
     [Fact]
-    public void Full_access_shows_fourteen_admin_rows_and_six_platform_rows()
+    public void Full_access_shows_fifteen_admin_rows_and_six_platform_rows()
     {
         AppNavigation nav = AdminNav(FullAdmin, platformAdmin: true);
 
         Assert.Equal(
             ["admin.home", "admin.users", "admin.roles", "admin.org", "admin.organization", "admin.definitions", "admin.customization",
-                "admin.automation-hub", "admin.messaging", "admin.integrations", "admin.logs", AppCatalog.SystemJobs, AppCatalog.DataManagement,
+                "admin.automation-hub", "admin.messaging", "admin.integrations", "admin.logs", AppCatalog.SystemJobs, AppCatalog.DataManagement, AppCatalog.Sanctions,
                 "admin.system-announcements"],
             nav.MenuSections(AppCatalog.Admin).SelectMany(s => s.Entries).Select(e => e.App.Id));
         Assert.Equal(

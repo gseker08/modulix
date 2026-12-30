@@ -13,6 +13,9 @@ public static class SanctionsMatchStatuses
     /// <summary>Taraf artık eşleşmiyor ya da silindi.</summary>
     public const string Obsolete = "obsolete";
 
+    /// <summary>Yalnız liste süzgecinde: bekleyen dışındaki bütün eşleşmeler (karar verilen ve kapanan).</summary>
+    public const string Decided = "decided";
+
     public static readonly IReadOnlyList<string> All = [Pending, Confirmed, FalsePositive, Delisted, Obsolete];
 
     /// <summary>İnceleyenin verebileceği kararlar.</summary>
@@ -31,7 +34,7 @@ public sealed record SanctionsListStatusDto(
     DateTimeOffset? LastSuccessAt,
     string? LastErrorCode);
 
-/// <summary>Eşleşme listesi satırı.</summary>
+/// <summary>Eşleşme listesi satırı. <see cref="PartyKind"/>: organization ya da individual; taraf silinmişse boş.</summary>
 public sealed record SanctionsMatchDto(
     Guid Id,
     Guid PartyId,
@@ -44,7 +47,8 @@ public sealed record SanctionsMatchDto(
     string Status,
     DateTimeOffset DetectedAt,
     DateTimeOffset UpdatedAt,
-    long Version);
+    long Version,
+    string? PartyKind = null);
 
 /// <summary>Eşleşme listesi sayfası.</summary>
 public sealed record SanctionsMatchPageDto(IReadOnlyList<SanctionsMatchDto> Items, int Page, int PageSize, int TotalCount);

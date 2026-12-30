@@ -109,6 +109,24 @@ public sealed class SanctionsAccessTests(ModulixApiFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Liste_taraf_arama_ve_karar_verilenler_suzgeciyle_daralir_taraf_turu_doner()
+    {
+        (Tenant tenant, HttpClient admin) = await SetUpAsync();
+        SanctionsMatchDto match = await MatchAsync(tenant, admin);
+        Assert.Equal("organization", match.PartyKind);
+
+        async Task<int> CountAsync(string query) =>
+            (await admin.GetFromJsonAsync<SanctionsMatchPageDto>($"/api/sanctions/matches?{query}"))!.TotalCount;
+
+        Assert.Equal(1, await CountAsync($"partyId={match.PartyId}&search=kelmar"));
+        Assert.Equal(0, await CountAsync("search=bulunmayanad"));
+        Assert.Equal((1, 0), (await CountAsync("status=pending"), await CountAsync("status=decided")));
+        SanctionsDecisionRequest decision = new(SanctionsMatchStatuses.FalsePositive, "Gerekçe", match.Version);
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(admin, match.Id, decision)).StatusCode);
+        Assert.Equal((0, 1), (await CountAsync("status=pending"), await CountAsync("status=decided")));
+    }
+
+    [Fact]
     public async Task Taraf_okuma_izni_olmayan_eslesmeyi_goremez()
     {
         (Tenant tenant, HttpClient admin) = await SetUpAsync();

@@ -2,6 +2,7 @@
 @inject ApiClient Api
 @inject SessionState Session
 @inject CrmLookups Lookups
+@inject ToastService Toasts
 
 <PageTitle>@(company?.Name ?? Texts.Get("crm.company.fallbackTitle")) · Modulix</PageTitle>
 
@@ -41,6 +42,7 @@
                     }
                     <div class="header-meta">
                         <span class="badge status-@Lookups.Badge(CrmLists.CompanyStatus, company.Status)">@Lookups.Label(CrmLists.CompanyStatus, company.Status)</span>
+                        <SanctionsPartyBadge PartyId="company.PartyId" Version="sanctionsVersion" />
                         @foreach (var tag in CrmLabels.Tags(company.Tags))
                         {
                             <span class="badge tag">@tag</span>
@@ -57,6 +59,9 @@
                 {
                     <a class="btn btn-outline-secondary" href="@($"crm/firmalar/{Id}/birlestir")">@Texts.Get("crm.company.merge")</a>
                 }
+                <HeaderActions Label="@Texts.Get("sanctions.ui.company.actions")" Any="CanScreenSanctions">
+                    <button type="button" class="view-menu-item" role="menuitem" disabled="@screening" @onclick="ScreenSanctionsAsync"><AppIcon Name="shield" Size="16" /> <span>@Texts.Get("sanctions.ui.company.screen")</span></button>
+                </HeaderActions>
             </div>
         </div>
 
@@ -487,6 +492,12 @@
     private bool editingOpportunity;
     private bool busy;
     private string? message;
+    private bool screening;
+
+    // Elle tarama sonrası artar; başlıktaki yaptırım rozeti yeniden yüklenir.
+    private int sanctionsVersion;
+
+    private bool CanScreenSanctions => company?.PartyId is not null && Session.Can(CoreAccess.ScreenSanctions);
 
     [Parameter] public Guid Id { get; set; }
 
@@ -520,6 +531,38 @@
         }
 
         await Task.WhenAll(LoadSummaryAsync(), LoadContactsAsync(), LoadOpportunitiesAsync(), LoadActivitiesAsync(), LoadNoteCountAsync());
+    }
+
+    private async Task ScreenSanctionsAsync()
+    {
+        if (company?.PartyId is not { } partyId || screening)
+        {
+            return;
+        }
+
+        screening = true;
+        var result = await Api.PostAsync<Modulix.Shared.Sanctions.SanctionsScreenResponse>($"/api/sanctions/parties/{partyId}/screen", new { });
+        screening = false;
+        if (result.Value is not { } response)
+        {
+            Toasts.Error(result.Error ?? Texts.Get("sanctions.ui.company.unavailable"));
+            return;
+        }
+
+        if (response.Status == "unavailable")
+        {
+            Toasts.Error(Texts.Get("sanctions.ui.company.unavailable"));
+        }
+        else if (response.Hits.Count == 0)
+        {
+            Toasts.Success(Texts.Get("sanctions.ui.result.clear"));
+        }
+        else
+        {
+            Toasts.Info(Texts.Get("sanctions.ui.company.found", response.Hits.Count));
+        }
+
+        sanctionsVersion++;
     }
 
     private async Task LoadSummaryAsync() => summary = (await Api.GetAsync<CompanySummaryDto>($"/api/crm/companies/{Id}/summary")).Value;

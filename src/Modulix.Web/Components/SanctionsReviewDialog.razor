@@ -1,0 +1,192 @@
+@using Modulix.Shared.Sanctions
+@inject ApiClient Api
+@inject SessionState Session
+@inject ToastService Toasts
+
+@* Olası eşleşme inceleme penceresi (ADR-0085): bizdeki kayıt ve listedeki kayıt yan yana bilgi listesi, karar geçmişi ve (izinliye) karar.
+   Karar görülen sürümle gönderilir; araya değişiklik girerse (409) güncel hal yüklenir ve liste yenilenir. *@
+<Modal KeepOpen="true" Open="MatchId is not null" Title="@Texts.Get("sanctions.ui.dialog.title")" Subtitle="@detail?.Match.PartyName" Class="wide" OnClose="OnClose">
+    <ChildContent>
+        <Notice Text="@error" Failed="true" />
+
+        @if (detail is null)
+        {
+            @if (error is null)
+            {
+                <LoadingState />
+            }
+        }
+        else
+        {
+            <h3 class="h6">@Texts.Get("sanctions.ui.dialog.ours")</h3>
+            <dl class="detail-list">
+                <div><dt>@Texts.Get("sanctions.ui.field.name")</dt><dd>@detail.SubjectName</dd></div>
+                <div><dt>@Texts.Get("sanctions.ui.field.taxNumber")</dt><dd>@(detail.SubjectTaxNumber ?? "—")</dd></div>
+                <div><dt>@Texts.Get("sanctions.ui.col.kind")</dt><dd>@SanctionsText.PartyKindName(detail.Match.PartyKind)</dd></div>
+                <div><dt>@Texts.Get("common.field.status")</dt><dd><span class="badge @SanctionsText.StatusBadge(detail.Match.Status)">@SanctionsText.StatusName(detail.Match.Status)</span></dd></div>
+            </dl>
+
+            <h3 class="h6">@Texts.Get("sanctions.ui.dialog.listed") <span class="badge tag">@SanctionsText.SourceName(detail.Match.Source)</span></h3>
+            <dl class="detail-list">
+                <div><dt>@Texts.Get("sanctions.ui.field.name")</dt><dd>@detail.Entry.PrimaryName</dd></div>
+                <div class="span-all"><dt>@Texts.Get("sanctions.ui.field.aliases")</dt><dd>@(detail.Entry.Aliases.Count > 0 ? string.Join("; ", detail.Entry.Aliases) : "—")</dd></div>
+                <div><dt>@Texts.Get("sanctions.ui.field.program")</dt><dd>@(detail.Entry.Program ?? "—")</dd></div>
+                <div><dt>@Texts.Get("sanctions.ui.col.match")</dt><dd>@SanctionsText.MatchText(detail.Match.MatchKind, detail.Match.Score)</dd></div>
+                <div><dt>@Texts.Get("sanctions.ui.col.version")</dt><dd>@SanctionsText.Date(detail.ListFetchedAt)</dd></div>
+            </dl>
+
+            @if (detail.Decisions.Count > 0)
+            {
+                <h3 class="h6">@Texts.Get("sanctions.ui.history.title")</h3>
+                <div class="table-frame">
+                    <table class="table record-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Texts.Get("sanctions.ui.history.date")</th>
+                                <th scope="col">@Texts.Get("sanctions.ui.history.user")</th>
+                                <th scope="col">@Texts.Get("sanctions.ui.decision")</th>
+                                <th scope="col">@Texts.Get("sanctions.ui.reason")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (SanctionsDecisionDto entry in detail.Decisions)
+                            {
+                                <tr>
+                                    <td class="text-nowrap" data-label="@Texts.Get("sanctions.ui.history.date")">@CrmLabels.Time(entry.DecidedAt)</td>
+                                    <td data-label="@Texts.Get("sanctions.ui.history.user")">@entry.DecidedByName</td>
+                                    <td data-label="@Texts.Get("sanctions.ui.decision")"><span class="badge @SanctionsText.StatusBadge(entry.Decision)">@SanctionsText.StatusName(entry.Decision)</span></td>
+                                    <td data-label="@Texts.Get("sanctions.ui.reason")">@entry.Reason</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (CanDecide)
+            {
+                <form id="@FormId" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <fieldset class="mb-3">
+                        <legend class="form-label">@Texts.Get("sanctions.ui.decision")</legend>
+                        <div class="d-flex flex-wrap gap-4">
+                            <label class="form-check">
+                                <input class="form-check-input" type="radio" name="sanctions-decision" checked="@(decision == SanctionsMatchStatuses.FalsePositive)"
+                                       @onchange="() => decision = SanctionsMatchStatuses.FalsePositive" />
+                                <span class="form-check-label">@Texts.Get("sanctions.ui.decision.falsePositive")</span>
+                            </label>
+                            <label class="form-check">
+                                <input class="form-check-input" type="radio" name="sanctions-decision" checked="@(decision == SanctionsMatchStatuses.Confirmed)"
+                                       @onchange="() => decision = SanctionsMatchStatuses.Confirmed" />
+                                <span class="form-check-label">@Texts.Get("sanctions.ui.status.confirmed")</span>
+                            </label>
+                        </div>
+                        <FieldError Field="decision" Errors="fieldErrors" />
+                    </fieldset>
+                    <label class="form-label" for="sanctions-reason">@Texts.Get("sanctions.ui.reason")</label>
+                    <textarea id="sanctions-reason" class="form-control" rows="2" maxlength="1000" aria-required="true" @bind="reason"></textarea>
+                    <FieldError Field="reason" Errors="fieldErrors" />
+                </form>
+            }
+        }
+    </ChildContent>
+    <Footer>
+        <button type="button" class="btn btn-outline-secondary" @onclick="OnClose">@Texts.Get(CanDecide ? "common.cancel" : "common.close")</button>
+        @if (CanDecide)
+        {
+            <button type="submit" form="@FormId" class="btn btn-primary" disabled="@saving" aria-busy="@(saving ? "true" : "false")">@Texts.Get("sanctions.ui.save")</button>
+        }
+    </Footer>
+</Modal>
+
+@code {
+    private const string FormId = "sanctions-decision-form";
+
+    private SanctionsMatchDetailDto? detail;
+    private Guid? loadedId;
+    private string decision = "";
+    private string reason = "";
+    private string? error;
+    private bool saving;
+    private IReadOnlyDictionary<string, string[]> fieldErrors = new Dictionary<string, string[]>();
+
+    /// <summary>İncelenen eşleşme; <c>null</c> ise pencere kapalıdır.</summary>
+    [Parameter] public Guid? MatchId { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Karar kaydedildi ya da eşleşme araya giren bir değişiklik nedeniyle yenilenmeli.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    // Kapanmış eşleşmeye (listeden çıktı, geçersiz) karar verilemez.
+    private bool CanDecide => detail is not null && Session.Can(CoreAccess.ReviewSanctions)
+        && detail.Match.Status is not (SanctionsMatchStatuses.Delisted or SanctionsMatchStatuses.Obsolete);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (MatchId == loadedId)
+        {
+            return;
+        }
+
+        loadedId = MatchId;
+        detail = null;
+        error = null;
+        decision = "";
+        reason = "";
+        saving = false;
+        fieldErrors = new Dictionary<string, string[]>();
+        if (MatchId is not null)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        Guid? requested = loadedId;
+        ApiResult<SanctionsMatchDetailDto> result = await Api.GetAsync<SanctionsMatchDetailDto>($"/api/sanctions/matches/{requested}");
+        if (requested != loadedId)
+        {
+            return;
+        }
+
+        detail = result.Value;
+        error ??= result.Error;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (detail is null || saving)
+        {
+            return;
+        }
+
+        saving = true;
+        error = null;
+        fieldErrors = new Dictionary<string, string[]>();
+        ApiResult<SanctionsMatchDetailDto> result = await Api.PostAsync<SanctionsMatchDetailDto>(
+            $"/api/sanctions/matches/{detail.Match.Id}/decision", new SanctionsDecisionRequest(decision, reason, detail.Match.Version));
+        saving = false;
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("sanctions.ui.saved"));
+            await OnClose.InvokeAsync();
+            await Changed.InvokeAsync();
+            return;
+        }
+
+        fieldErrors = result.FieldErrors;
+        if (fieldErrors.Count > 0)
+        {
+            return;
+        }
+
+        error = result.Error;
+        if (result.Status is System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.NotFound)
+        {
+            // Güncel hal yüklenir; girilen gerekçe korunur.
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+    }
+}

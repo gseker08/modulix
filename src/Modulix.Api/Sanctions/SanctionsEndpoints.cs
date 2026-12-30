@@ -29,14 +29,19 @@ public static class SanctionsEndpoints
             .RequirePermission(CoreModule.Permissions.ReadSanctions);
 
         group.MapGet("/matches", (
-            string? status, string? source, Guid? partyId, int? page, int? pageSize, SanctionsReviewService service, CancellationToken ct) =>
+            string? status, string? source, Guid? partyId, string? search, int? page, int? pageSize, SanctionsReviewService service,
+            CancellationToken ct) =>
             RunAsync(async () =>
             {
-                SanctionsMatchState? state = null;
-                if (!string.IsNullOrEmpty(status))
+                IReadOnlyList<SanctionsMatchState>? states = null;
+                if (status == SanctionsMatchStatuses.Decided)
                 {
-                    state = ParseStatus(status)
-                        ?? throw new SanctionsProblemException(400, ServerMessages.Sanctions.InvalidStatus, "invalid-status");
+                    states = DecidedStates;
+                }
+                else if (!string.IsNullOrEmpty(status))
+                {
+                    states = [ParseStatus(status)
+                        ?? throw new SanctionsProblemException(400, ServerMessages.Sanctions.InvalidStatus, "invalid-status")];
                 }
 
                 if (!string.IsNullOrEmpty(source) && !SanctionsSources.All.Contains(source))
@@ -44,7 +49,7 @@ public static class SanctionsEndpoints
                     throw new SanctionsProblemException(400, ServerMessages.Sanctions.InvalidSource, "invalid-source");
                 }
 
-                var result = await service.ListMatchesAsync(state, source, partyId, page, pageSize, ct);
+                var result = await service.ListMatchesAsync(states, source, partyId, search, page, pageSize, ct);
                 return Results.Ok(new SanctionsMatchPageDto([.. result.Items.Select(ToDto)], result.Page, result.PageSize, result.TotalCount));
             }))
             .RequirePermission(CoreModule.Permissions.ReadSanctions);
@@ -85,6 +90,9 @@ public static class SanctionsEndpoints
         return app;
     }
 
+    private static readonly SanctionsMatchState[] DecidedStates =
+        [SanctionsMatchState.Confirmed, SanctionsMatchState.FalsePositive, SanctionsMatchState.Delisted, SanctionsMatchState.Obsolete];
+
     private static async Task<IResult> RunAsync(Func<Task<IResult>> action)
     {
         try
@@ -118,7 +126,8 @@ public static class SanctionsEndpoints
         SanctionsMatch m = view.Match;
         return new SanctionsMatchDto(
             m.Id, m.PartyId, view.PartyName, m.Source, m.EntryKey, m.EntryName, Camel(m.MatchKind.ToString()), m.Score,
-            Camel(m.Status.ToString()), m.DetectedAt, m.UpdatedAt, m.Version);
+            Camel(m.Status.ToString()), m.DetectedAt, m.UpdatedAt, m.Version,
+            view.PartyKind is { } kind ? Camel(kind.ToString()) : null);
     }
 
     private static SanctionsMatchDetailDto ToDto(SanctionsMatchDetailView view) => new(
