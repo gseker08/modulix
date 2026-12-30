@@ -13,6 +13,13 @@
 - **K6 Gümrüklü mal koruması:** Gümrük kapalı ya da salt okunurken beyanname satırına bağlı partide stok azaltan hareket reddedilir; depo içi transfer serbesttir. Gümrük kapalı olmak veri silmez.
 - **K7 Dilimler:** (A) Depo içinde ayırma, (B1) boş modül ve hak kopyası, (B2) GTİP ve rejim profili sözleşmeleri, (C) tenant tabloları, anahtarlar ve koruma tek atomik adımda, (D) sonraki sürümde sinonim ve eski izin temizliği ile ayrı menü.
 
+## Dağıtım notları
+
+- Hak kopyası tek seferliktir ve yalnız eksik satırı ekler: B1 ile C arasında Depo hakkı verilen firma ya da Depo'lu yeni plan Gümrük almaz; kapalı Depo'dan kopyalanan kapalı Gümrük hakkı Depo sonradan açılınca kapalı kalır. Adım C, dağıtımdan önce kopyayı yeniden koşar ve Depo'su açık, Gümrük'ü plan ya da kopya kaynaklı kapalı kalan firmaları eşitler; ayrıca Depo ile Gümrük'ün birlikte verilmesi kuralını (yeni firma, plan) ele alır.
+- Haklar migration ile verilir; platform denetim kaydına satır yazılmaz, kayıt bu migration'dır.
+- Geçiş penceresinde (eski ve yeni sürüm birlikte çalışırken) plan düzenleme ve plan atama yapılmaz: eski sürüm `customs` anahtarını tanımaz, Depo'lu planı kaydederken işlemi yarıda bırakabilir. Sürüm geri alınırsa sonrasında `CustomsEntitlementSql.CopyFromWarehouse` yeniden koşulur.
+- Migration'ın geri alınması (`Down`) bütün `customs` hak ve plan satırlarını siler; şema ve GRANT kalır.
+
 ## Doğrulanmadı
 
 - Antrepo mevzuatı (süreler, çıkış beyannamesi türleri, durum geçişleri) uzmanla doğrulanmadı (ADR-0032 bölüm 9 geçerlidir).

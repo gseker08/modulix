@@ -66,8 +66,8 @@ public class CustomsEntitlementTests(ModulixApiFactory factory) : IClassFixture<
         var plan = (await platform.GetFromJsonAsync<PlansResponse>("/api/platform/plans"))!.Plans.Single(p => p.Key == key);
         Assert.Equal(["customs", "warehouse"], plan.Modules.Order(StringComparer.Ordinal));
 
-        // Planı güncellemek abonelerin haklarını eşitler; Gümrük hakkı açık kalır.
-        var updated = await platform.PutAsJsonAsync($"/api/platform/plans/{plan.Id}", new SavePlanRequest(key, "Depo planı 2", plan.Modules, null, true));
+        // Modül kümesi değişince plan abonelerin haklarını eşitler; Gümrük hakkı açık kalır.
+        var updated = await platform.PutAsJsonAsync($"/api/platform/plans/{plan.Id}", new SavePlanRequest(key, "Depo planı 2", [.. plan.Modules, "crm"], null, true));
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.StartsWith("1|" + (int)EntitlementSource.Plan + "|", await SnapshotAsync(tenant.Id, "customs"), StringComparison.Ordinal);
     }
