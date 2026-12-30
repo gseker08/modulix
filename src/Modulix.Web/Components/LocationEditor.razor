@@ -33,6 +33,11 @@
     {
         <div class="alert alert-danger" role="alert">@message</div>
     }
+    @if (confirmingClear)
+    {
+        <ConfirmBox Text="@Texts.Get("warehouse.capacity.applyClearQuestion")" ConfirmLabel="@Texts.Get("warehouse.capacity.applyClearConfirm")"
+                    Busy="busy" Confirm="ConfirmClearAsync" Cancel="() => confirmingClear = false" />
+    }
     @if (layoutError is not null)
     {
         <div class="alert alert-danger" role="alert">@layoutError</div>
@@ -157,6 +162,8 @@
     private bool initialized;
     private bool extrasPending;
     private bool applySubtree;
+    private bool confirmingClear;
+    private bool clearConfirmed;
     private int? childCount;
     private WarehouseLocationUsageDto? usage;
 
@@ -173,6 +180,9 @@
 
     [Parameter] public EventCallback<RecordResponse> Saved { get; set; }
 
+    /// <summary>Lokasyon kaydedildi ama alt lokasyonlara uygulanamadı: pencere açık kalır, liste yenilenir.</summary>
+    [Parameter] public EventCallback PartiallySaved { get; set; }
+
     [Parameter] public EventCallback Deleted { get; set; }
 
     [Parameter] public EventCallback Cancelled { get; set; }
@@ -183,8 +193,9 @@
     private string? CapacityTabKey =>
         layout?.Fields.FirstOrDefault(f => f.Key == "palletCapacity") is { } pallet ? layout.Sections.FirstOrDefault(s => s.Key == pallet.Section)?.Tab : null;
 
-    // Kapasite alanları kullanıcıdan gizliyse kayıtta hiç gelmez: gönderilmez ve alt ağaca uygulanamaz.
-    private bool CapacityVisible => Location is null || Location.Values.ContainsKey("palletCapacity");
+    // Gizli alan kayıtta hiç gelmez: alan bazında gönderilmez; üçü birden görünmüyorsa alt ağaca uygulanamaz.
+    private bool CapacityVisible => Location is null
+        || (Location.Values.ContainsKey("palletCapacity") && Location.Values.ContainsKey("weightCapacityKg") && Location.Values.ContainsKey("volumeCapacityM3"));
 
     protected override async Task OnInitializedAsync()
     {
@@ -222,6 +233,7 @@
         errors = null;
         message = null;
         applySubtree = false;
+        confirmingClear = false;
         extrasPending = true;
     }
 
@@ -338,8 +350,23 @@
         return Task.CompletedTask;
     }
 
+    private async Task ConfirmClearAsync()
+    {
+        clearConfirmed = true;
+        await SaveAsync();
+        clearConfirmed = false;
+    }
+
     private async Task SaveAsync()
     {
+        // Boş sınır alt lokasyonlardaki değeri siler: önce onay istenir.
+        confirmingClear = !clearConfirmed && applySubtree && form.Id is not null
+            && (form.PalletCapacity is null || form.WeightCapacityKg is null || form.VolumeCapacityM3 is null);
+        if (confirmingClear)
+        {
+            return;
+        }
+
         busy = true;
         var values = new JsonObject
         {
@@ -351,7 +378,7 @@
         // Yeni kayıtta boş sınır gönderilmez (alan izni olmayan kullanıcı kayıt açabilsin); düzenlemede boş değer sınırı temizler.
         foreach (var (key, value) in new[] { ("palletCapacity", form.PalletCapacity), ("weightCapacityKg", form.WeightCapacityKg), ("volumeCapacityM3", form.VolumeCapacityM3) })
         {
-            if (value is not null || (Location is not null && CapacityVisible))
+            if (value is not null || Location?.Values.ContainsKey(key) == true)
             {
                 values[key] = value;
             }
@@ -383,6 +410,7 @@
                 form.Version = saved.Version;
                 errors = apply.FieldErrors;
                 message = Texts.Get("warehouse.capacity.applyFailed", apply.FieldErrors?.GetValueOrDefault("id")?.FirstOrDefault() ?? apply.Error ?? string.Empty);
+                await PartiallySaved.InvokeAsync();
                 return;
             }
         }

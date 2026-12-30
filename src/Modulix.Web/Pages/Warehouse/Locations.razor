@@ -19,7 +19,7 @@
         <RecordDialog Message="@message">
             @* Her açılışta yeni bileşen: ön ayar (alt lokasyon ekle) değişince form baştan kurulur. *@
             <LocationEditor @key="editorKey" Location="selected" ParentPreset="parentPreset" FacilityPreset="FacilityFilter" Lookups="Lookups"
-                            Saved="SavedAsync" Deleted="DeletedAsync" Cancelled="Close" />
+                            Saved="SavedAsync" PartiallySaved="() => LoadAsync(page?.Page ?? 1)" Deleted="DeletedAsync" Cancelled="Close" />
         </RecordDialog>
     }
 
@@ -114,7 +114,7 @@
     private static readonly string Url = "/api/records/" + WarehouseAccess.LocationEntityKey;
 
     private const string AllViews = "all";
-    private const string CapacityField = "palletCapacity";
+    private static readonly string[] CapacityFields = ["palletCapacity", "weightCapacityKg", "volumeCapacityM3"];
     private const string RootView = "root";
     private const string ActiveView = "active";
     private const string InactiveView = "inactive";
@@ -309,7 +309,7 @@
         "zone" => @<text>@(WarehouseLabels.Id(location, "zoneId") is { } zone ? WarehouseLabels.NameOf(zones, zone) : "—")</text>,
         "depth" => @<text>@WarehouseLabels.Number(location, "depth")</text>,
         "capacity" => @<span class="@(LocationCapacityText.Limits(location) is null ? "text-muted" : null)">@(LocationCapacityText.Limits(location) ?? Texts.Get("warehouse.capacity.undefined"))</span>,
-        "usage" => @<text><LocationUsageCell Usage="usage.GetValueOrDefault(location.Id)" CapacityKnown="@(location.Values.ContainsKey(CapacityField))" /></text>,
+        "usage" => @<text><LocationUsageCell Usage="usage.GetValueOrDefault(location.Id)" CapacityKnown="@(CapacityFields.All(location.Values.ContainsKey))" /></text>,
         "isActive" => @<span class="badge @WarehouseLabels.ActiveBadge(WarehouseLabels.Flag(location, "isActive"))">@WarehouseLabels.ActiveText(WarehouseLabels.Flag(location, "isActive"))</span>,
         _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(WarehouseAccess.LocationEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
             @<text>@CustomFieldText.Format(field, location.Values["custom"] as JsonObject)</text>,

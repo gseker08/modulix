@@ -19297,6 +19297,8 @@
   "warehouse.capacity.applySubtree": "Apply to sub-locations too",
   "warehouse.capacity.applySubtreeCount": "Apply to sub-locations too ({0} locations)",
   "warehouse.capacity.applyFailed": "The location was saved but could not be applied to sub-locations: {0}",
+  "warehouse.capacity.applyClearQuestion": "Limits left empty will also be cleared on sub-locations. Apply?",
+  "warehouse.capacity.applyClearConfirm": "Apply and clear",
   "warehouse.capacity.pallet": "Pallets",
   "warehouse.capacity.weight": "Weight",
   "warehouse.capacity.volume": "Volume",

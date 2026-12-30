@@ -84,7 +84,10 @@ internal sealed class WarehouseDashboard(
         return new OccupancyView(perFacility.Sum(p => p.Locations), perFacility.Sum(p => p.Occupied), passiveWithStock, byFacility);
     }
 
-    /// <summary>Tesis başına kapasite doluluğu (yalnız uç lokasyonlar). Kapasite alanı gizli olan kullanıcıya boş döner.</summary>
+    /// <summary>
+    /// Tesis başına kapasite doluluğu (yalnız uç lokasyonlar). Kapasite alanı gizli olan kullanıcıya boş döner; sınırı tanımlı bir ölçüsü
+    /// gizli olan tesisin yüzdesi boştur.
+    /// </summary>
     private async Task<Dictionary<Guid, decimal?>> UsagePercentsAsync(IQueryable<Location> leaves, CancellationToken ct)
     {
         if (await LocationCapacityService.HidesCapacityAsync(recordAccess, ct))
@@ -95,11 +98,15 @@ internal sealed class WarehouseDashboard(
         var limited = leaves.Where(l => l.PalletCapacity != null || l.WeightCapacityKg != null || l.VolumeCapacityM3 != null);
         var locations = await limited.Select(l => new { l.Id, l.FacilityId, l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3 }).ToListAsync(ct);
         var rows = (await data.CapacityRowsAsync(limited.Select(l => l.Id), ct)).ToLookup(r => r.LocationId);
-        return locations.GroupBy(l => l.FacilityId).ToDictionary(g => g.Key, g => CapacityRules.Total(g.Select(l =>
-        {
-            var limits = new CapacityLimits(l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3);
-            return (limits, CapacityRules.Usage(limits, rows[l.Id].Select(r => r.Line)));
-        })));
+        var measures = await LocationCapacityService.HiddenMeasuresAsync(recordAccess, access, ct);
+        return locations.GroupBy(l => l.FacilityId).ToDictionary(g => g.Key, g =>
+            g.Any(l => measures.Affects(new CapacityLimits(l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3)))
+                ? null
+                : CapacityRules.Total(g.Select(l =>
+                {
+                    var limits = new CapacityLimits(l.PalletCapacity, l.WeightCapacityKg, l.VolumeCapacityM3);
+                    return (limits, CapacityRules.Usage(limits, rows[l.Id].Select(r => r.Line)));
+                })));
     }
 
     private async Task<StockItemCounts> StockItemsAsync(DateTimeOffset since, CancellationToken ct)

@@ -19297,6 +19297,8 @@
   "warehouse.capacity.applySubtree": "Alt lokasyonlara da uygula",
   "warehouse.capacity.applySubtreeCount": "Alt lokasyonlara da uygula ({0} lokasyon)",
   "warehouse.capacity.applyFailed": "Lokasyon kaydedildi ancak alt lokasyonlara uygulanamadı: {0}",
+  "warehouse.capacity.applyClearQuestion": "Boş bırakılan sınırlar alt lokasyonlarda da silinecek. Uygulansın mı?",
+  "warehouse.capacity.applyClearConfirm": "Uygula ve sil",
   "warehouse.capacity.pallet": "Palet",
   "warehouse.capacity.weight": "Ağırlık",
   "warehouse.capacity.volume": "Hacim",

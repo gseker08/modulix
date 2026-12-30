@@ -2,8 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Authorization;
+using Modulix.Core.Contracts.Tenancy;
+using Modulix.Core.Records;
 using Modulix.Infrastructure.Identity;
 using Modulix.Shared.Auth;
 using Modulix.Shared.Records;
@@ -185,6 +189,65 @@ public class WarehouseCapacityTests(ModulixApiFactory factory) : IClassFixture<M
 
         await factory.SetEntitlementEndAsync(s.TenantId, "warehouse", DateTimeOffset.UtcNow.AddDays(-400));
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync(url, request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Hidden_capacity_fields_and_unit_measures_are_not_revealed()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var w = await WorldAsync(admin);
+        await PutAsync(admin, Locations, await GetRecordAsync(admin, w.A), new JsonObject { ["palletCapacity"] = 4, ["weightCapacityKg"] = 100 });
+        await PostAsync(admin, Movements, Move("Receipt", w.Lot, to: w.A, quantity: 20));
+        var version = (await GetRecordAsync(admin, w.A)).Version;
+
+        // Depo bugün hassas alan bildirmiyor; kural boru hattının sahte alan yetkisiyle sınanır.
+        await using (var host = HiddenHost("warehouse.location", "palletCapacity", "weightCapacityKg", "volumeCapacityM3"))
+        {
+            using var client = await LoginAsync(host, s.Admin);
+            var usage = (await UsageAsync(client, w.A)).Single();
+            Assert.Equal(((decimal?)null, (decimal?)null, (decimal?)null, true), (usage.PalletCapacity, usage.WeightCapacityKg, usage.UsagePercent, usage.Occupied));
+            var dash = (await client.GetFromJsonAsync<WarehouseDashboardDto>("/api/warehouse/dashboard"))!;
+            Assert.Null(Assert.Single(dash.Occupancy!.ByFacility).UsagePercent);
+            var apply = await client.PutAsJsonAsync($"/api/warehouse/locations/{w.A}/capacity", new WarehouseCapacityApplyRequest(1, 1, 1, version));
+            Assert.Equal(HttpStatusCode.Forbidden, apply.StatusCode);
+        }
+
+        await using (var host = HiddenHost("warehouse.stock-item", "unitWeightKg"))
+        {
+            using var client = await LoginAsync(host, s.Admin);
+            var usage = (await UsageAsync(client, w.A)).Single();
+            Assert.Equal((2m, (decimal?)null, (decimal?)null, true), (usage.PalletsUsed, usage.WeightUsedKg, usage.UsagePercent, usage.Occupied));
+            var dash = (await client.GetFromJsonAsync<WarehouseDashboardDto>("/api/warehouse/dashboard"))!;
+            Assert.Null(Assert.Single(dash.Occupancy!.ByFacility).UsagePercent);
+        }
+
+        // Stok kartı okuma izni olmayan kullanıcıya hiçbir ölçünün kullanımı dönmez.
+        await factory.CreateRoleAsync(s.TenantId, [LocationsRead, MovementsRead, FacilitiesRead], Scope.All, s.LocationsReader);
+        using var reader = await LoginAsync(s.LocationsReader);
+        var seen = (await UsageAsync(reader, w.A)).Single();
+        Assert.Equal(((decimal?)null, (decimal?)null, (decimal?)null, true), (seen.PalletsUsed, seen.WeightUsedKg, seen.UsagePercent, seen.Occupied));
+        Assert.Equal(4m, seen.PalletCapacity);
+        var readerDash = (await reader.GetFromJsonAsync<WarehouseDashboardDto>("/api/warehouse/dashboard"))!;
+        Assert.Null(Assert.Single(readerDash.Occupancy!.ByFacility).UsagePercent);
+    }
+
+    private WebApplicationFactory<Program> HiddenHost(string entityKey, params string[] fields) =>
+        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddScoped<IFieldAccessService>(_ => new HiddenFields(entityKey, fields))));
+
+    private static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> host, ModulixUser user)
+    {
+        var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(user.Email!, ModulixApiFactory.Password));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return client;
+    }
+
+    private sealed class HiddenFields(string entity, string[] fields) : IFieldAccessService
+    {
+        public Task<IReadOnlySet<string>> GetHiddenFieldsAsync(TenantContext tenant, string entityKey, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<string>>(entityKey == entity ? new HashSet<string>(fields) : new HashSet<string>());
     }
 
     private sealed record World(Guid Facility, Guid A, Guid B, Guid C, Guid Lot, Guid SecondLot, Guid PlainLot, string Suffix);
