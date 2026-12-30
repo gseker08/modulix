@@ -108,9 +108,10 @@ public class WarehouseFormDefaultsTests
                 WarehouseAccess.DeclarationsRead, WarehouseAccess.DeclarationsWrite,
                 WarehouseAccess.RegimesRead, WarehouseAccess.RegimesWrite,
                 WarehouseAccess.LotsRead, WarehouseAccess.LotsWrite, WarehouseAccess.MovementsRead, WarehouseAccess.MovementsWrite,
+                WarehouseAccess.DocksRead, WarehouseAccess.DocksWrite, WarehouseAccess.AppointmentsRead, WarehouseAccess.AppointmentsWrite,
             },
             key => Assert.Contains(key, permissions));
-        Assert.Equal(20, permissions.Count);
+        Assert.Equal(24, permissions.Count);
         Assert.Equal(WarehouseModule.Entities.Lot, WarehouseAccess.LotEntityKey);
         Assert.Equal(WarehouseModule.Entities.StockMovement, WarehouseAccess.StockMovementEntityKey);
         Assert.Equal(WarehouseModule.Entities.StockBalance, WarehouseAccess.StockBalanceEntityKey);
@@ -144,6 +145,22 @@ public class WarehouseFormDefaultsTests
                 WarehouseAccess.LotStockItemLookup, WarehouseAccess.LotOwnerLookup, WarehouseAccess.LotBillToLookup,
                 WarehouseAccess.MovementLotLookup, WarehouseAccess.MovementFromLocationLookup, WarehouseAccess.MovementToLocationLookup,
             }.Order());
+        Assert.Equal(
+            [WarehouseModule.Entities.Dock, WarehouseModule.Entities.DockAppointment],
+            new[] { WarehouseAccess.DockEntityKey, WarehouseAccess.DockAppointmentEntityKey });
+        Assert.Equal(
+            [WarehouseModule.AppointmentDirections.Inbound, WarehouseModule.AppointmentDirections.Outbound],
+            new[] { WarehouseAccess.AppointmentInbound, WarehouseAccess.AppointmentOutbound });
+        Assert.Equal(
+            [
+                WarehouseModule.AppointmentStatuses.Planned, WarehouseModule.AppointmentStatuses.AtGate, WarehouseModule.AppointmentStatuses.AtDock,
+                WarehouseModule.AppointmentStatuses.Completed, WarehouseModule.AppointmentStatuses.Cancelled, WarehouseModule.AppointmentStatuses.NoShow,
+            ],
+            new[]
+            {
+                WarehouseAccess.AppointmentPlanned, WarehouseAccess.AppointmentAtGate, WarehouseAccess.AppointmentAtDock,
+                WarehouseAccess.AppointmentCompleted, WarehouseAccess.AppointmentCancelled, WarehouseAccess.AppointmentNoShow,
+            });
         Assert.Equal(WarehouseModule.Lists.ZoneKind, WarehouseAccess.ZoneKindList);
         Assert.Equal(WarehouseModule.Lists.StockUnit, WarehouseAccess.StockUnitList);
         Assert.Equal(WarehouseModule.Lists.CustomsRegime, WarehouseAccess.CustomsRegimeList);

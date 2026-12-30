@@ -20,11 +20,11 @@ namespace Modulix.Modules.Warehouse;
 /// kaydeder (anahtar, izinler, rol önerisi); varlıklar, ayarlar, seçim listeleri ve formlar kullanıcılarıyla birlikte dilimlerle
 /// gelir (tesis ve lokasyon: dilim 2). Gümrük uzantısı (<c>warehouse.customs.*</c> izinleri) dilim 4'ten itibaren eklenir.
 /// </summary>
-public sealed class WarehouseModule : IModule, IModuleEndpoints
+public sealed partial class WarehouseModule : IModule, IModuleEndpoints
 {
     public const string ModuleKey = "warehouse";
 
-    public static class Permissions
+    public static partial class Permissions
     {
         public const string FacilitiesRead = "warehouse.facilities.read";
         public const string FacilitiesWrite = "warehouse.facilities.write";
@@ -49,7 +49,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
     }
 
     /// <summary>Kayıt türleri (boru hattındaki EntityKey).</summary>
-    public static class Entities
+    public static partial class Entities
     {
         public const string Facility = "warehouse.facility";
         public const string Zone = "warehouse.zone";
@@ -166,6 +166,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         new(Permissions.LotsWrite, "Parti ekler ve düzenler", "Partiler"),
         new(Permissions.MovementsRead, "Stok hareketlerini ve bakiyeleri görüntüler", "Stok hareketleri"),
         new(Permissions.MovementsWrite, "Stok hareketi kaydeder (giriş, çıkış, transfer, düzeltme); defter yalnızca eklenir", "Stok hareketleri"),
+        .. DockDefinitions.Permissions,
     ];
 
     /// <summary>Kişiye atanan kayıtlar (ADR-0083): yalnız taslak beyannameler devredilir; satırlar beyannameyi izler.</summary>
@@ -279,6 +280,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
                 ["reversesMovementId"] = Entities.StockMovement,
             },
         },
+        .. DockDefinitions.AuditedEntities,
     ];
 
     /// <summary>Firmanın özel alan ekleyebildiği kayıt türleri (Y9a).</summary>
@@ -492,6 +494,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
                 Permissions.StockItemsRead, Permissions.StockItemsWrite,
                 Permissions.LotsRead, Permissions.LotsWrite,
                 Permissions.MovementsRead, Permissions.MovementsWrite,
+                .. DockDefinitions.ManagerPermissions,
             ])
         {
             // Teslimattan depo çıkışı siparişi okur (tutarlar ayrı izindedir).
@@ -524,6 +527,7 @@ public sealed class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, LotRecordStore>();
         services.AddScoped<IRecordStore, StockMovementRecordStore>();
         services.AddScoped<IRecordStore, StockBalanceRecordStore>();
+        services.AddScoped<IRecordStore, DockRecordStore>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, CustomsDeclarationTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LotTimelineSource>();
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();

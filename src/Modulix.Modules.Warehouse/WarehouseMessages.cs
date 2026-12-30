@@ -6,7 +6,7 @@ namespace Modulix.Modules.Warehouse;
 /// Depo ve Antrepo modülünün sunucu iletileri (ADR-0034 §6, aşama 4 dilim 18d-4). Anahtarlar <c>warehouse.server.*</c>; Türkçe metin <c>tr.json</c>'daki
 /// kalıpla aynıdır (birim testle denetlenir) ve HTTP sınırında isteğin diline çevrilir. Ortak iletiler (alan biçimleri, izin, eşzamanlılık) <see cref="ServerMessages"/>'tadır.
 /// </summary>
-internal static class WarehouseMessages
+internal static partial class WarehouseMessages
 {
     /// <summary>Kayıt alanı biçimi.</summary>
     public static class Field

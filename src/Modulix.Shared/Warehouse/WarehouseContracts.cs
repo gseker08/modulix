@@ -4,7 +4,7 @@ namespace Modulix.Shared.Warehouse;
 /// Depo modülünün izin, kayıt türü ve liste anahtarları (arayüz için); sunucudaki <c>WarehouseModule</c> ile aynıdır
 /// (birim testle denetlenir). Depo kayıtları genel kayıt uçlarından (<c>/api/records/{entityKey}</c>) okunur ve yazılır.
 /// </summary>
-public static class WarehouseAccess
+public static partial class WarehouseAccess
 {
     public const string ModuleKey = "warehouse";
 

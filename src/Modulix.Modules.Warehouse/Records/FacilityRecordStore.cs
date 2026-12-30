@@ -115,6 +115,12 @@ internal sealed partial class FacilityRecordStore(WarehouseStoreContext context)
         {
             throw new RecordConflictException(WarehouseMessages.Facility.HasChildren);
         }
+
+        // Randevu rampaya bağlıdır; rampası olmayan tesisin randevusu da yoktur.
+        if (await Context.Data.Set<Dock>().AsNoTracking().AnyAsync(d => d.FacilityId == entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(WarehouseMessages.Dock.FacilityHasDocks);
+        }
     }
 
     [GeneratedRegex("^[A-Z0-9_]+$")]
