@@ -66,15 +66,18 @@ internal sealed partial class CampaignResponseRecordStore(MarketingStoreContext 
 
     protected override IQueryable<CampaignResponse> Search(IQueryable<CampaignResponse> source, string term) => source.Where(r => r.Note != null && r.Note.Contains(term));
 
-    protected override Task AppliedAsync(CampaignResponse entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
+    protected override async Task AppliedAsync(CampaignResponse entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
+        if (isNew && await Context.Data.Set<Campaign>().AsNoTracking().AnyAsync(c => c.Id == entity.CampaignId && c.IsTemplate, cancellationToken))
+        {
+            throw new RecordConflictException(MarketingMessages.Campaign.TemplateBlocked);
+        }
+
         entity.UpdatedBy = Context.CurrentUserId;
         if (isNew)
         {
             entity.CreatedBy = Context.CurrentUserId;
         }
-
-        return Task.CompletedTask;
     }
 
     protected override Task BeforeDeleteAsync(CampaignResponse entity, CancellationToken cancellationToken) =>

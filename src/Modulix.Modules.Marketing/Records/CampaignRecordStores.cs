@@ -23,7 +23,7 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
 
     private static readonly string[] Rules = [.. Enum.GetNames<RecipientRule>()];
 
-    private readonly Dictionary<Guid, (string Code, string Target, string Channel, string? Topic, Guid? PriceList)> before = [];
+    private readonly Dictionary<Guid, (string Code, string Target, string Channel, string? Topic, Guid? PriceList, bool IsTemplate)> before = [];
 
     public override string EntityKey => MarketingModule.Entities.Campaign;
 
@@ -60,6 +60,8 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
         Field.Text<Campaign>("costCurrency", 3, c => c.CostCurrency, (c, v) => c.CostCurrency = (v ?? "TRY").ToUpperInvariant()),
         Field.Owner<Campaign>("ownerId", c => c.OwnerId, (c, v) => c.OwnerId = v),
         Field.Id<Campaign>("priceListId", c => c.PriceListId, (c, v) => c.PriceListId = v),
+        Field.Flag<Campaign>("isTemplate", c => c.IsTemplate, (c, v) => c.IsTemplate = v).AsSystem(),
+        Field.Id<Campaign>("sourceCampaignId", c => c.SourceCampaignId, (c, v) => c.SourceCampaignId = v).AsSystem(),
         Field.Choice<Campaign>("status", CampaignStatuses.All, c => CampaignStatusRules.Normalize(c.Status), (c, v) => c.Status = v).AsSystem(),
         Field.Id<Campaign>("createdBy", c => c.CreatedBy, (c, v) => c.CreatedBy = v).AsSystem(),
         Field.Id<Campaign>("updatedBy", c => c.UpdatedBy, (c, v) => c.UpdatedBy = v).AsSystem(),
@@ -72,7 +74,11 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
         ["target"] = (q, v, _) => SegmentTargets.All.Contains(v) ? q.Where(x => x.Target == v) : null,
         ["channel"] = (q, v, _) => Channels.Contains(v) ? q.Where(x => x.Channel == v) : null,
         ["ownerId"] = (q, v, c) => FilterValue.User(v, c) is { } id ? q.Where(x => x.OwnerId == id) : null,
+        ["template"] = (q, v, _) => bool.TryParse(v, out var template) ? q.Where(x => x.IsTemplate == template) : null,
     };
+
+    protected override IQueryable<Campaign> DefaultList(IQueryable<Campaign> source, IReadOnlyDictionary<string, string>? filters) =>
+        filters?.ContainsKey("template") == true ? source : source.Where(c => !c.IsTemplate);
 
     protected override IOrderedQueryable<Campaign> Order(IQueryable<Campaign> source) => source.OrderByDescending(c => c.CreatedAt);
 
@@ -111,7 +117,7 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
     protected override IQueryable<Campaign> Search(IQueryable<Campaign> source, string term) =>
         source.Where(c => c.Name.Contains(term) || c.Code.Contains(term));
 
-    protected override void OnUpdating(Campaign entity) => before[entity.Id] = (entity.Code, entity.Target, entity.Channel, entity.Topic, entity.PriceListId);
+    protected override void OnUpdating(Campaign entity) => before[entity.Id] = (entity.Code, entity.Target, entity.Channel, entity.Topic, entity.PriceListId, entity.IsTemplate);
 
     protected override async Task AppliedAsync(Campaign entity, JsonObject values, bool isNew, CancellationToken cancellationToken)
     {
@@ -197,6 +203,13 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
             throw new RecordValidationException(errors);
         }
 
+        // Şablon işareti yalnız geçmişi olmayan kampanyaya konur; kapsam denetimi boru hattında bu noktadan önce yapılmıştır.
+        if (!isNew && entity.IsTemplate && before.TryGetValue(entity.Id, out var unmarked) && !unmarked.IsTemplate
+            && await HasHistoryAsync(entity.Id, cancellationToken))
+        {
+            throw new RecordConflictException(MarketingMessages.Campaign.TemplateHasHistory);
+        }
+
         if (!isNew && entity.Status == CampaignStatuses.Archived && !Context.Gate.IsOpen)
         {
             throw new RecordConflictException(MarketingMessages.Campaign.ArchivedLocked);
@@ -213,6 +226,13 @@ internal sealed partial class CampaignRecordStore(MarketingStoreContext context,
             entity.CreatedBy = Context.CurrentUserId;
         }
     }
+
+    private async Task<bool> HasHistoryAsync(Guid campaignId, CancellationToken cancellationToken) =>
+        await Context.Data.Set<AudienceSnapshot>().AnyAsync(s => s.CampaignId == campaignId, cancellationToken)
+        || await Context.Data.Set<CampaignRun>().AnyAsync(r => r.CampaignId == campaignId, cancellationToken)
+        || await Context.Data.Set<CampaignResponse>().AnyAsync(r => r.CampaignId == campaignId, cancellationToken)
+        || await Context.Data.Set<CampaignActivity>().AnyAsync(a => a.CampaignId == campaignId && a.DistributedAt != null, cancellationToken)
+        || await ((ICampaignReferences)services.GetService(typeof(ICampaignReferences))!).HasCampaignLinksAsync(campaignId, cancellationToken);
 
     /// <summary>
     /// Toplam maliyet (<c>actualCost</c>): etkinlik maliyetleri (iptal edilenler dahil) + diğer maliyet; hiçbiri yoksa boş. Saklanmaz. Hassas alandır;

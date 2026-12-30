@@ -1,4 +1,6 @@
 using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Modules.Crm.Contracts.Sales;
 using Modulix.Modules.Crm.Domain;
@@ -9,8 +11,12 @@ namespace Modulix.Modules.Crm.Records;
 /// Kampanya bağlarının CRM çözümü. Kayıtlar boru hattından tek toplu sorguyla okunur (izin, lisans, veri kapsamı, paylaşım).
 /// Okunamayan kaydın adı ve kodu dönmez.
 /// </summary>
-internal sealed class CrmCampaignReferences(IRecordPipeline pipeline, TimeProvider time) : ICampaignReferences
+internal sealed class CrmCampaignReferences(IRecordPipeline pipeline, TimeProvider time, IModuleData data) : ICampaignReferences
 {
+    public async Task<bool> HasCampaignLinksAsync(Guid campaignId, CancellationToken cancellationToken) =>
+        await data.Set<Lead>().AsNoTracking().AnyAsync(l => l.CampaignId == campaignId, cancellationToken)
+        || await data.Set<Opportunity>().AsNoTracking().AnyAsync(o => o.CampaignId == campaignId, cancellationToken);
+
     public async Task<IReadOnlyList<CampaignReference>> ResolveAsync(CampaignReferenceKind kind, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         string entity = kind switch

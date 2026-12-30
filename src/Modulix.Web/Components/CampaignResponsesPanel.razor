@@ -181,7 +181,7 @@
     private string? dialogError;
     private IReadOnlyDictionary<string, string[]>? errors;
 
-    private bool CanWrite => Session.Can(MarketingAccess.ResponsesWrite);
+    private bool CanWrite => Session.Can(MarketingAccess.ResponsesWrite) && !Campaign.IsTemplate;
 
     private bool CanOpportunity => Session.Can(CrmAccess.OpportunitiesWrite);
 

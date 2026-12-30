@@ -259,7 +259,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
             ["recipientRule"] = "Kişi seçme kuralı", ["recipientRole"] = "Aranan rol", ["maxPerTarget"] = "Hedef başına alıcı sınırı",
             ["startsOn"] = "Başlangıç", ["endsOn"] = "Bitiş", ["utmSource"] = "UTM kaynak", ["utmMedium"] = "UTM ortam", ["utmCampaign"] = "UTM kampanya", ["topic"] = "İletişim konusu", ["budget"] = "Bütçe", ["actualCost"] = "Toplam maliyet", ["miscCost"] = "Çeşitli maliyet", ["expectedRevenue"] = "Tahmini gelir", ["costCurrency"] = "Para birimi", ["ownerId"] = "Sorumlu", ["status"] = "Durum",
             ["actualStartsOn"] = "Gerçekleşen başlangıç", ["actualEndsOn"] = "Gerçekleşen bitiş", ["expectedResponsePercent"] = "Beklenen yanıt yüzdesi",
-            ["priceListId"] = "Fiyat listesi",
+            ["priceListId"] = "Fiyat listesi", ["isTemplate"] = "Şablon", ["sourceCampaignId"] = "Kaynak kampanya",
         }, "name")
         {
             UserFields = ["ownerId", "createdBy", "updatedBy"],
@@ -575,6 +575,7 @@ public sealed class MarketingModule : IModule, IModuleEndpoints, IModulePublicEn
         services.AddScoped<IRecordStore, CampaignActivityRecordStore>();
         services.AddScoped<IRecordStore, AudienceSnapshotRecordStore>();
         services.AddScoped<ICampaignAudience, CampaignAudienceService>();
+        services.AddScoped<Campaigns.ICampaignCopy, Campaigns.CampaignCopyService>();
         services.AddScoped<Records.DistributionSnapshots>();
         services.AddScoped<Records.CampaignActivityResultStore>();
         services.AddScoped<Distribution.CampaignActivityPlanner>();

@@ -43,6 +43,9 @@ public interface ICampaignAudience
 
     /// <summary>Açık durumlar arasında geçiş (arşivli kampanyada çakışma; arşiv ve geri alma ayrı eylemdir).</summary>
     Task<RecordResult<RecordData>> SetStatusAsync(Guid campaignId, string? status, long expectedVersion, CancellationToken cancellationToken);
+
+    /// <summary>Şablon işaretini koyar ya da kaldırır (arşivli kampanyada çakışma; geçmişi olan kampanya şablon yapılamaz).</summary>
+    Task<RecordResult<RecordData>> SetTemplateAsync(Guid campaignId, bool isTemplate, long expectedVersion, CancellationToken cancellationToken);
 }
 
 internal sealed class CampaignAudienceService(
@@ -82,9 +85,10 @@ internal sealed class CampaignAudienceService(
         }
 
         var (campaign, result, sources) = computed.Value!;
-        if (!CampaignStatusRules.CanFreeze(campaign.Status))
+        if (!CampaignStatusRules.CanFreeze(campaign.Status, campaign.IsTemplate))
         {
-            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, CampaignStatusRules.IsLocked(campaign.Status)
+            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, campaign.IsTemplate ? MarketingMessages.Campaign.TemplateBlocked
+                : CampaignStatusRules.IsLocked(campaign.Status)
                 ? MarketingMessages.AudienceService.ArchivedFreeze
                 : MarketingMessages.AudienceService.ClosedFreeze);
         }
@@ -170,6 +174,25 @@ internal sealed class CampaignAudienceService(
         return await ChangeStatusAsync(campaignId, expectedVersion, target, CampaignStatusRules.IsOpen, MarketingMessages.Campaign.ArchivedLocked, cancellationToken);
     }
 
+    public async Task<RecordResult<RecordData>> SetTemplateAsync(Guid campaignId, bool isTemplate, long expectedVersion, CancellationToken cancellationToken)
+    {
+        var loaded = await pipeline.GetAsync(new RecordRef(MarketingModule.Entities.Campaign, campaignId), cancellationToken);
+        if (!loaded.IsSuccess)
+        {
+            return loaded;
+        }
+
+        if (CampaignStatusRules.IsLocked(loaded.Value!.Values["status"]!.GetValue<string>()))
+        {
+            return RecordResult<RecordData>.Fail(RecordErrorCode.Conflict, MarketingMessages.Campaign.ArchivedLocked);
+        }
+
+        // Geçmiş denetimi depodadır: boru hattı yazma kapsamını ondan önce uygular.
+        using var open = gate.Open([MarketingModule.Permissions.CampaignsWrite]);
+        return await pipeline.UpdateAsync(
+            new RecordCommand(MarketingModule.Entities.Campaign, campaignId, new JsonObject { ["isTemplate"] = isTemplate }, expectedVersion), cancellationToken);
+    }
+
     private async Task<RecordResult<RecordData>> ChangeStatusAsync(
         Guid campaignId, long? expectedVersion, string target, Func<string, bool> allowedCurrent, ServerMessage conflictMessage, CancellationToken cancellationToken)
     {
@@ -199,7 +222,7 @@ internal sealed class CampaignAudienceService(
         }
     }
 
-    private sealed record CampaignInfo(SegmentTarget TargetType, string Target, string Status, CommunicationChannel Channel, RecipientRule Rule, string? Role, int? MaxPerTarget, string? Topic);
+    private sealed record CampaignInfo(SegmentTarget TargetType, string Target, string Status, CommunicationChannel Channel, RecipientRule Rule, string? Role, int? MaxPerTarget, string? Topic, bool IsTemplate);
 
     private async Task<RecordResult<Computed>> ComputeAsync(Guid campaignId, CancellationToken cancellationToken)
     {
@@ -218,7 +241,8 @@ internal sealed class CampaignAudienceService(
             Enum.Parse<RecipientRule>(v["recipientRule"]!.GetValue<string>()),
             v["recipientRole"]?.GetValue<string>(),
             v["maxPerTarget"]?.GetValue<int>(),
-            v["topic"]?.GetValue<string>());
+            v["topic"]?.GetValue<string>(),
+            v["isTemplate"]?.GetValue<bool>() == true);
 
         var entries = new List<RecordData>();
         for (var pageNumber = 1; ; pageNumber++)

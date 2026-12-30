@@ -151,6 +151,11 @@ internal sealed class CampaignRunRecordStore(MarketingStoreContext context) : Ma
 
         var errors = new List<RecordFieldError>();
         var campaign = await Context.Data.Set<Campaign>().AsNoTracking().SingleAsync(c => c.Id == entity.CampaignId, cancellationToken);
+
+        if (campaign.IsTemplate)
+        {
+            throw new RecordConflictException(MarketingMessages.Campaign.TemplateBlocked);
+        }
         if (campaign.Status == CampaignStatuses.Archived)
         {
             throw new RecordConflictException(MarketingMessages.Run.ArchivedLocked);

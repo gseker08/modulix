@@ -236,6 +236,9 @@ else
 
     [Parameter] public bool Archived { get; set; }
 
+    /// <summary>Şablon kampanyada dağıtım yapılamaz.</summary>
+    [Parameter] public bool IsTemplate { get; set; }
+
     /// <summary>Kampanyanın maliyet para birimi (CostCurrency); boşsa TRY.</summary>
     [Parameter] public string? CostCurrency { get; set; }
 
@@ -281,7 +284,7 @@ else
 
     private bool CanSeeResults => Session.Can(MarketingAccess.RecipientsRead) && Session.Can(MarketingAccess.CampaignActivitiesRead);
 
-    private bool CanDistribute => CanEdit && Session.Can(MarketingAccess.RecipientsRead);
+    private bool CanDistribute => CanEdit && !IsTemplate && Session.Can(MarketingAccess.RecipientsRead);
 
     private bool ShowActions => CanEdit || CanSeeResults;
 

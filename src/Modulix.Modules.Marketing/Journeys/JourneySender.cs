@@ -129,6 +129,7 @@ internal sealed class JourneySender(
             return Failed("campaign-not-found", string.Empty);
         }
 
+        if (campaign.Value!.Values["isTemplate"]?.GetValue<bool>() == true) { return Failed("campaign-template", string.Empty); }
         var channel = Enum.Parse<CommunicationChannel>(campaign.Value!.Values["channel"]!.GetValue<string>());
         var topic = campaign.Value.Values["topic"]?.GetValue<string>();
         var channelName = channel.ToString();

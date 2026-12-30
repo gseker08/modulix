@@ -66,7 +66,12 @@ internal sealed class CampaignTestSends(
             return RecordResult<TestSendResult>.Fail(campaign.Error!.Code, campaign.Error.Message, campaign.Error.FieldErrors);
         }
 
-        var channel = Enum.Parse<CommunicationChannel>(campaign.Value!.Values["channel"]!.GetValue<string>());
+        if (campaign.Value!.Values["isTemplate"]?.GetValue<bool>() == true)
+        {
+            return Fail(RecordErrorCode.Conflict, MarketingMessages.Campaign.TemplateBlocked);
+        }
+
+        var channel = Enum.Parse<CommunicationChannel>(campaign.Value.Values["channel"]!.GetValue<string>());
         if (channel != CommunicationChannel.Email)
         {
             return Fail(RecordErrorCode.Conflict, MarketingMessages.TestSend.EmailOnly);

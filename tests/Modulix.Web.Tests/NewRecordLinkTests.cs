@@ -27,6 +27,15 @@ public sealed class NewRecordLinkTests
     }
 
     [Fact]
+    public void Going_from_a_record_to_another_record_of_the_same_list_rebuilds_the_page()
+    {
+        var key = new NewRecordPageKey();
+        int onRecord = key.For(Record);
+
+        Assert.NotEqual(onRecord, key.For("crm/teklifler/11111111-1111-1111-1111-111111111111"));
+    }
+
+    [Fact]
     public void Saving_on_the_new_page_keeps_the_page()
     {
         var key = new NewRecordPageKey();

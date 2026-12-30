@@ -14,12 +14,12 @@ public static class CampaignStatusRules
     /// <summary>Kayıt ve planlama düzenlemesi yalnız arşivde kilitlidir.</summary>
     public static bool IsLocked(string status) => status == CampaignStatuses.Archived;
 
-    /// <summary>Çalıştırmayı onaya gönderme, onaylama, başlatma, sürdürme ve parti işleme.</summary>
-    public static bool CanRun(string status) => status is not (CampaignStatuses.Cancelled or CampaignStatuses.Completed or CampaignStatuses.Suspended or CampaignStatuses.Archived);
+    /// <summary>Çalıştırmayı onaya gönderme, onaylama, başlatma, sürdürme ve parti işleme. Şablon kampanya hiç çalıştırılmaz.</summary>
+    public static bool CanRun(string status, bool isTemplate) => !isTemplate && status is not (CampaignStatuses.Cancelled or CampaignStatuses.Completed or CampaignStatuses.Suspended or CampaignStatuses.Archived);
 
     /// <summary>Hedef kitle dondurma.</summary>
-    public static bool CanFreeze(string status) => status is not (CampaignStatuses.Cancelled or CampaignStatuses.Completed or CampaignStatuses.Archived);
+    public static bool CanFreeze(string status, bool isTemplate) => !isTemplate && status is not (CampaignStatuses.Cancelled or CampaignStatuses.Completed or CampaignStatuses.Archived);
 
     /// <summary>Etkinliğin CRM aktivitelerine dağıtımı.</summary>
-    public static bool CanDistribute(string status) => CanRun(status);
+    public static bool CanDistribute(string status, bool isTemplate) => CanRun(status, isTemplate);
 }

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Hosting;
 using Modulix.Modules.Crm.Contracts.Sales;
+using Modulix.Modules.Marketing.Campaigns;
 using Modulix.Modules.Marketing.Domain;
 using Modulix.Modules.Marketing.Distribution;
 using Modulix.Modules.Marketing.Audiences;
@@ -133,7 +134,27 @@ internal static class CampaignEndpoints
                 : RecordProblems.ToProblem(result.Error!);
         }).RequirePermission(MarketingModule.Permissions.CampaignsAudience);
 
+        // Kopya (normal kampanya ya da şablondan); kaynak çağıranın okuma kapsamında olmalıdır.
+        campaigns.MapPost("/{id:guid}/copy", async (Guid id, CopyCampaignRequest request, ICampaignCopy copy, CancellationToken ct) =>
+        {
+            var result = await copy.CopyAsync(id, request, ct);
+            return result.IsSuccess
+                ? Results.Created($"{Prefix}/campaigns/{result.Value!.Id}", result.Value)
+                : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignsWrite);
+
         // Durum geçişi: açık durumlar arasında serbest; arşiv ve geri alma ayrı uçlardır.
+        campaigns.MapPost("/{id:guid}/template", async (Guid id, CampaignTemplateRequest r, ICampaignAudience audience, CancellationToken ct) =>
+        {
+            if (r.IsTemplate is not { } isTemplate)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var result = await audience.SetTemplateAsync(id, isTemplate, r.Version, ct);
+            return result.IsSuccess ? Results.Ok(ResourceEndpoints.ToDto<CampaignDto>(result.Value!)) : RecordProblems.ToProblem(result.Error!);
+        }).RequirePermission(MarketingModule.Permissions.CampaignsWrite);
+
         campaigns.MapPost("/{id:guid}/status", async (Guid id, CampaignStatusRequest r, ICampaignAudience audience, CancellationToken ct) =>
         {
             var result = await audience.SetStatusAsync(id, r.Status, r.Version, ct);
