@@ -959,6 +959,22 @@ Segment yönetimi (arka uç). Sektörden ve CRM'den bağımsızdır; modül anah
 - **Gönderim işçisi, değişkenler, test gönderimi (dilim 10-11)**: başlatılmış çalıştırmaların satırlarını arka plan işi gönderir (`marketing.send`, host'taki tek zamanlayıcının kuyruk modunda, ADR-0046; `Jobs:marketing.send:*`, eski `MarketingSend:*` adları da okunur; başlatmaz, onaylamaz; ≈76 ileti/sn ölçüldü). İçerikte `{{ad|yedek}}`, `{{soyad|…}}`, `{{ad_soyad|…}}`, `{{firma|…}}` değişkenleri kullanılır (yedek metin zorunlu; gönderim anında doldurulur). "Kendime test gönder" yalnızca çağıranın hesap e-postasına gider (günde 10, örnek değerlerle). Eski bağlantı belirteçleri (süresi dolalı 365 gün) ve sıklık pencereleri (7 gün) günlük işle temizlenir (dilim 12). Ayrıntı: ADR-0025 dilim 10-12, `docs/pazarlama-isletim.md`.
 - Kod: `src/Modulix.Modules.Marketing` (`Domain`, `Records`, `Segments`), CRM kaynağı `Modulix.Modules.Crm/Records/CrmSegmentFieldSource.cs`, sözleşme `Modulix.Modules.Marketing.Contracts`. **Henüz yok:** gerçek gönderim sağlayıcısı ve abonelikten çıkma, sözleşme bitişi ve son aktivite alanları, zamanlanmış yenileme, üye değişimi geçmişi, dışa aktarma (ADR-0025 bölüm 6 ve 9).
 
+## Depo modülü — rampa randevusu
+
+Tesise bağlı **rampa** (`warehouse.dock`: tesis (sonradan değişmez), tesis içinde benzersiz kod, ad, açıklama, etkin) genel kayıt uçlarıyla yönetilir. Açık randevusu olan rampa pasifleştirilemez; randevusu olan rampa ve rampası olan tesis silinemez.
+
+**Rampa randevusu** (`warehouse.dock-appointment`): yön (`inbound`/`outbound`), tesis, rampa, başlangıç, süre (5–1440 dk), isteğe bağlı firma (Core ortak kaydı), plaka, şoför adı ve telefonu, palet, referans, not. Okuma ve listeleme genel uçtandır (`/api/records/warehouse.dock-appointment`); görünümler `view=today` (firmanın saat dilimindeki bugün), `queue` (kapıdakiler, varış sırasıyla), `upcoming`, `completed`, `all`; süzgeçler `facilityId`, `dockId`, `status`, `direction`, `partyId`; arama plaka (boşluk ve harf farkı yok sayılır), şoför, firma adı ve referans. **Genel uçlardan yazma reddedilir (409);** yazma modül uçlarındandır:
+
+| Uç | Açıklama |
+|---|---|
+| `POST /api/warehouse/dock-appointments` | Oluşturur (`values`) |
+| `PUT /api/warehouse/dock-appointments/{id}` | Düzenler (`values`, `version` zorunlu) |
+| `POST /api/warehouse/dock-appointments/{id}/check-in` | Planlandı → Kapıda; `version` zorunlu, `plate`, `driverName`, `driverPhone` isteğe bağlı (kapıda plaka zorunludur) |
+| `POST .../{id}/dock`, `.../complete` | Kapıda → Rampada → Tamamlandı |
+| `POST .../{id}/cancel`, `.../no-show` | Planlandı/Kapıda → İptal; Planlandı → Gelmedi (başlangıç geçtikten sonra) |
+
+Aynı rampada açık (Planlandı, Kapıda, Rampada) randevuların `[başlangıç, başlangıç + süre)` aralıkları çakışamaz (rampa kilidiyle eşzamanlı isteklerde de); rampada aynı anda tek araç olur. Yeni ya da değişen başlangıç bugünden önce olamaz. Kapıda durumunda yön, tesis ve başlangıç; Rampada durumunda ayrıca rampa ve süre kilitlidir; sonuçlanmış randevu salt okunurdur ve randevu silinmez. Varış, rampaya alınma ve tamamlanma anlarını sunucu yazar. İzinler: `warehouse.docks.read/write`, `warehouse.appointments.read/write` (Depo sorumlusu şablonunda). Şoför bilgisi kişisel veri olduğundan randevular yapay zekâ asistanına açılmaz. Firma, randevuda kullanılıyorsa silinemez; birleştirmede taşınır.
+
 ## E-posta
 
 Uygulama e-postayı hemen göndermez: `IEmailQueue.Enqueue(...)` e-postayı `platform.EmailMessages` kuyruğuna yazar, arka plandaki işleyici (her 10 saniyede) SMTP ile gönderir. Kuyruğa yazma, çağıranın kaydıyla aynı işlemdedir; kayıt geri alınırsa e-posta da gitmez. Aktif tenant varsa e-posta o tenant'a bağlanır; yoksa platform e-postasıdır (ör. şifre sıfırlama). `IEmailQueue` `Modulix.Core.Contracts` içindedir, modüller de kullanabilir.

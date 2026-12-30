@@ -126,6 +126,7 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         WarehouseDashboardEndpoints.MapEndpoints(routes);
         CustomsEndpoints.MapEndpoints(routes);
         WarehouseOrderIssueEndpoints.MapEndpoints(routes);
+        DockAppointmentEndpoints.MapEndpoints(routes);
     }
 
     public string DisplayName => "Depo";
@@ -294,6 +295,7 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         new(Entities.CustomsDeclaration, "Gümrük beyannamesi"),
         new(Entities.CustomsDeclarationLine, "Beyanname satırı"),
         new(Entities.Lot, "Parti"),
+        .. DockDefinitions.CustomizableEntities,
     ];
 
     /// <summary>Antrepo, Core'un ortak yer türü listesine bu modülden eklenir (H2): sektör sözlüğü Core'da değil, sahibi modüldedir.</summary>
@@ -455,7 +457,7 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
             ]),
     ];
 
-    IReadOnlyList<LookupDefinition> IModule.Lookups => WarehouseLookupDefinitions.All;
+    IReadOnlyList<LookupDefinition> IModule.Lookups => [.. WarehouseLookupDefinitions.All, .. DockDefinitions.Lookups];
 
     /// <summary>Ortak kayıtlar (ADR-0006): vekâletin tarafları firmadır; vekâlet okuma izniyle okunur. Depo modülü firma oluşturmaz.</summary>
     IReadOnlyList<SharedRecordAccess> IModule.SharedRecordAccess { get; } =
@@ -463,6 +465,7 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         new(SharedEntities.Party, Permissions.AttorneysRead),
         new(SharedEntities.Party, Permissions.DeclarationsRead),
         new(SharedEntities.Party, Permissions.LotsRead),
+        new(SharedEntities.Party, Permissions.AppointmentsRead),
     ];
 
     /// <summary>Firmanın nerede kullanıldığı (silme ve birleştirme koruması).</summary>
@@ -474,10 +477,11 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         new(SharedEntities.Party, Entities.Lot, "billToPartyId", "parti (faturalanan taraf)"),
         new(SharedEntities.Party, Entities.CustomsDeclaration, "importerPartyId", "gümrük beyannamesi (ithalatçı)"),
         new(SharedEntities.Party, Entities.CustomsDeclaration, "brokerPartyId", "gümrük beyannamesi (müşavir)"),
+        new(SharedEntities.Party, Entities.DockAppointment, "partyId", "rampa randevusu"),
     ];
 
     /// <summary>Tesis formunun varsayılan düzeni; firma Form tasarımı ekranından özelleştirir (ADR-0021).</summary>
-    IReadOnlyList<FormDefinition> IModule.Forms => WarehouseForms.All;
+    IReadOnlyList<FormDefinition> IModule.Forms => [.. WarehouseForms.All, .. DockForms.All];
 
     IReadOnlyList<RoleTemplate> IModule.RoleTemplates { get; } =
     [
@@ -528,6 +532,8 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<IRecordStore, StockMovementRecordStore>();
         services.AddScoped<IRecordStore, StockBalanceRecordStore>();
         services.AddScoped<IRecordStore, DockRecordStore>();
+        services.AddScoped<IRecordStore, DockAppointmentRecordStore>();
+        services.AddScoped<DockAppointmentGate>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, CustomsDeclarationTimelineSource>();
         services.AddScoped<Modulix.Modules.Crm.Contracts.Timeline.ICustomerTimelineSource, LotTimelineSource>();
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();

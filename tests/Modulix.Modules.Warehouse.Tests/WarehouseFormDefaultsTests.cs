@@ -62,6 +62,7 @@ public class WarehouseFormDefaultsTests
             WarehouseModule.Entities.Facility, WarehouseModule.Entities.Zone, WarehouseModule.Entities.LocationLevel, WarehouseModule.Entities.Location,
             WarehouseModule.Entities.PowerOfAttorney, WarehouseModule.Entities.StockItem, WarehouseModule.Entities.CustomsDeclaration,
             WarehouseModule.Entities.CustomsDeclarationLine, WarehouseModule.Entities.Lot, WarehouseModule.Entities.StockMovement,
+            WarehouseModule.Entities.Dock, WarehouseModule.Entities.DockAppointment,
         };
 
         Assert.All(Module.Lookups, lookup =>
@@ -144,6 +145,8 @@ public class WarehouseFormDefaultsTests
                 WarehouseAccess.StockItemProductLookup,
                 WarehouseAccess.LotStockItemLookup, WarehouseAccess.LotOwnerLookup, WarehouseAccess.LotBillToLookup,
                 WarehouseAccess.MovementLotLookup, WarehouseAccess.MovementFromLocationLookup, WarehouseAccess.MovementToLocationLookup,
+                WarehouseAccess.DockFacilityLookup, WarehouseAccess.AppointmentFacilityLookup, WarehouseAccess.AppointmentDockLookup,
+                WarehouseAccess.AppointmentPartyLookup,
             }.Order());
         Assert.Equal(
             [WarehouseModule.Entities.Dock, WarehouseModule.Entities.DockAppointment],

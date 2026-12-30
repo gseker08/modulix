@@ -54,6 +54,45 @@ internal static class DockDefinitions
     /// <summary>Depo sorumlusu rol şablonuna eklenen izinler.</summary>
     public static IReadOnlyList<string> ManagerPermissions { get; } = [.. Permissions.Select(p => p.Key)];
 
+    public static IReadOnlyList<CustomizableEntity> CustomizableEntities { get; } =
+    [
+        new(WarehouseModule.Entities.Dock, "Rampa"),
+        new(WarehouseModule.Entities.DockAppointment, "Rampa randevusu"),
+    ];
+
+    private const string DockFacility = "warehouse.dock.facility";
+    private const string AppointmentFacility = "warehouse.dock-appointment.facility";
+    private const string AppointmentDock = "warehouse.dock-appointment.dock";
+    private const string AppointmentParty = "warehouse.dock-appointment.party";
+
+    /// <summary>Tesis, rampa (tesise bağlı) ve firma seçimleri.</summary>
+    public static IReadOnlyList<LookupDefinition> Lookups { get; } =
+    [
+        Facility(DockFacility, WarehouseModule.Entities.Dock),
+        Facility(AppointmentFacility, WarehouseModule.Entities.DockAppointment),
+        new(AppointmentDock, WarehouseModule.Entities.DockAppointment, "dockId", "Rampa", LookupTargetKind.Record, WarehouseModule.Entities.Dock)
+        {
+            LabelFields = ["code", "name"],
+            SearchDescription = "Rampa kodu ve adı",
+            DependsOnField = "facilityId",
+            DependsOnFilter = "facilityId",
+            DependsOnHint = "Önce tesisi seçin; rampa o tesisin rampalarıyla sınırlanır.",
+        },
+        new(AppointmentParty, WarehouseModule.Entities.DockAppointment, "partyId", "Firma", LookupTargetKind.Record, SharedEntities.Party)
+        {
+            LabelFields = ["name"],
+            SecondaryFields = ["city", "taxNumber"],
+            SearchDescription = "Ünvan, vergi numarası, e-posta, telefon ve şehir",
+        },
+    ];
+
+    private static LookupDefinition Facility(string key, string source) =>
+        new(key, source, "facilityId", "Tesis", LookupTargetKind.Record, WarehouseModule.Entities.Facility)
+        {
+            LabelFields = ["code", "name"],
+            SearchDescription = "Tesis kodu ve adı",
+        };
+
     public static IReadOnlyList<AuditedEntity> AuditedEntities { get; } =
     [
         new(WarehouseModule.Entities.Dock, "Rampa", WarehouseModule.Permissions.DocksRead, new Dictionary<string, string>
