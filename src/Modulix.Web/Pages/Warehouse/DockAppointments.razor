@@ -1,0 +1,542 @@
+@page "/depo/rampa-randevulari"
+@using System.Globalization
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.warehouse.dock-hub") · Modulix</PageTitle>
+
+<AuthGate Module="@WarehouseAccess.ModuleKey" Permission="@WarehouseAccess.AppointmentsRead">
+    <PageHeader Title="@Texts.Get("nav.app.warehouse.dock-hub")" Icon="calendar" Subtitle="@SubtitleText" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <RecordDialog Message="@message">
+            <DockAppointmentEditor Appointment="selected" DefaultFacilityId="DefaultFacility" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        </RecordDialog>
+    }
+
+    <Modal Open="@(arriving is not null)" KeepOpen="true" Title="@Texts.Get("warehouse.appointments.checkIn")" OnClose="CloseCheckIn">
+        <ChildContent>
+            @if (checkInError is not null)
+            {
+                <div class="alert alert-danger" role="alert">@checkInError</div>
+            }
+            <form id="appointment-check-in" novalidate @onsubmit="SubmitCheckInAsync" @onsubmit:preventDefault>
+                <label class="form-label" for="check-in-plate">@Texts.Get("warehouse.appointments.plate")</label>
+                <input id="check-in-plate" class="form-control" maxlength="20" required @bind="arrivalPlate" />
+                <FieldError Field="plate" Errors="checkInErrors" />
+                <label class="form-label mt-2" for="check-in-driver">@Texts.Get("warehouse.appointments.driver")</label>
+                <input id="check-in-driver" class="form-control" maxlength="100" @bind="arrivalDriver" />
+                <FieldError Field="driverName" Errors="checkInErrors" />
+                <label class="form-label mt-2" for="check-in-phone">@Texts.Get("warehouse.appointments.driverPhone")</label>
+                <input id="check-in-phone" type="tel" class="form-control" maxlength="30" @bind="arrivalPhone" />
+                <FieldError Field="driverPhone" Errors="checkInErrors" />
+            </form>
+        </ChildContent>
+        <Footer>
+            <button type="button" class="btn btn-outline-secondary" @onclick="CloseCheckIn">@Texts.Get("common.cancel")</button>
+            <button type="submit" form="appointment-check-in" class="btn btn-primary" disabled="@busy" aria-busy="@(busy ? "true" : "false")">@Texts.Get("warehouse.appointments.checkIn")</button>
+        </Footer>
+    </Modal>
+
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("warehouse.appointments.views")" NewView="StartNaming" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("warehouse.appointments.search")" placeholder="@Texts.Get("warehouse.appointments.search")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(WarehouseAccess.AppointmentsWrite))
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("warehouse.appointments.new")</button>
+        }
+    </div>
+
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <select class="form-select" aria-label="@Texts.Get("warehouse.facility")" @bind="facilityId" @bind:after="FacilityChangedAsync">
+                <option value="">@Texts.Get("warehouse.allFacilities")</option>
+                @foreach (var item in facilityOptions)
+                {
+                    <option value="@item.Id">@item.Label</option>
+                }
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("warehouse.appointments.dock")" @bind="dockId" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("warehouse.appointments.allDocks")</option>
+                @foreach (var item in dockOptions)
+                {
+                    <option value="@item.Id">@item.Label</option>
+                }
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("warehouse.appointments.direction")" @bind="direction" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("warehouse.appointments.allDirections")</option>
+                <option value="@WarehouseAccess.AppointmentInbound">@DockLabels.Direction(WarehouseAccess.AppointmentInbound)</option>
+                <option value="@WarehouseAccess.AppointmentOutbound">@DockLabels.Direction(WarehouseAccess.AppointmentOutbound)</option>
+            </select>
+            <select class="form-select" aria-label="@Texts.Get("common.field.status")" @bind="status" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("warehouse.appointments.allStatuses")</option>
+                @foreach (var key in DockLabels.Statuses)
+                {
+                    <option value="@key">@DockLabels.Status(key)</option>
+                }
+            </select>
+        </div>
+    }
+
+    <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
+                     SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
+
+    @if (page is null)
+    {
+        @if (message is null)
+        {
+            <LoadingState Kind="LoadingKind.Table" />
+        }
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("warehouse.appointments.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("warehouse.appointments.listed", page.TotalCount)</p>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.appointments.caption")</caption>
+                <thead>
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                        }
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in page.Items)
+                    {
+                        var itemStatus = WarehouseLabels.Text(item, "status");
+                        <tr @key="item.Id">
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, item)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.AppointmentsWrite) && DockLabels.IsOpen(itemStatus))
+                                {
+                                    <RowMenu RowOpen="() => Open(item)" Label="@Texts.Get("common.rowActionsOf", TimeText(item))">
+                                        @if (itemStatus == WarehouseAccess.AppointmentPlanned)
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => ArriveAsync(item)"><AppIcon Name="truck" Size="16" /> <span>@Texts.Get("warehouse.appointments.checkIn")</span></button>
+                                        }
+                                        @if (itemStatus == WarehouseAccess.AppointmentAtGate)
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => MoveAsync(item, DockAction)"><AppIcon Name="clock" Size="16" /> <span>@Texts.Get("warehouse.appointments.toDock")</span></button>
+                                        }
+                                        @if (itemStatus == WarehouseAccess.AppointmentAtDock)
+                                        {
+                                            <button type="button" class="view-menu-item" role="menuitem" @onclick="() => MoveAsync(item, CompleteAction)"><AppIcon Name="check" Size="16" /> <span>@Texts.Get("warehouse.appointments.complete")</span></button>
+                                        }
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(item)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                        @if (itemStatus == WarehouseAccess.AppointmentPlanned && StartOf(item) <= DateTimeOffset.UtcNow)
+                                        {
+                                            <RowMenuAsk Icon="clock" Label="@Texts.Get("warehouse.appointments.noShow")" Question="@Texts.Get("warehouse.appointments.noShowQuestion")" OnConfirm="() => MoveAsync(item, NoShowAction)" />
+                                        }
+                                        @if (itemStatus != WarehouseAccess.AppointmentAtDock)
+                                        {
+                                            <RowMenuAsk Icon="x" Label="@Texts.Get("warehouse.appointments.cancel")" Question="@Texts.Get("warehouse.appointments.cancelQuestion")" OnConfirm="() => MoveAsync(item, CancelAction)" />
+                                        }
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + WarehouseAccess.DockAppointmentEntityKey;
+
+    private const string WriteUrl = "/api/warehouse/dock-appointments";
+    private const string TodayView = "today";
+    private const string QueueView = "queue";
+    private const string UpcomingView = "upcoming";
+    private const string CompletedView = "completed";
+    private const string AllView = "all";
+
+    private const string DockAction = "dock";
+    private const string CompleteAction = "complete";
+    private const string CancelAction = "cancel";
+    private const string NoShowAction = "no-show";
+
+    // Sıralama anahtarları kayıt deposunun beyanıdır; firma adına göre sıralanmaz.
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("startsAt", Texts.Get("warehouse.appointments.time"), "clock", "startsAt", "-startsAt", Locked: true),
+        new("durationMinutes", Texts.Get("warehouse.appointments.duration"), "clock"),
+        new("direction", Texts.Get("warehouse.appointments.direction"), "repeat", "direction", "-direction"),
+        new("facility", Texts.Get("warehouse.facility"), "warehouse", "facility", "-facility", DefaultVisible: false),
+        new("dock", Texts.Get("warehouse.appointments.dock"), "building", "dock", "-dock"),
+        new("plate", Texts.Get("warehouse.appointments.plate"), "truck", "plate", "-plate"),
+        new("driverName", Texts.Get("warehouse.appointments.driver"), "user", "driverName", "-driverName"),
+        new("party", Texts.Get("warehouse.appointments.party"), "handshake"),
+        new("reference", Texts.Get("warehouse.appointments.reference"), "hash", "reference", "-reference"),
+        new("palletCount", Texts.Get("warehouse.appointments.pallets"), "package", "palletCount", "-palletCount"),
+        new("status", Texts.Get("common.field.status"), "tag", "status", "-status"),
+        new("waiting", Texts.Get("warehouse.appointments.waiting"), "clock", "arrivedAt", "-arrivedAt"),
+    ];
+
+    // Varsayılan sıra boştur: sunucu görünüme göre sıralar (araç sırasında varış, tamamlananlarda bitiş).
+    private readonly GridViewState grid = new("warehouse.dock-appointments", string.Empty);
+    private PersonalGridViews views = default!;
+    private RecordPageResponse? page;
+    private RecordResponse? selected;
+    private RecordResponse? arriving;
+    private IReadOnlyList<LookupItemDto> facilityOptions = [];
+    private IReadOnlyList<LookupItemDto> dockOptions = [];
+    private readonly Dictionary<Guid, string> facilityNames = [];
+    private readonly Dictionary<Guid, string> dockNames = [];
+    private readonly Dictionary<Guid, string> partyNames = [];
+    private int? todayCount;
+    private int? queueCount;
+    private bool editing;
+    private bool filtersOpen;
+    private bool busy;
+    private string? message;
+    private string? checkInError;
+    private IReadOnlyDictionary<string, string[]>? checkInErrors;
+    private string? arrivalPlate;
+    private string? arrivalDriver;
+    private string? arrivalPhone;
+    private string? search;
+    private string view = TodayView;
+    private string baseView = TodayView;
+    private string facilityId = "";
+    private string dockId = "";
+    private string direction = "";
+    private string status = "";
+
+    private int ActiveFilters => (facilityId.Length > 0 ? 1 : 0) + (dockId.Length > 0 ? 1 : 0) + (direction.Length > 0 ? 1 : 0) + (status.Length > 0 ? 1 : 0);
+
+    private Guid? SelectedFacility => Guid.TryParse(facilityId, out var id) ? id : null;
+
+    private Guid? DefaultFacility => SelectedFacility ?? (facilityOptions.Count == 1 ? facilityOptions[0].Id : null);
+
+    private string? SubtitleText
+    {
+        get
+        {
+            if (todayCount is not { } today || queueCount is not { } queue)
+            {
+                return null;
+            }
+
+            var counts = Texts.Get("warehouse.appointments.subtitle", today, queue);
+            var facility = facilityOptions.FirstOrDefault(f => f.Id == DefaultFacility)?.Label;
+            return facility is null ? counts : facility + " · " + counts;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        views = new PersonalGridViews(Api, "warehouse.dock-appointments");
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(WarehouseAccess.AppointmentsRead))
+        {
+            await Lookups.LoadAsync();
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(WarehouseAccess.DockAppointmentEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await views.LoadAsync();
+            facilityOptions = await DockLabels.OptionsAsync(Api, WarehouseAccess.AppointmentFacilityLookup);
+            dockOptions = await DockLabels.OptionsAsync(Api, WarehouseAccess.AppointmentDockLookup);
+            await LoadAsync(1);
+        }
+    }
+
+    private GridViewDto? Active => views.Find(view);
+
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(TodayView, Texts.Get("warehouse.appointments.view.today"), Icon: "calendar", Count: todayCount),
+        new(QueueView, Texts.Get("warehouse.appointments.view.queue"), Icon: "truck", Count: queueCount),
+        new(UpcomingView, Texts.Get("warehouse.appointments.view.upcoming"), Icon: "clock"),
+        new(CompletedView, Texts.Get("warehouse.appointments.view.completed"), Icon: "check"),
+        new(AllView, Texts.Get("warehouse.appointments.view.all"), Icon: "list"),
+        .. views.Options,
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        views.StartNaming(false);
+        if (Active is { } saved)
+        {
+            // Kişisel görünüm: sütunlar, sıralama, temel görünüm ve süzgeçler birlikte gelir.
+            grid.Apply(saved);
+            var filters = GridFilters.Parse(saved.Filters);
+            baseView = filters.GetValueOrDefault("view") ?? AllView;
+            facilityId = filters.GetValueOrDefault("facilityId") ?? "";
+            dockId = filters.GetValueOrDefault("dockId") ?? "";
+            direction = filters.GetValueOrDefault("direction") ?? "";
+            status = filters.GetValueOrDefault("status") ?? "";
+        }
+        else
+        {
+            grid.Reset();
+            baseView = key;
+            facilityId = dockId = direction = status = "";
+        }
+
+        dockOptions = await DockLabels.OptionsAsync(Api, WarehouseAccess.AppointmentDockLookup, SelectedFacility);
+        await LoadAsync(1);
+    }
+
+    private async Task FacilityChangedAsync()
+    {
+        dockId = "";
+        dockOptions = await DockLabels.OptionsAsync(Api, WarehouseAccess.AppointmentDockLookup, SelectedFacility);
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    // Sütun seçimi/sırası değişince veri yeniden çekilmez.
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private string? CurrentFilters => GridFilters.Build(
+        ("view", baseView), ("facilityId", facilityId), ("dockId", dockId), ("direction", direction), ("status", status));
+
+    private void StartNaming() => views.StartNaming(true);
+
+    private async Task SaveAsAsync(string name)
+    {
+        if (await views.SaveAsAsync(grid.ToRequest(name, CurrentFilters)) is { } key)
+        {
+            view = key;
+        }
+    }
+
+    private async Task UpdateViewAsync()
+    {
+        if (Active is { } current)
+        {
+            await views.UpdateAsync(current, grid.ToRequest(current.Name, CurrentFilters));
+        }
+    }
+
+    private async Task DiscardAsync() => await ChooseViewAsync(view);
+
+    private async Task DeleteViewAsync()
+    {
+        if (Active is { } current && await views.DeleteAsync(current))
+        {
+            await ChooseViewAsync(TodayView);
+        }
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?view={Uri.EscapeDataString(baseView)}&page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort.Length > 0)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        foreach (var (name, value) in new[] { ("facilityId", facilityId), ("dockId", dockId), ("direction", direction), ("status", status) })
+        {
+            if (value.Length > 0)
+            {
+                url += $"&{name}={Uri.EscapeDataString(value)}";
+            }
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+        if (page is not null)
+        {
+            await ResolveAsync(WarehouseAccess.AppointmentFacilityLookup, "facilityId", facilityNames);
+            await ResolveAsync(WarehouseAccess.AppointmentDockLookup, "dockId", dockNames);
+            await ResolveAsync(WarehouseAccess.AppointmentPartyLookup, "partyId", partyNames);
+            todayCount = await CountAsync(TodayView);
+            queueCount = await CountAsync(QueueView);
+        }
+    }
+
+    private Task ResolveAsync(string lookupKey, string field, Dictionary<Guid, string> names) =>
+        WarehouseLabels.ResolveNamesAsync(Api, lookupKey, page!.Items.Select(i => WarehouseLabels.Id(i, field)).OfType<Guid>(), names);
+
+    // Sayaçlar için ayrı uç yoktur: tek kayıtlık sayfanın toplamı okunur (tesis süzgeci sayaçlara da uygulanır).
+    private async Task<int?> CountAsync(string countView)
+    {
+        var url = $"{Url}?view={countView}&page=1&pageSize=1" + (facilityId.Length > 0 ? $"&facilityId={facilityId}" : string.Empty);
+        return (await Api.GetAsync<RecordPageResponse>(url)).Value?.TotalCount;
+    }
+
+    private static DateTimeOffset? Moment(RecordResponse item, string field) =>
+        DateTimeOffset.TryParse(WarehouseLabels.Text(item, field), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value) ? value : null;
+
+    private static DateTimeOffset? StartOf(RecordResponse item) => Moment(item, "startsAt");
+
+    // "Bugün" görünümünde yalnız saat, diğerlerinde tarih ve saat.
+    private string TimeText(RecordResponse item) =>
+        StartOf(item) is { } start
+            ? Regional.ToTenant(start).ToString(baseView == TodayView ? Regional.TimePattern : Regional.DatePattern + " " + Regional.TimePattern, CultureInfo.InvariantCulture)
+            : "—";
+
+    // Kapıda bekleyen aracın varıştan, rampadaki aracın rampaya alınıştan beri geçen süresi.
+    private static string WaitingText(RecordResponse item)
+    {
+        var since = WarehouseLabels.Text(item, "status") switch
+        {
+            WarehouseAccess.AppointmentAtGate => Moment(item, "arrivedAt"),
+            WarehouseAccess.AppointmentAtDock => Moment(item, "dockedAt"),
+            _ => null,
+        };
+        return since is { } start ? Minutes(Math.Max(0, (int)(DateTimeOffset.UtcNow - start).TotalMinutes)) : string.Empty;
+    }
+
+    private static string Minutes(int value) => Texts.Get("warehouse.appointments.minutes", value);
+
+    private static string Dash(string value) => value.Length == 0 ? "—" : value;
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse item) => @<td data-label="@column.Label" class="@(column.Key == "startsAt" ? "primary" : null)">@CellContent(column.Key, item)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse item) => key switch
+    {
+        "startsAt" => @<a href="depo/rampa-randevulari" @onclick="() => Open(item)" @onclick:preventDefault>@TimeText(item)</a>,
+        "durationMinutes" => @<text>@Minutes(WarehouseLabels.Number(item, "durationMinutes"))</text>,
+        "direction" => @<span class="badge stage-lead">@DockLabels.Direction(WarehouseLabels.Text(item, "direction"))</span>,
+        "facility" => @<text>@WarehouseLabels.NameOf(facilityNames, WarehouseLabels.Id(item, "facilityId"))</text>,
+        "dock" => @<text>@WarehouseLabels.NameOf(dockNames, WarehouseLabels.Id(item, "dockId"))</text>,
+        "plate" => @<text>@Dash(WarehouseLabels.Text(item, "plate"))</text>,
+        "driverName" => @<text>@Dash(WarehouseLabels.Text(item, "driverName"))</text>,
+        "party" => @<text>@WarehouseLabels.NameOf(partyNames, WarehouseLabels.Id(item, "partyId"))</text>,
+        "reference" => @<text>@Dash(WarehouseLabels.Text(item, "reference"))</text>,
+        "palletCount" => @<text>@Dash(item.Values["palletCount"]?.ToString() ?? string.Empty)</text>,
+        "status" => @<span class="badge @DockLabels.StatusBadge(WarehouseLabels.Text(item, "status"))">@DockLabels.Status(WarehouseLabels.Text(item, "status"))</span>,
+        "waiting" => @<strong>@WaitingText(item)</strong>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(WarehouseAccess.DockAppointmentEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, item.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+
+    private void Open(RecordResponse? item)
+    {
+        selected = item;
+        editing = true;
+        message = null;
+    }
+
+    private void Close() => editing = false;
+
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.</summary>
+    private async Task SavedAsync(RecordResponse saved)
+    {
+        if (selected is null)
+        {
+            selected = saved;
+        }
+        else
+        {
+            editing = false;
+        }
+
+        await LoadAsync(page?.Page ?? 1);
+    }
+
+    // Plaka kayıtlıysa doğrudan; boşsa araç bilgisi sorulur.
+    private async Task ArriveAsync(RecordResponse item)
+    {
+        if (WarehouseLabels.Text(item, "plate").Length > 0)
+        {
+            await MoveAsync(item, "check-in");
+            return;
+        }
+
+        arriving = item;
+        arrivalPlate = null;
+        arrivalDriver = WarehouseLabels.Text(item, "driverName");
+        arrivalPhone = WarehouseLabels.Text(item, "driverPhone");
+        checkInError = null;
+        checkInErrors = null;
+    }
+
+    private void CloseCheckIn() => arriving = null;
+
+    private async Task SubmitCheckInAsync()
+    {
+        if (arriving is not { } item || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        var request = new DockAppointmentActionRequest(item.Version, arrivalPlate, arrivalDriver, arrivalPhone);
+        var result = await Api.PostAsync<RecordResponse>($"{WriteUrl}/{item.Id}/check-in", request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            arriving = null;
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync(page?.Page ?? 1);
+        }
+        else if (result.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            arriving = null;
+            await ReloadWithAsync(result.Error);
+        }
+        else
+        {
+            checkInErrors = result.FieldErrors;
+            checkInError = result.Error;
+        }
+    }
+
+    private async Task MoveAsync(RecordResponse item, string action)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = await Api.PostAsync<RecordResponse>($"{WriteUrl}/{item.Id}/{action}", new DockAppointmentActionRequest(item.Version));
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.saved"));
+            await LoadAsync(page?.Page ?? 1);
+        }
+        else
+        {
+            await ReloadWithAsync(result.Error);
+        }
+    }
+
+    // Başkası kaydı değiştirmiş ya da rampa doluysa güncel liste gösterilir, ileti korunur.
+    private async Task ReloadWithAsync(string? error)
+    {
+        await LoadAsync(page?.Page ?? 1);
+        message = error;
+    }
+}

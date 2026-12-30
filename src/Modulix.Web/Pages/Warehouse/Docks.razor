@@ -1,0 +1,303 @@
+@page "/depo/rampalar"
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject SessionState Session
+@inject CrmLookups Lookups
+@inject ToastService Toasts
+
+<PageTitle>@Texts.Get("nav.app.warehouse.docks") · Modulix</PageTitle>
+
+<AuthGate Module="@WarehouseAccess.ModuleKey" Permission="@WarehouseAccess.DocksRead">
+    <PageHeader Title="@Texts.Get("nav.app.warehouse.docks")" Icon="warehouse" Subtitle="@(page is null ? Texts.Get("warehouse.docks.intro") : Texts.Get("common.records", page.TotalCount))" />
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+
+    @if (editing)
+    {
+        <RecordDialog Message="@message">
+            <DockEditor Dock="selected" Lookups="Lookups" Saved="SavedAsync" Cancelled="Close" />
+        </RecordDialog>
+    }
+
+    @* Görünümler sunucuda süzgeç olarak uygulanır; sayfalama ve toplam doğru kalır. *@
+    <ViewTabs Items="ViewOptions" Value="@view" ValueChanged="ChooseViewAsync" Label="@Texts.Get("warehouse.docks.views")" NewView="StartNaming" />
+
+    <div class="list-toolbar">
+        <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+            <input class="form-control" type="search" aria-label="@Texts.Get("warehouse.docks.search")" placeholder="@Texts.Get("warehouse.searchCodeOrName")" @bind="search" />
+        </form>
+        <FilterToggle @bind-Open="filtersOpen" Count="ActiveFilters" />
+        <GridColumnPicker State="grid" Changed="ColumnsChanged" />
+        @if (Session.Can(WarehouseAccess.DocksWrite) && !editing)
+        {
+            <button type="button" class="btn btn-primary" @onclick="() => Open(null)"><AppIcon Name="plus" Size="16" /> @Texts.Get("warehouse.docks.new")</button>
+        }
+    </div>
+
+    @if (filtersOpen || ActiveFilters > 0)
+    {
+        <div class="filters">
+            <select class="form-select" aria-label="@Texts.Get("warehouse.facility")" @bind="facilityId" @bind:after="() => LoadAsync(1)">
+                <option value="">@Texts.Get("warehouse.allFacilities")</option>
+                @foreach (var item in facilityOptions)
+                {
+                    <option value="@item.Id">@item.Label</option>
+                }
+            </select>
+        </div>
+    }
+
+    <PersonalViewBar Active="Active" Dirty="grid.Differs(Active)" Naming="views.Naming" NamingChanged="views.StartNaming" Error="@views.Error"
+                     SaveAs="SaveAsAsync" UpdateView="UpdateViewAsync" DiscardChanges="DiscardAsync" DeleteView="DeleteViewAsync" />
+
+    @if (page is null)
+    {
+        <LoadingState Kind="LoadingKind.Table" />
+    }
+    else if (page.Items.Count == 0)
+    {
+        <EmptyState Compact="true" Title="@Texts.Get("warehouse.docks.empty")" />
+    }
+    else
+    {
+        <p class="visually-hidden" role="status" aria-live="polite">@Texts.Get("warehouse.docks.listed", page.TotalCount)</p>
+        <div class="table-frame">
+            <table class="table record-table">
+                <caption class="visually-hidden">@Texts.Get("warehouse.docks.caption")</caption>
+                <thead>
+                    <tr>
+                        @foreach (var column in grid.VisibleColumns)
+                        {
+                            <GridHeader Column="column" State="grid" SortChanged="SortAsync" />
+                        }
+                        <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var dock in page.Items)
+                    {
+                        <tr @key="dock.Id">
+                            @foreach (var column in grid.VisibleColumns)
+                            {
+                                @Cell(column, dock)
+                            }
+                            <td class="row-menu-cell">
+                                @if (Session.Can(WarehouseAccess.DocksWrite))
+                                {
+                                    <RowMenu RowOpen="() => Open(dock)" Label="@Texts.Get("common.rowActionsOf", WarehouseLabels.Text(dock, "code"))">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => Open(dock)"><AppIcon Name="pencil" Size="16" /> <span>@Texts.Get("common.edit")</span></button>
+                                        <RowMenuDelete OnConfirm="() => DeleteAsync(dock)" />
+                                    </RowMenu>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pager PageSizeChoice="true" Page="page.Page" PageSize="page.PageSize" TotalCount="page.TotalCount" PageChanged="LoadAsync" />
+    }
+</AuthGate>
+
+@code {
+    private static readonly string Url = "/api/records/" + WarehouseAccess.DockEntityKey;
+
+    private const string AllViews = "all";
+    private const string ActiveView = "active";
+    private const string InactiveView = "inactive";
+
+    // Sütunların sırası varsayılan sıradır; sıralama anahtarları kayıt deposunun beyanıdır.
+    private static GridColumnDef[] BaseColumns =>
+    [
+        new("code", Texts.Get("warehouse.code"), "hash", "code", "-code", Locked: true),
+        new("name", Texts.Get("common.field.name"), "type", "name", "-name"),
+        new("facility", Texts.Get("warehouse.facility"), "warehouse", "facility", "-facility"),
+        new("isActive", Texts.Get("common.field.status"), "tag", "isActive", "-isActive"),
+    ];
+
+    private readonly GridViewState grid = new("warehouse.docks", "facility");
+    private PersonalGridViews views = default!;
+    private RecordPageResponse? page;
+    private RecordResponse? selected;
+    private IReadOnlyList<LookupItemDto> facilityOptions = [];
+    private readonly Dictionary<Guid, string> facilities = [];
+    private bool editing;
+    private bool filtersOpen;
+    private string? message;
+    private string? search;
+    private string view = AllViews;
+    private string? isActive;
+    private string facilityId = "";
+
+    private int ActiveFilters => facilityId.Length > 0 ? 1 : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        views = new PersonalGridViews(Api, "warehouse.docks");
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(WarehouseAccess.DocksRead))
+        {
+            await Lookups.LoadAsync();
+            facilityOptions = await DockLabels.OptionsAsync(Api, WarehouseAccess.DockFacilityLookup);
+            grid.Define([.. BaseColumns, .. Lookups.FieldsOf(WarehouseAccess.DockEntityKey).Select(f => new GridColumnDef("custom." + f.Key, f.Label, "type", DefaultVisible: f.ShowInList))]);
+            await views.LoadAsync();
+            await LoadAsync(1);
+        }
+    }
+
+    private GridViewDto? Active => views.Find(view);
+
+    // Görünümler yalnızca süzgeçtir (Tümü, Etkin, Pasif, kişisel); tesis seçimi "Filtrele" ile açılır. Yetki ve kapsamı sunucu uygular.
+    private IReadOnlyList<ViewOption> ViewOptions =>
+    [
+        new(AllViews, Texts.Get("warehouse.docks.view.all"), Icon: "layers"),
+        new(ActiveView, Texts.Get("warehouse.docks.view.active"), Icon: "check-circle"),
+        new(InactiveView, Texts.Get("warehouse.docks.view.inactive"), Icon: "clock"),
+        .. views.Options,
+    ];
+
+    private async Task ChooseViewAsync(string key)
+    {
+        view = key;
+        views.StartNaming(false);
+        if (Active is { } saved)
+        {
+            // Kişisel görünüm: sütunlar, sıralama ve süzgeç birlikte gelir.
+            grid.Apply(saved);
+            var filters = GridFilters.Parse(saved.Filters);
+            isActive = filters.GetValueOrDefault("isActive");
+            facilityId = filters.GetValueOrDefault("facilityId") ?? "";
+        }
+        else
+        {
+            grid.Reset();
+            isActive = key switch { ActiveView => "true", InactiveView => "false", _ => null };
+            facilityId = "";
+        }
+
+        await LoadAsync(1);
+    }
+
+    private async Task SortAsync(string key)
+    {
+        grid.Sort = key;
+        await LoadAsync(1);
+    }
+
+    // Sütun seçimi/sırası değişince veri yeniden çekilmez; olay işleyicisi sayfada olduğu için tablo yeniden çizilir.
+    private Task ColumnsChanged() => Task.CompletedTask;
+
+    private string? CurrentFilters => GridFilters.Build(
+        isActive is { } a ? ("isActive", a) : null, ("facilityId", facilityId));
+
+    private void StartNaming() => views.StartNaming(true);
+
+    private async Task SaveAsAsync(string name)
+    {
+        if (await views.SaveAsAsync(grid.ToRequest(name, CurrentFilters)) is { } key)
+        {
+            view = key;
+        }
+    }
+
+    private async Task UpdateViewAsync()
+    {
+        if (Active is { } current)
+        {
+            await views.UpdateAsync(current, grid.ToRequest(current.Name, CurrentFilters));
+        }
+    }
+
+    private async Task DiscardAsync() => await ChooseViewAsync(view);
+
+    private async Task DeleteViewAsync()
+    {
+        if (Active is { } current && await views.DeleteAsync(current))
+        {
+            await ChooseViewAsync(AllViews);
+        }
+    }
+
+    private async Task LoadAsync(int pageNumber)
+    {
+        var url = $"{Url}?page={pageNumber}&pageSize={ListPaging.Size}&search={Uri.EscapeDataString(search ?? string.Empty)}";
+        if (grid.Sort != grid.DefaultSort)
+        {
+            url += $"&sort={Uri.EscapeDataString(grid.Sort)}";
+        }
+
+        if (isActive is { } a)
+        {
+            url += $"&isActive={Uri.EscapeDataString(a)}";
+        }
+
+        if (facilityId.Length > 0)
+        {
+            url += $"&facilityId={Uri.EscapeDataString(facilityId)}";
+        }
+
+        var result = await Api.GetAsync<RecordPageResponse>(url);
+        page = result.Value;
+        message = result.Error;
+        if (page is not null)
+        {
+            var ids = page.Items.Select(i => WarehouseLabels.Id(i, "facilityId")).OfType<Guid>();
+            await WarehouseLabels.ResolveNamesAsync(Api, WarehouseAccess.DockFacilityLookup, ids, facilities);
+        }
+    }
+
+    private RenderFragment Cell(GridColumnDef column, RecordResponse dock) => @<td data-label="@column.Label" class="@(column.Key == "code" ? "primary" : null)">@CellContent(column.Key, dock)</td>;
+
+    private RenderFragment CellContent(string key, RecordResponse dock) => key switch
+    {
+        "code" => @<text>@WarehouseLabels.Text(dock, "code")</text>,
+        "name" => @<text>@WarehouseLabels.Text(dock, "name")</text>,
+        "facility" => @<text>@WarehouseLabels.NameOf(facilities, WarehouseLabels.Id(dock, "facilityId"))</text>,
+        "isActive" => @<span class="badge @WarehouseLabels.ActiveBadge(WarehouseLabels.Flag(dock, "isActive"))">@WarehouseLabels.ActiveText(WarehouseLabels.Flag(dock, "isActive"))</span>,
+        _ when key.StartsWith("custom.", StringComparison.Ordinal) && Lookups.FieldsOf(WarehouseAccess.DockEntityKey).FirstOrDefault(f => "custom." + f.Key == key) is { } field =>
+            @<text>@CustomFieldText.Format(field, dock.Values["custom"] as JsonObject)</text>,
+        _ => @<text></text>,
+    };
+
+    private void Open(RecordResponse? dock)
+    {
+        selected = dock;
+        editing = true;
+        message = null;
+    }
+
+    private void Close() => editing = false;
+
+    /// <summary>Yeni kayıt kaydedilince listeye dönülmez: form kaydın kendisiyle açık kalır.</summary>
+    private async Task SavedAsync(RecordResponse saved)
+    {
+        if (selected is null)
+        {
+            selected = saved;
+        }
+        else
+        {
+            editing = false;
+        }
+
+        await LoadAsync(page?.Page ?? 1);
+    }
+
+    private async Task DeleteAsync(RecordResponse dock)
+    {
+        var result = await Api.DeleteAsync($"{Url}/{dock.Id}?version={dock.Version}");
+        if (result.IsSuccess)
+        {
+            Toasts.Success(Texts.Get("common.deleted"));
+            await LoadAsync(page?.Page ?? 1);
+        }
+        else
+        {
+            await LoadAsync(page?.Page ?? 1);
+            message = result.Error;
+        }
+    }
+}

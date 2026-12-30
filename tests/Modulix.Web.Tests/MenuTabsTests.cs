@@ -44,7 +44,7 @@ public class MenuTabsTests
         nav.MenuSections(rootId).SelectMany(s => s.Entries).SingleOrDefault(e => e.App.Id == id);
 
     [Fact]
-    public void Full_access_shows_nine_hr_rows_and_four_warehouse_rows()
+    public void Full_access_shows_nine_hr_rows_and_five_warehouse_rows()
     {
         AppNavigation nav = Nav(Modules, AllPermissions);
 
@@ -52,7 +52,7 @@ public class MenuTabsTests
             ["hr.company", "hr.people", "hr.self", "hr.leave-admin", "hr.expense-claims", "hr.assets", "hr.onboarding", "hr.content-admin", "hr.payroll"],
             nav.MenuSections(AppCatalog.Hr).SelectMany(s => s.Entries).Select(e => e.App.Id));
         Assert.Equal(
-            ["warehouse.dashboard", "warehouse.structure", "warehouse.stock", "warehouse.customs"],
+            ["warehouse.dashboard", "warehouse.structure", "warehouse.dock-hub", "warehouse.stock", "warehouse.customs"],
             nav.MenuSections(AppCatalog.Warehouse).SelectMany(s => s.Entries).Select(e => e.App.Id));
         Assert.Equal("ik/izinlerim", Row(nav, AppCatalog.Hr, "hr.self")!.Link);
 

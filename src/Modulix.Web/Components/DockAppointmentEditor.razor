@@ -1,0 +1,341 @@
+@* Rampa randevusu formu; Rampa randevuları ekranı pencerede kullanır. Düzen firmanın form düzenine (ADR-0021) göre çizilir.
+   Okuma genel kayıt ucundan, yazma modül uçlarından (/api/warehouse/dock-appointments) yapılır. Duruma göre kilitli alanlar ve rampa
+   çakışması sunucudadır; burada kilitli alanlar yalnızca devre dışı gösterilir ve gönderilmez. Sonuçlanmış randevu salt okunurdur. *@
+@using System.Globalization
+@using System.Text.Json.Nodes
+@inject ApiClient Api
+@inject FormLayouts Layouts
+@inject SessionState Session
+@inject ToastService Toasts
+
+<form class="record-form sectioned" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault @oninput="() => dirty = true">
+    <div class="form-toolbar">
+        <div>
+            <h2>@(Appointment is null ? Texts.Get("warehouse.appointments.newTitle") : Texts.Get("warehouse.appointments.card"))</h2>
+            @if (Appointment is not null)
+            {
+                <p>@DockLabels.Status(Status)@(string.IsNullOrEmpty(form.Plate) ? "" : " · " + form.Plate)</p>
+            }
+        </div>
+        <div class="form-toolbar-actions">
+            <UnsavedChanges IsDirty="() => dirty" />
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@(IsReadOnly ? Texts.Get("common.close") : Texts.Get("common.cancel"))</button>
+            @if (!IsReadOnly)
+            {
+                <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    @Texts.Get("common.save")
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (message is not null)
+    {
+        <div class="alert alert-danger" role="alert">@message</div>
+    }
+    @if (layoutError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@layoutError</div>
+    }
+
+    <LayoutForm Layout="layout" CustomFields="CustomFields" CustomValues="form.Custom" Errors="errors" ReadOnly="IsReadOnly" TabsLabel="@Texts.Get("warehouse.appointments.formTabs")">
+        <Field Context="f">
+            @switch (f.Key)
+            {
+                case "direction":
+                    <label class="@f.LabelClass()" for="appointment-direction">@f.Label</label>
+                    <select id="appointment-direction" class="form-select" required="@f.Required" aria-required="@f.AriaRequired()" disabled="@Started" @bind="form.Direction">
+                        <option value="@WarehouseAccess.AppointmentInbound">@Texts.Get("warehouse.appointments.direction.inboundLong")</option>
+                        <option value="@WarehouseAccess.AppointmentOutbound">@Texts.Get("warehouse.appointments.direction.outboundLong")</option>
+                    </select>
+                    <FieldError Field="direction" Errors="errors" />
+                    break;
+                case "facilityId":
+                    <label class="@f.LabelClass()" for="appointment-facility">@f.Label</label>
+                    <LookupPicker Id="appointment-facility" LookupKey="@WarehouseAccess.AppointmentFacilityLookup" @bind-Value="form.FacilityId" Required="f.Required" Disabled="@Started" ReadOnly="IsReadOnly" Placeholder="@Texts.Get("warehouse.chooseFacility")" Invalid="@(errors?.ContainsKey("facilityId") == true)" />
+                    <FieldError Field="facilityId" Errors="errors" />
+                    break;
+                case "dockId":
+                    <label class="@f.LabelClass()" for="appointment-dock">@f.Label</label>
+                    <LookupPicker Id="appointment-dock" LookupKey="@WarehouseAccess.AppointmentDockLookup" @bind-Value="form.DockId" ParentId="form.FacilityId" Required="f.Required" Disabled="@AtDock" ReadOnly="IsReadOnly" Placeholder="@Texts.Get("warehouse.appointments.chooseDock")" Invalid="@(errors?.ContainsKey("dockId") == true)" />
+                    <FieldError Field="dockId" Errors="errors" />
+                    break;
+                case "startsAt":
+                    <div class="row g-2">
+                        <div class="col-sm-7">
+                            <label class="@f.LabelClass()" for="appointment-date">@f.Label</label>
+                            <input id="appointment-date" type="date" class="form-control @(errors?.ContainsKey("startsAt") == true ? "is-invalid" : null)" required="@f.Required" aria-required="@f.AriaRequired()" disabled="@Started" @bind="form.Date" />
+                        </div>
+                        <div class="col-sm-5">
+                            <label class="@f.LabelClass()" for="appointment-time">@Texts.Get("warehouse.appointments.time")</label>
+                            <input id="appointment-time" type="time" class="form-control @(errors?.ContainsKey("startsAt") == true ? "is-invalid" : null)" required="@f.Required" aria-required="@f.AriaRequired()" disabled="@Started" @bind="form.Time" />
+                        </div>
+                    </div>
+                    <FieldError Field="startsAt" Errors="errors" />
+                    break;
+                case "durationMinutes":
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="@f.LabelClass()" for="appointment-duration">@f.Label</label>
+                            <input id="appointment-duration" type="number" class="form-control" min="5" max="1440" step="5" required="@f.Required" aria-required="@f.AriaRequired()" disabled="@AtDock" @bind="form.DurationMinutes" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="appointment-end">@Texts.Get("warehouse.appointments.end")</label>
+                            <input id="appointment-end" class="form-control" readonly value="@EndText" />
+                        </div>
+                    </div>
+                    <FieldError Field="durationMinutes" Errors="errors" />
+                    break;
+                case "partyId":
+                    <label class="@f.LabelClass()" for="appointment-party">@f.Label</label>
+                    <LookupPicker Id="appointment-party" LookupKey="@WarehouseAccess.AppointmentPartyLookup" @bind-Value="form.PartyId" Required="f.Required" ReadOnly="IsReadOnly" Invalid="@(errors?.ContainsKey("partyId") == true)" />
+                    <FieldError Field="partyId" Errors="errors" />
+                    break;
+                case "plate":
+                    <label class="@f.LabelClass()" for="appointment-plate">@f.Label</label>
+                    <input id="appointment-plate" class="form-control" maxlength="20" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Plate" />
+                    <FieldError Field="plate" Errors="errors" />
+                    break;
+                case "driverName":
+                    <label class="@f.LabelClass()" for="appointment-driver">@f.Label</label>
+                    <input id="appointment-driver" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.DriverName" />
+                    <FieldError Field="driverName" Errors="errors" />
+                    break;
+                case "driverPhone":
+                    <label class="@f.LabelClass()" for="appointment-phone">@f.Label</label>
+                    <input id="appointment-phone" type="tel" class="form-control" maxlength="30" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.DriverPhone" />
+                    <FieldError Field="driverPhone" Errors="errors" />
+                    break;
+                case "palletCount":
+                    <label class="@f.LabelClass()" for="appointment-pallets">@f.Label</label>
+                    <input id="appointment-pallets" type="number" class="form-control" min="0" max="100000" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.PalletCount" />
+                    <FieldError Field="palletCount" Errors="errors" />
+                    break;
+                case "reference":
+                    <label class="@f.LabelClass()" for="appointment-reference">@f.Label</label>
+                    <input id="appointment-reference" class="form-control" maxlength="100" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Reference" />
+                    <FieldError Field="reference" Errors="errors" />
+                    break;
+                case "note":
+                    <label class="@f.LabelClass()" for="appointment-note">@f.Label</label>
+                    <textarea id="appointment-note" class="form-control" rows="3" maxlength="1000" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Note"></textarea>
+                    <FieldError Field="note" Errors="errors" />
+                    break;
+            }
+        </Field>
+    </LayoutForm>
+
+    @if (!IsReadOnly)
+    {
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" disabled="@(busy || layout is null)" aria-busy="@(busy ? "true" : "false")">@Texts.Get("common.save")</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="Cancelled">@Texts.Get("common.cancel")</button>
+        </div>
+    }
+</form>
+
+@code {
+    private const string EntityKey = WarehouseAccess.DockAppointmentEntityKey;
+    private const string WriteUrl = "/api/warehouse/dock-appointments";
+
+    private bool dirty;
+    private bool busy;
+    private bool initialized;
+    private string? message;
+    private string? layoutError;
+    private FormLayoutDto? layout;
+    private RecordResponse? source;
+    private AppointmentForm form = new();
+    private IReadOnlyDictionary<string, string[]>? errors;
+
+    /// <summary>Düzenlenecek randevu; null ise yeni randevu.</summary>
+    [Parameter] public RecordResponse? Appointment { get; set; }
+
+    /// <summary>Yeni randevuda önceden seçili tesis.</summary>
+    [Parameter] public Guid? DefaultFacilityId { get; set; }
+
+    [Parameter, EditorRequired] public CrmLookups Lookups { get; set; } = default!;
+
+    [Parameter] public EventCallback<RecordResponse> Saved { get; set; }
+
+    [Parameter] public EventCallback Cancelled { get; set; }
+
+    private IReadOnlyList<CustomFieldDto> CustomFields => [.. Lookups.FieldsOf(EntityKey)];
+
+    private string Status => Appointment is { } a ? WarehouseLabels.Text(a, "status") : WarehouseAccess.AppointmentPlanned;
+
+    private bool IsReadOnly => !Session.Can(WarehouseAccess.AppointmentsWrite) || !DockLabels.IsOpen(Status);
+
+    // Araç geldikten sonra yön, tesis ve başlangıç; rampadayken ayrıca rampa ve süre kilitlidir.
+    private bool Started => Status != WarehouseAccess.AppointmentPlanned;
+
+    private bool AtDock => Status is not (WarehouseAccess.AppointmentPlanned or WarehouseAccess.AppointmentAtGate);
+
+    private DateTimeOffset? Start => form is { Date: { } date, Time: { } time } ? Regional.FromTenant(date.ToDateTime(time)) : null;
+
+    private string EndText
+    {
+        get
+        {
+            if (Start is not { } start || form.DurationMinutes is not (>= 5 and <= 1440) || form.Date is not { } date)
+            {
+                return "—";
+            }
+
+            DateTimeOffset end = Regional.ToTenant(start.AddMinutes(form.DurationMinutes.Value));
+            string pattern = DateOnly.FromDateTime(end.DateTime) == date ? Regional.TimePattern : Regional.DatePattern + " " + Regional.TimePattern;
+            return end.ToString(pattern, CultureInfo.InvariantCulture);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        layout = await Layouts.ForAsync(EntityKey);
+        layoutError = layout is null ? Texts.Get("common.form.loadFailed") : null;
+    }
+
+    /// <summary>Form yalnızca başka bir randevu verildiğinde yeniden doldurulur; yazılanlar kaybolmaz.</summary>
+    protected override void OnParametersSet()
+    {
+        if (initialized && ReferenceEquals(source, Appointment))
+        {
+            return;
+        }
+
+        initialized = true;
+        source = Appointment;
+        form = Appointment is { } r ? AppointmentForm.From(r) : new AppointmentForm { FacilityId = DefaultFacilityId, Date = DateOnly.FromDateTime(Regional.Now.DateTime) };
+        errors = null;
+        message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (IsReadOnly)
+        {
+            return;
+        }
+
+        busy = true;
+        JsonObject values = new()
+        {
+            ["partyId"] = form.PartyId?.ToString(),
+            ["plate"] = form.Plate,
+            ["driverName"] = form.DriverName,
+            ["driverPhone"] = form.DriverPhone,
+            ["palletCount"] = form.PalletCount,
+            ["reference"] = form.Reference,
+            ["note"] = form.Note,
+            ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
+        };
+        if (!Started)
+        {
+            values["direction"] = form.Direction;
+            values["facilityId"] = form.FacilityId?.ToString();
+
+            // Değişmeyen başlangıç gönderilmez: geçmişte kalan randevu düzenlenebilsin.
+            if (form.Id is null || form.Date != form.OriginalDate || form.Time != form.OriginalTime)
+            {
+                values["startsAt"] = Start?.ToString("O", CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (!AtDock)
+        {
+            values["dockId"] = form.DockId?.ToString();
+            values["durationMinutes"] = form.DurationMinutes;
+        }
+
+        RecordWriteRequest request = new(values, form.Version);
+        var result = form.Id is { } id
+            ? await Api.PutAsync<RecordResponse>($"{WriteUrl}/{id}", request)
+            : await Api.PostAsync<RecordResponse>(WriteUrl, request);
+        busy = false;
+
+        if (result.IsSuccess)
+        {
+            dirty = false;
+            errors = null;
+            message = null;
+            Toasts.Success(Texts.Get("common.saved"));
+            await Saved.InvokeAsync(result.Value!);
+            return;
+        }
+
+        errors = result.FieldErrors;
+        message = result.Error;
+    }
+
+    private sealed class AppointmentForm
+    {
+        public JsonObject Custom { get; set; } = [];
+
+        public Guid? Id { get; init; }
+
+        public long? Version { get; init; }
+
+        public string Direction { get; set; } = WarehouseAccess.AppointmentInbound;
+
+        public Guid? FacilityId { get; set; }
+
+        public Guid? DockId { get; set; }
+
+        public DateOnly? Date { get; set; }
+
+        public TimeOnly? Time { get; set; }
+
+        public DateOnly? OriginalDate { get; init; }
+
+        public TimeOnly? OriginalTime { get; init; }
+
+        public int? DurationMinutes { get; set; } = 60;
+
+        public Guid? PartyId { get; set; }
+
+        public string? Plate { get; set; }
+
+        public string? DriverName { get; set; }
+
+        public string? DriverPhone { get; set; }
+
+        public int? PalletCount { get; set; }
+
+        public string? Reference { get; set; }
+
+        public string? Note { get; set; }
+
+        public static AppointmentForm From(RecordResponse r)
+        {
+            DateTimeOffset? start = DateTimeOffset.TryParse(WarehouseLabels.Text(r, "startsAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+                ? Regional.ToTenant(parsed)
+                : null;
+            DateOnly? date = start is { } s ? DateOnly.FromDateTime(s.DateTime) : null;
+            TimeOnly? time = start is { } t ? new TimeOnly(t.Hour, t.Minute) : null;
+            return new AppointmentForm
+            {
+                Id = r.Id,
+                Version = r.Version,
+                Direction = WarehouseLabels.Text(r, "direction"),
+                FacilityId = WarehouseLabels.Id(r, "facilityId"),
+                DockId = WarehouseLabels.Id(r, "dockId"),
+                Date = date,
+                Time = time,
+                OriginalDate = date,
+                OriginalTime = time,
+                DurationMinutes = r.Values["durationMinutes"]?.GetValue<int>(),
+                PartyId = WarehouseLabels.Id(r, "partyId"),
+                Plate = WarehouseLabels.Text(r, "plate"),
+                DriverName = WarehouseLabels.Text(r, "driverName"),
+                DriverPhone = WarehouseLabels.Text(r, "driverPhone"),
+                PalletCount = r.Values["palletCount"]?.GetValue<int>(),
+                Reference = WarehouseLabels.Text(r, "reference"),
+                Note = WarehouseLabels.Text(r, "note"),
+                Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
+            };
+        }
+    }
+}

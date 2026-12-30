@@ -322,6 +322,10 @@ public static class AppCatalog
         new("warehouse.stock-balances", Warehouse, "Stok bakiyeleri", "list", "depo/bakiyeler", 66, WarehouseAccess.ModuleKey, WarehouseAccess.MovementsRead, MenuParentId: "warehouse.stock"),
         new("warehouse.customs-declarations", Warehouse, "Beyannameler", "clipboard-list", "depo/beyannameler", 70, WarehouseAccess.ModuleKey, WarehouseAccess.DeclarationsRead, MenuParentId: "warehouse.customs"),
         new("warehouse.regime-bindings", Warehouse, "Rejim profilleri", "shield", "depo/rejim-profilleri", 80, WarehouseAccess.ModuleKey, WarehouseAccess.RegimesRead, Tone: AppTone.Teal, MenuParentId: "warehouse.customs"),
+        // Rampa randevuları: menüde tek satır, "Randevular" ve "Rampalar" sayfada sekmedir.
+        new("warehouse.dock-hub", Warehouse, "Rampa randevuları", "calendar", null, 55, WarehouseAccess.ModuleKey),
+        new("warehouse.dock-appointments", Warehouse, "Randevular", "calendar", "depo/rampa-randevulari", 10, WarehouseAccess.ModuleKey, WarehouseAccess.AppointmentsRead, MenuParentId: "warehouse.dock-hub"),
+        new("warehouse.docks", Warehouse, "Rampalar", "warehouse", "depo/rampalar", 20, WarehouseAccess.ModuleKey, WarehouseAccess.DocksRead, Tone: AppTone.Teal, MenuParentId: "warehouse.dock-hub"),
         new(Logistics, null, "Lojistik", "route", null, 42, ModuleKey: LogisticsAccess.ModuleKey, Group: OperationsGroup, Description: "Sevkiyat, teslimat ve lojistik operasyonlarını kontrol edin."),
         // Sekme ev sahipleri (bkz. İK): menüde tek satır, bağlı ekranlar sayfada sekmedir.
         new("logistics.costs", Logistics, "Masraf ve kârlılık", "wallet", null, 9, LogisticsAccess.ModuleKey),
