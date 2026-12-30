@@ -11806,6 +11806,7 @@
   "meta.role-template.crm.lead-coordinator": "Lead coordinator",
   "meta.role-template.crm.lead-coordinator.description": "Collects leads, distributes those awaiting assignment to owners and reports on them.",
   "meta.module.fleet": "Fleet",
+  "meta.module.customs": "Customs",
   "meta.permission.fleet.vehicles.read": "Views vehicles",
   "meta.permission.fleet.vehicles.read.resource": "Vehicles",
   "meta.permission.fleet.vehicles.write": "Adds and edits vehicles",

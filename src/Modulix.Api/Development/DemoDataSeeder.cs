@@ -34,7 +34,7 @@ public static class DemoDataSeeder
     public static readonly IReadOnlyList<DemoTenant> Tenants =
     [
         new("Acme Lojistik", "acme", "acmelojistik",
-            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "customs", "fleet", "hr", "accounting"],
             [
                 new("ayse", "ayse@acme.demo", "Ayşe Yılmaz", "Genel Müdür"),
                 new("deniz", "deniz@ortak.demo", "Deniz Demir", "Mali İşler Müdürü"),
@@ -44,7 +44,7 @@ public static class DemoDataSeeder
                 new("zeynep", "zeynep@acme.demo", "Zeynep Arslan", "İnsan Kaynakları Uzmanı"),
             ]),
         new("Beta Taşımacılık", "beta", "betatasimacilik",
-            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "customs", "fleet", "hr", "accounting"],
             [
                 new("mehmet", "mehmet@beta.demo", "Mehmet Kaya", "Firma Sahibi", "ayse"),
                 new("deniz", "deniz@ortak.demo", "Deniz Demir", "Mali İşler Danışmanı", "deniz"),
@@ -81,7 +81,7 @@ public static class DemoDataSeeder
         // Bütün modülleri açık dördüncü lojistik firması: içerik bölümlerinin verisine ek olarak her firma tablosu en az
         // DemoVolume.Target satıra tamamlanır (VolumeDemoPart). Üyeler ve bütün kayıtlar uydurmadır.
         new("Şeker Lojistik", "seker", "sekerlojistik",
-            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"],
+            ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "customs", "fleet", "hr", "accounting"],
             [
                 new("nazan", "nazan@seker.demo", "Nazan Korkmaz", "Genel Müdür", "ayse"),
                 new("ferhat", "ferhat@seker.demo", "Ferhat Tunç", "Mali İşler Müdürü", "deniz"),

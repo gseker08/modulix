@@ -1,7 +1,7 @@
 using Modulix.Core.Contracts.Persistence;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Customs;
+namespace Modulix.Modules.Customs;
 
 /// <summary>
 /// GTİP kataloğunun bir sürümü (ADR-0032 K9): Bakanlık tarife cetvelinin <see cref="EffectiveFrom"/> tarihinden itibaren geçerli kopyası.

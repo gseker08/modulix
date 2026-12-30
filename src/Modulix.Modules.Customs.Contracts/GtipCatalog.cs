@@ -1,6 +1,6 @@
 using Modulix.Core.Contracts.Localization;
 
-namespace Modulix.Modules.Warehouse.Contracts.Customs;
+namespace Modulix.Modules.Customs.Contracts;
 
 /// <summary>İçe aktarılacak tarife satırı (doğrulanmış ve normalleştirilmiş).</summary>
 public sealed record GtipCatalogEntryInput(string Code, string Description, string? Unit);

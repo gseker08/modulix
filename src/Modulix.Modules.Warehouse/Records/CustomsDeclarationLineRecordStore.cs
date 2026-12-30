@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Customization;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Contracts.Records;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Modules.Warehouse.Domain;
 
 namespace Modulix.Modules.Warehouse.Records;

@@ -11806,6 +11806,7 @@
   "meta.role-template.crm.lead-coordinator": "Müşteri adayı koordinatörü",
   "meta.role-template.crm.lead-coordinator.description": "Müşteri adaylarını toplar, atama bekleyenleri sorumlulara dağıtır ve raporlar.",
   "meta.module.fleet": "Filo",
+  "meta.module.customs": "Gümrük",
   "meta.permission.fleet.vehicles.read": "Araçları görüntüler",
   "meta.permission.fleet.vehicles.read.resource": "Araçlar",
   "meta.permission.fleet.vehicles.write": "Araç ekler ve düzenler",

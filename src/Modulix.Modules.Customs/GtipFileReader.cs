@@ -1,7 +1,7 @@
 using Modulix.Core.Contracts.Files;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Customs;
+namespace Modulix.Modules.Customs;
 
 /// <summary>
 /// GTİP dosyası okuyucu (ADR-0032 K9): <c>.xlsx</c> (ilk sayfa) ve <c>.csv</c>/<c>.txt</c>; biçimi ortak <see cref="ITabularFileReader"/> hücre listesine indirir,

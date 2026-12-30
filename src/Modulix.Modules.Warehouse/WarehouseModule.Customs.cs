@@ -2,14 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
-using Modulix.Modules.Warehouse.Contracts.Customs;
-using Modulix.Modules.Warehouse.Customs;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Modules.Warehouse.Records;
 
 namespace Modulix.Modules.Warehouse;
 
 /// <summary>
-/// Depo modülünün gümrük parçaları (beyanname ve satır, vekâlet, rejim bağı, GTİP ve rejim profili). Ayrı dosyada tutulur:
+/// Depo modülünün gümrük parçaları (beyanname ve satır, vekâlet, rejim bağı). Ayrı dosyada tutulur:
 /// Gümrük modülüne (<c>Modulix.Modules.Customs</c>) taşınacak bölüm budur.
 /// </summary>
 public sealed partial class WarehouseModule
@@ -271,17 +270,5 @@ public sealed partial class WarehouseModule
         services.AddScoped<IRegistrationNoCheck, RegistrationNoCheck>();
         services.AddScoped<ICustomsDashboardSource, CustomsDashboardSource>();
         services.AddScoped<ICustomsLineReference, CustomsLineReference>();
-    }
-
-    private static void AddCustomsReferenceData(IServiceCollection services)
-    {
-        // Gümrük başvuru verisi (ADR-0046 bölüm 6): tenant okur, platform yönetir (yönetim uçları host'ta, /api/platform).
-        services.AddScoped<GtipCatalogService>();
-        services.AddScoped<IGtipCatalog>(sp => sp.GetRequiredService<GtipCatalogService>());
-        services.AddScoped<IGtipCatalogAdmin>(sp => sp.GetRequiredService<GtipCatalogService>());
-        services.AddScoped<RegimeProfileService>();
-        services.AddScoped<IRegimeProfileCatalog>(sp => sp.GetRequiredService<RegimeProfileService>());
-        services.AddScoped<IRegimeProfileAdmin>(sp => sp.GetRequiredService<RegimeProfileService>());
-        services.AddSingleton<IGtipFileReader, GtipFileReader>();
     }
 }

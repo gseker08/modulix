@@ -92,6 +92,9 @@ jobs:
       - name: Depo birim testleri
         run: set -o pipefail; mkdir -p "$RUNNER_TEMP/steplogs"; dotnet test tests/Modulix.Modules.Warehouse.Tests/Modulix.Modules.Warehouse.Tests.csproj --configuration Release --no-build 2>&1 | tee "$RUNNER_TEMP/steplogs/warehouse-tests.log"
 
+      - name: Gumruk birim testleri
+        run: set -o pipefail; mkdir -p "$RUNNER_TEMP/steplogs"; dotnet test tests/Modulix.Modules.Customs.Tests/Modulix.Modules.Customs.Tests.csproj --configuration Release --no-build 2>&1 | tee "$RUNNER_TEMP/steplogs/customs-tests.log"
+
       - name: Filo birim testleri
         run: set -o pipefail; mkdir -p "$RUNNER_TEMP/steplogs"; dotnet test tests/Modulix.Modules.Fleet.Tests/Modulix.Modules.Fleet.Tests.csproj --configuration Release --no-build 2>&1 | tee "$RUNNER_TEMP/steplogs/fleet-tests.log"
 

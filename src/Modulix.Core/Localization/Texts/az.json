@@ -11806,6 +11806,7 @@
   "meta.role-template.crm.lead-coordinator": "Potensial müştəri koordinatoru",
   "meta.role-template.crm.lead-coordinator.description": "Potensial müştəriləri toplayır, təyinat gözləyənləri məsul şəxslərə paylayır və hesabat verir.",
   "meta.module.fleet": "Park",
+  "meta.module.customs": "Gömrük",
   "meta.permission.fleet.vehicles.read": "Nəqliyyat vasitələrinə baxır",
   "meta.permission.fleet.vehicles.read.resource": "Nəqliyyat vasitələri",
   "meta.permission.fleet.vehicles.write": "Nəqliyyat vasitəsi əlavə edir və redaktə edir",

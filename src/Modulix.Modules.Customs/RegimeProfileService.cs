@@ -3,9 +3,9 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Persistence;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Customs;
+namespace Modulix.Modules.Customs;
 
 /// <summary>
 /// Rejim profili yönetimi (ADR-0032 K16). Tablolar modülün başvuru tablolarıdır (ADR-0046 bölüm 6): <c>platform</c> şemasındadır, RLS dışıdır ve tenant

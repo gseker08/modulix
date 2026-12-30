@@ -1,6 +1,6 @@
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Tests.Customs;
+namespace Modulix.Modules.Customs.Tests;
 
 /// <summary>Rejim profili içeriği ve tescil no kuralı (ADR-0032 K7, K16): doğrulama, değerlendirme ve tenant sıkılaştırması.</summary>
 public class RegimeProfileRulesTests

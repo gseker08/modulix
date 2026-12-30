@@ -19,6 +19,7 @@ public class ProjectReferenceRulesTests
     private const string WarehouseContracts = "Modulix.Modules.Warehouse.Contracts";
     private const string AccountingContracts = "Modulix.Modules.Accounting.Contracts";
     private const string OrdersContracts = "Modulix.Modules.Orders.Contracts";
+    private const string CustomsContracts = "Modulix.Modules.Customs.Contracts";
 
     /// <summary>Her src projesinin referans verebileceği projeler.</summary>
     private static readonly Dictionary<string, string[]> AllowedReferences = new()
@@ -38,7 +39,8 @@ public class ProjectReferenceRulesTests
         ["Modulix.Modules.Orders"] = [CoreContracts, CoreHosting, Shared, CrmContracts, OrdersContracts],
         ["Modulix.Modules.Support"] = [CoreContracts, CoreHosting, Shared, CrmContracts],
         ["Modulix.Modules.Marketing"] = [CoreContracts, CoreHosting, Shared, CrmContracts, MarketingContracts],
-        ["Modulix.Modules.Warehouse"] = [CoreContracts, CoreHosting, Shared, WarehouseContracts, CrmContracts, OrdersContracts],
+        ["Modulix.Modules.Warehouse"] = [CoreContracts, CoreHosting, Shared, WarehouseContracts, CrmContracts, OrdersContracts, CustomsContracts],
+        ["Modulix.Modules.Customs"] = [CoreContracts, CoreHosting, Shared, CustomsContracts],
         ["Modulix.Modules.Fleet"] = [CoreContracts, FleetContracts, CrmContracts, AccountingContracts],
         ["Modulix.Modules.Hr"] = [CoreContracts, CoreHosting, Shared, AccountingContracts],
         ["Modulix.Modules.Accounting"] = [CoreContracts, CoreHosting, Shared, CrmContracts, OrdersContracts, AccountingContracts],
@@ -50,6 +52,7 @@ public class ProjectReferenceRulesTests
         [WarehouseContracts] = [CoreContracts],
         [AccountingContracts] = [CoreContracts],
         [OrdersContracts] = [CoreContracts],
+        [CustomsContracts] = [CoreContracts],
 
         ["Modulix.AI"] = [CoreContracts],
         ["Modulix.Web"] = ["Modulix.Shared"],
@@ -69,6 +72,7 @@ public class ProjectReferenceRulesTests
             "Modulix.Modules.Support",
             "Modulix.Modules.Warehouse",
             "Modulix.Modules.Fleet",
+            "Modulix.Modules.Customs",
             "Modulix.Modules.Hr",
             "Modulix.Modules.Accounting",
             "Modulix.AI",

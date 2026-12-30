@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Modulix.Modules.Warehouse.Contracts.Customs;
+namespace Modulix.Modules.Customs.Contracts;
 
 /// <param name="Row">Dosyadaki satır sırası (1'den; boş satırlar sayılır).</param>
 public sealed record GtipFileRowError(int Row, string Message);

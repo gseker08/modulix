@@ -1,5 +1,5 @@
-using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Modules.Customs.Contracts;
 
 namespace Modulix.Modules.Warehouse.Domain;
 

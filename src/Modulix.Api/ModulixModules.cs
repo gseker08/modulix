@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Modulix.Core.Contracts.Modules;
 using Modulix.Modules.Contracts;
 using Modulix.Modules.Crm;
+using Modulix.Modules.Customs;
 using Modulix.Modules.Fleet;
 using Modulix.Modules.Accounting;
 using Modulix.Modules.Hr;
@@ -18,7 +19,7 @@ using Modulix.Modules.Warehouse;
 /// </summary>
 internal static class ModulixModules
 {
-    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new FleetModule(), new HrModule(), new AccountingModule(), new Modulix.AI.AiModule()];
+    public static IModule[] Create() => [new CrmModule(), new LogisticsModule(), new ContractsModule(), new OrdersModule(), new SupportModule(), new MarketingModule(), new WarehouseModule(), new CustomsModule(), new FleetModule(), new HrModule(), new AccountingModule(), new Modulix.AI.AiModule()];
 }
 
 /// <summary>

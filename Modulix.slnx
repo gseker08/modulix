@@ -8,6 +8,8 @@
     <Project Path="src/Modulix.Infrastructure/Modulix.Infrastructure.csproj" />
     <Project Path="src/Modulix.Modules.Crm/Modulix.Modules.Crm.csproj" />
     <Project Path="src/Modulix.Modules.Crm.Contracts/Modulix.Modules.Crm.Contracts.csproj" />
+    <Project Path="src/Modulix.Modules.Customs/Modulix.Modules.Customs.csproj" />
+    <Project Path="src/Modulix.Modules.Customs.Contracts/Modulix.Modules.Customs.Contracts.csproj" />
     <Project Path="src/Modulix.Modules.Warehouse.Contracts/Modulix.Modules.Warehouse.Contracts.csproj" />
     <Project Path="src/Modulix.Modules.Orders.Contracts/Modulix.Modules.Orders.Contracts.csproj" />
     <Project Path="src/Modulix.Modules.Marketing.Contracts/Modulix.Modules.Marketing.Contracts.csproj" />
@@ -36,6 +38,7 @@
     <Project Path="tests/Modulix.Modules.Marketing.Tests/Modulix.Modules.Marketing.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Orders.Tests/Modulix.Modules.Orders.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Support.Tests/Modulix.Modules.Support.Tests.csproj" />
+    <Project Path="tests/Modulix.Modules.Customs.Tests/Modulix.Modules.Customs.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Warehouse.Tests/Modulix.Modules.Warehouse.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Fleet.Tests/Modulix.Modules.Fleet.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Hr.Tests/Modulix.Modules.Hr.Tests.csproj" />
