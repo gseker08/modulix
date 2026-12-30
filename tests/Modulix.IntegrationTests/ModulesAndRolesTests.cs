@@ -30,7 +30,7 @@ public class ModulesAndRolesTests(ModulixApiFactory factory) : IClassFixture<Mod
 
         var modules = (await client.GetFromJsonAsync<List<ModuleDto>>("/api/tenant/modules"))!;
 
-        Assert.Equal(["accounting", "ai", "contracts", "core", "crm", "fleet", "hr", "logistics", "marketing", "orders", "support", "warehouse"], modules.Select(m => m.Key));
+        Assert.Equal(["accounting", "ai", "contracts", "core", "crm", "customs", "fleet", "hr", "logistics", "marketing", "orders", "support", "warehouse"], modules.Select(m => m.Key));
         Assert.Equal([false, false, false, true, false, false, false, true, false, false, false, false], modules.Select(m => m.IsEnabled));
     }
 

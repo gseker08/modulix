@@ -71,7 +71,7 @@ public sealed class PlatformDemoPart : IDemoSeedPart
         [
             (StarterPlan, "Başlangıç", ["logistics"], 1),
             (ProfessionalPlan, "Profesyonel", ["crm", "orders", "contracts", "support", "logistics", "fleet"], 5),
-            (EnterprisePlan, "Kurumsal", ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "fleet", "hr", "accounting"], 25),
+            (EnterprisePlan, "Kurumsal", ["crm", "logistics", "contracts", "orders", "support", "marketing", "warehouse", "customs", "fleet", "hr", "accounting"], 25),
         ];
 
         foreach ((string key, string name, string[] modules, int scale) in definitions)
