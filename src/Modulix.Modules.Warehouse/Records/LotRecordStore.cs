@@ -11,7 +11,7 @@ namespace Modulix.Modules.Warehouse.Records;
 /// Parti kayıtları (ADR-0032 K3). Ürün, malik ve beyanname satırı oluştururken seçilir ve sonra değişmez (aynı ürün başka malik ya da satırla başka partidir);
 /// faturalanan taraf, açıklama ve etkin bayrağı değişebilir. Parti numarası tenant içinde benzersizdir (büyük harfe çevrilir). Hareketi olan parti silinemez.
 /// </summary>
-internal sealed partial class LotRecordStore(WarehouseStoreContext context) : WarehouseRecordStore<Lot>(context)
+internal sealed partial class LotRecordStore(WarehouseStoreContext context, ICustomsLineReference customsLines) : WarehouseRecordStore<Lot>(context)
 {
     public override string EntityKey => WarehouseModule.Entities.Lot;
 
@@ -25,7 +25,7 @@ internal sealed partial class LotRecordStore(WarehouseStoreContext context) : Wa
         Field.Reference<Lot, StockItem>("stockItemId", WarehouseMessages.NotFound.StockItem, l => l.StockItemId, (l, v) => l.StockItemId = v!.Value, required: true, createOnly: true),
         Field.PartyRef<Lot>("ownerPartyId", WarehouseMessages.NotFound.Owner, l => l.OwnerPartyId, (l, v) => l.OwnerPartyId = v!.Value, required: true, createOnly: true),
         Field.PartyRef<Lot>("billToPartyId", WarehouseMessages.NotFound.BillTo, l => l.BillToPartyId, (l, v) => l.BillToPartyId = v),
-        Field.Reference<Lot, CustomsDeclarationLine>("declarationLineId", WarehouseMessages.NotFound.DeclarationLine, l => l.DeclarationLineId, (l, v) => l.DeclarationLineId = v, createOnly: true),
+        Field.CustomsLineRef<Lot>("declarationLineId", WarehouseMessages.NotFound.DeclarationLine, customsLines, l => l.DeclarationLineId, (l, v) => l.DeclarationLineId = v, createOnly: true),
         Field.Text<Lot>("description", Lot.DescriptionMaxLength, l => l.Description, (l, v) => l.Description = v),
         Field.Flag<Lot>("isActive", l => l.IsActive, (l, v) => l.IsActive = v),
     ];
