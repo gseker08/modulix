@@ -43,4 +43,36 @@ public static class PermissionGrantSql
             EXEC sys.sp_set_session_context @key = N'{TenantIsolationSql.SessionKey}', @value = NULL;
             """;
     }
+
+    /// <summary>İzni bütün tenant'ların rollerinden kaldırır (izni ekleyen migration'ın geri alınışı).</summary>
+    public static string Revoke(string permission)
+    {
+        if (!Core.Modules.AccessKeys.IsValidPermissionKey(permission))
+        {
+            throw new ArgumentException("Geçersiz izin anahtarı.");
+        }
+
+        return $"""
+            DECLARE @TenantId uniqueidentifier;
+            DECLARE tenant_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT [Id] FROM [platform].[Tenants];
+            OPEN tenant_cursor;
+            FETCH NEXT FROM tenant_cursor INTO @TenantId;
+            WHILE @@FETCH_STATUS = 0
+            BEGIN
+                EXEC sys.sp_set_session_context @key = N'{TenantIsolationSql.SessionKey}', @value = @TenantId;
+                UPDATE r SET [Permissions] = ISNULL((
+                    SELECT N'[' + STRING_AGG(CAST(N'"' + STRING_ESCAPE(j.[value], 'json') + N'"' AS nvarchar(max)), N',')
+                        WITHIN GROUP (ORDER BY j.[value] COLLATE Latin1_General_BIN2) + N']'
+                    FROM OPENJSON(r.[Permissions]) AS j
+                    WHERE j.[value] <> N'{permission}'), N'[]')
+                FROM [core].[Roles] AS r
+                WHERE r.[TenantId] = @TenantId
+                    AND EXISTS (SELECT 1 FROM OPENJSON(r.[Permissions]) AS j WHERE j.[value] = N'{permission}');
+                FETCH NEXT FROM tenant_cursor INTO @TenantId;
+            END
+            CLOSE tenant_cursor;
+            DEALLOCATE tenant_cursor;
+            EXEC sys.sp_set_session_context @key = N'{TenantIsolationSql.SessionKey}', @value = NULL;
+            """;
+    }
 }

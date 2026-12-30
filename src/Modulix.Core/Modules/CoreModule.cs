@@ -61,6 +61,15 @@ public sealed class CoreModule : IModule
         /// <summary>Firmanın zamanlı işlerini duraklatır, sürdürür ve şimdi çalıştırır; okumayı da kapsar (sistem işleri).</summary>
         public const string ManageJobs = "core.jobs.manage";
 
+        /// <summary>Yaptırım listesi durumunu ve olası eşleşmeleri görür (ADR-0085); taraf bilgisi ayrıca taraf okuma izni ve kayıt kapsamı ister.</summary>
+        public const string ReadSanctions = "core.sanctions.read";
+
+        /// <summary>Tarafı ya da serbest bir adı yaptırım listelerine karşı elle tarar (ADR-0085).</summary>
+        public const string ScreenSanctions = "core.sanctions.screen";
+
+        /// <summary>Olası eşleşmeye karar verir: gerçek ya da yanlış eşleşme (ADR-0085).</summary>
+        public const string ReviewSanctions = "core.sanctions.review";
+
         public const string ReadAudit = "core.audit.read";
 
         /// <summary>Başkasının bir kayıttaki erişimini ("Erişimi denetle", ADR-0069) sorgular; kendi erişimini sormak için gerekmez. Veri erişimi vermez.</summary>
@@ -160,6 +169,9 @@ public sealed class CoreModule : IModule
         new(Permissions.ManageEmail, "Firmanın e-posta gönderen adını ve yanıt adresini yönetir, başarısız e-postayı yeniden gönderir", "E-posta"),
         new(Permissions.ReadJobs, "Firmanın zamanlı işlerini, çalışma geçmişini ve bekleyen işleri görür", "Sistem işleri"),
         new(Permissions.ManageJobs, "Firmanın zamanlı işlerini duraklatır, sürdürür ve şimdi çalıştırır; işleri görmeyi de kapsar", "Sistem işleri"),
+        new(Permissions.ReadSanctions, "Yaptırım listesi durumunu ve olası eşleşmeleri görüntüler", "Yaptırım taraması"),
+        new(Permissions.ScreenSanctions, "Firmayı ya da bir adı yaptırım listelerinde tarar", "Yaptırım taraması"),
+        new(Permissions.ReviewSanctions, "Olası yaptırım eşleşmesine gerekçeyle karar verir", "Yaptırım taraması"),
         new(Permissions.ReadAudit, "Denetim kaydını görüntüler", "Denetim kaydı"),
         new(Permissions.CheckAccess, "Başkasının bir kayıttaki erişimini nedenleriyle sorgular", "Erişim denetimi"),
         new(Permissions.ManageCustomization, "Özel alanları ve listeleri düzenler", "Özelleştirme"),
@@ -331,6 +343,12 @@ public sealed class CoreModule : IModule
 
         /// <summary>Tenant'ın alan kuralı uyarlaması (ADR-0029 K8); kaydın kimliği tenant'ın kimliğidir. Kural anahtarları yazılır.</summary>
         public const string RuleAdaptation = "core.rule-adaptation";
+
+        /// <summary>Yaptırım eşleşmesi kararı (ADR-0085); kaydın kimliği eşleşmenin kimliğidir. Taraf adı yazılmaz.</summary>
+        public const string SanctionsMatch = "core.sanctions-match";
+
+        /// <summary>Elle yaptırım taraması (ADR-0085): taraf taramasında kaydın kimliği tarafın kimliğidir; serbest taramada aranan ad yazılır.</summary>
+        public const string SanctionsScreening = "core.sanctions-screening";
 
         /// <summary>Firma alt profili (ADR-0041); seçenekleri aynı kaydın "options" alanında listelenir.</summary>
         public const string SubProfile = "core.sub-profile";
@@ -846,6 +864,33 @@ public sealed class CoreModule : IModule
             ["name"] = "Ad", ["description"] = "Açıklama", ["currency"] = "Para birimi", ["isActive"] = "Açık", ["revision"] = "Sürüm", ["steps"] = "Adımlar",
             ["target"] = "Kayıt türü", ["gatedCommands"] = "Onaysız yapılamaz", ["dueInWorkingHours"] = "Süre iş saatiyle",
         }, "name"),
+        new(AuditedEntityKeys.SanctionsMatch, "Yaptırım eşleşmesi", Permissions.ReadSanctions, new Dictionary<string, string>
+        {
+            ["status"] = "Durum", ["reason"] = "Gerekçe", ["source"] = "Liste", ["entryKey"] = "Liste kaydı", ["listVersionId"] = "Liste sürümü",
+        })
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = new Dictionary<string, string>
+                {
+                    ["Pending"] = "Bekliyor", ["Confirmed"] = "Gerçek eşleşme", ["FalsePositive"] = "Yanlış eşleşme",
+                    ["Delisted"] = "Listeden çıktı", ["Obsolete"] = "Geçersiz",
+                },
+            },
+        },
+        new(AuditedEntityKeys.SanctionsScreening, "Yaptırım taraması", Permissions.ReadSanctions, new Dictionary<string, string>
+        {
+            ["name"] = "Aranan ad", ["status"] = "Sonuç", ["hits"] = "Olası eşleşme sayısı", ["lists"] = "Liste sürümleri",
+        }, "name")
+        {
+            Options = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["status"] = new Dictionary<string, string>
+                {
+                    ["Clear"] = "Eşleşme yok", ["PossibleMatch"] = "Olası eşleşme", ["Unavailable"] = "Tarama yapılamadı",
+                },
+            },
+        },
         new(AuditedEntityKeys.Webhook, "Webhook", null, new Dictionary<string, string>
         {
             ["name"] = "Ad", ["url"] = "Adres", ["eventTypes"] = "Olaylar", ["fieldSelection"] = "Gönderilen alanlar", ["isEnabled"] = "Etkin", ["secret"] = "İmza sırrı", ["reason"] = "Neden", ["resend"] = "Yeniden gönderilen teslim",
@@ -1114,6 +1159,9 @@ public sealed class CoreModule : IModule
         // İş geçmişi temizleme işinin kimliği (oturumsuz): izin taşımaz, olay işlemez.
         EventSubscription.For<Jobs.JobHistoryCleanupAnchor>(
             Jobs.JobHistoryCleanupJob.Identity, [DomainEventTypes.RecordDeleted], [AuditedEntityKeys.Webhook], []),
+        // Yaptırım taraması işinin kimliği (oturumsuz): izin taşımaz, olay işlemez.
+        EventSubscription.For<Sanctions.SanctionsScreeningAnchor>(
+            Sanctions.SanctionsScreeningJob.Identity, [DomainEventTypes.RecordDeleted], [AuditedEntityKeys.Webhook], []),
     ];
 
     /// <summary>
@@ -1130,6 +1178,9 @@ public sealed class CoreModule : IModule
             with { BusyInterval = TimeSpan.FromSeconds(5) },
         // İş çalışma geçmişi temizliği (sistem işleri): günde bir; 30 günden eski satırları siler. Duraklatılamaz.
         ModuleJobDefinition.For<Jobs.JobHistoryCleanupJob>(Jobs.JobHistoryCleanupJob.JobKey, TimeSpan.FromHours(24), Jobs.JobHistoryCleanupJob.Identity).AsNotPausable(),
+        // Yaptırım taraması (ADR-0085): taranmamış, değişmiş ya da liste damgası eski taraflar; sırada iş kalırsa 5 saniye sonra.
+        ModuleJobDefinition.For<Sanctions.SanctionsScreeningJob>(Sanctions.SanctionsScreeningJob.JobKey, TimeSpan.FromMinutes(1), Sanctions.SanctionsScreeningJob.Identity)
+            with { BusyInterval = TimeSpan.FromSeconds(5) },
     ];
 
     /// <summary>
@@ -1160,6 +1211,8 @@ public sealed class CoreModule : IModule
         services.AddScoped<Webhooks.WebhookDispatchAnchor>();
         services.AddScoped<Jobs.JobHistoryCleanupJob>();
         services.AddScoped<Jobs.JobHistoryCleanupAnchor>();
+        services.AddScoped<Sanctions.SanctionsScreeningJob>();
+        services.AddScoped<Sanctions.SanctionsScreeningAnchor>();
         services.AddScoped<Templates.TemplateFiller>();
 
         // "Onaya gönder" aksiyonu ve yayındaki süreç adı denetimi (Dilim 4c-2).

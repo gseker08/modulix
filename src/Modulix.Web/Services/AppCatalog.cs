@@ -141,6 +141,7 @@ public static class AppCatalog
     public const string Email = "email";
     public const string DataManagement = "data-management";
     public const string SystemJobs = "system-jobs";
+    public const string Sanctions = "sanctions";
     public const string Admin = "admin";
     public const string Platform = "platform";
 
@@ -423,6 +424,9 @@ public static class AppCatalog
 
         // Sistem işleri: zamanlanmış işleri izleme, duraklatma ve geçmiş; çekirdeğe aittir, tek kök öge, yalnız izne bağlıdır.
         new(SystemJobs, null, "Sistem işleri", "clock", "yonetim/sistem-isleri", 80, AnyPermission: [CoreAccess.ReadJobs, CoreAccess.ManageJobs], Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 71), Description: "Zamanlanmış işleri izleyin, duraklatın ve çalışma geçmişini görün."),
+
+        // Yaptırım taraması (ADR-0085): olası eşleşme kuyruğu ve liste durumu; çekirdeğe aittir, tek kök öge, yalnız izne bağlıdır.
+        new(Sanctions, null, "Yaptırım taraması", "shield", "yonetim/yaptirim-taramasi", 79, Permission: CoreAccess.ReadSanctions, Tone: AppTone.Teal, Group: ManagementGroup, HostId: Admin, Hosted: new(null, null, 73), Description: "Firma ve kişi adlarını yaptırım listeleriyle karşılaştırın."),
 
         new(Admin, null, "Yönetim", "settings", null, 90, AnyPermission: CoreAccess.AdministrationPermissions, Tone: AppTone.Teal, Group: ManagementGroup, Description: "Sistem, kullanıcı ve genel yönetim ayarlarını belirleyin."),
         new("admin.home", Admin, "Genel bakış", "dashboard", "yonetim", 10, AnyPermission: CoreAccess.AdministrationPermissions, ExactMatch: true, AlsoRoutes: ["yonetim/alan-ve-lookup-ayarlari", "yonetim/destek-erisimi"]),

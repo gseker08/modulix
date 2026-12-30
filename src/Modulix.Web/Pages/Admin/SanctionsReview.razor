@@ -1,0 +1,325 @@
+@page "/yonetim/yaptirim-taramasi"
+@using Modulix.Shared.Sanctions
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Navigation
+
+<PageTitle>@Texts.Get("sanctions.ui.title") · Modulix</PageTitle>
+
+@* Yaptırım taraması (Yönetim, ADR-0085): olası eşleşme kuyruğu, karar geçmişi ve liste durumu. Sonuç uyarıdır, hiçbir işlemi engellemez.
+   Okuma core.sanctions.read, "Ad tara" core.sanctions.screen, karar core.sanctions.review ister (sunucuda denetlenir). *@
+<AuthGate Permission="@CoreAccess.ReadSanctions">
+    <AdminBackLink />
+
+    <PageHeader Title="@Texts.Get("sanctions.ui.title")" Icon="shield" Subtitle="@Texts.Get("sanctions.ui.subtitle")" />
+
+    <ViewTabs Items="Tabs" Value="@tab" ValueChanged="SelectTabAsync" Label="@Texts.Get("sanctions.ui.views")" />
+
+    @if (NoLists)
+    {
+        <div class="alert alert-warning" role="alert">@Texts.Get("sanctions.ui.noLists")</div>
+    }
+
+    <Notice Text="@message" Failed="true" />
+
+    @if (tab == SanctionsText.TabLists)
+    {
+        @if (lists is null)
+        {
+            @if (listsError is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@listsError" Failed="true" />
+            }
+        }
+        else if (lists.Count == 0)
+        {
+            <EmptyState Icon="shield" Compact="true" />
+        }
+        else
+        {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get("sanctions.ui.tab.lists")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.list")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.scope")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.version")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.entries")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.lastFetch")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (SanctionsListStatusDto list in lists)
+                        {
+                            (string stateText, string stateBadge) = SanctionsText.ListState(list, DateTimeOffset.UtcNow);
+                            <tr>
+                                <td class="primary" data-label="@Texts.Get("sanctions.ui.col.list")"><strong>@SanctionsText.SourceName(list.Source)</strong></td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.scope")">@SanctionsText.SourceScope(list.Source)</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sanctions.ui.col.version")">@SanctionsText.Date(list.PublishedAt ?? list.FetchedAt)</td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.entries")">@(list.VersionId is null ? "—" : list.EntryCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture))</td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sanctions.ui.col.lastFetch")">@(list.LastSuccessAt is { } success ? CrmLabels.Time(success) : "—")</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @stateBadge">@stateText</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <p class="text-muted">@Texts.Get("sanctions.ui.lists.note")</p>
+    }
+    else
+    {
+        <div class="list-toolbar">
+            <form class="search" @onsubmit="() => LoadMatchesAsync(1)" @onsubmit:preventDefault>
+                <input class="form-control" type="search" aria-label="@Texts.Get("sanctions.ui.search")" placeholder="@Texts.Get("sanctions.ui.search")" maxlength="200"
+                       @bind="search" @bind:event="oninput" @bind:after="() => LoadMatchesAsync(1)" />
+            </form>
+            <FilterToggle @bind-Open="filtersOpen" Count="@(source.Length > 0 ? 1 : 0)" />
+            @if (partyId is not null)
+            {
+                <button type="button" class="chip active" aria-label="@Texts.Get("sanctions.ui.party.clear")" @onclick="ClearPartyAsync">@PartyChip ×</button>
+            }
+            @if (Session.Can(CoreAccess.ScreenSanctions))
+            {
+                <button type="button" class="btn btn-primary" @onclick="() => screenOpen = true">@Texts.Get("sanctions.ui.screenName")</button>
+            }
+        </div>
+
+        @if (filtersOpen || source.Length > 0)
+        {
+            <div class="filters">
+                <select class="form-select" aria-label="@Texts.Get("sanctions.ui.filter.source")" @bind="source" @bind:after="() => LoadMatchesAsync(1)">
+                    <option value="">@Texts.Get("sanctions.ui.filter.allSources")</option>
+                    @foreach (string key in SanctionsText.Sources)
+                    {
+                        <option value="@key">@SanctionsText.SourceName(key)</option>
+                    }
+                </select>
+            </div>
+        }
+
+        @if (matches is null)
+        {
+            @if (matchesError is null)
+            {
+                <LoadingState Kind="LoadingKind.Table" />
+            }
+            else
+            {
+                <Notice Text="@matchesError" Failed="true" />
+            }
+        }
+        else if (matches.Items.Count == 0)
+        {
+            <EmptyState Icon="shield" Title="@Texts.Get("sanctions.ui.empty")" />
+        }
+        else
+        {
+            <div class="table-frame">
+                <table class="table record-table">
+                    <caption class="visually-hidden">@Texts.Get(tab == SanctionsText.TabPending ? "sanctions.ui.tab.pending" : "sanctions.ui.tab.decided")</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.party")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.kind")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.list")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.entry")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.match")</th>
+                            <th scope="col">@Texts.Get("common.field.status")</th>
+                            <th scope="col">@Texts.Get("sanctions.ui.col.detectedAt")</th>
+                            <th scope="col" class="row-menu-cell"><span class="visually-hidden">@Texts.Get("common.actions")</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (SanctionsMatchDto item in matches.Items)
+                        {
+                            SanctionsMatchDto match = item;
+                            <tr>
+                                <td class="primary" data-label="@Texts.Get("sanctions.ui.col.party")">
+                                    @if (companies.GetValueOrDefault(match.PartyId) is { } companyId)
+                                    {
+                                        <a href="crm/firmalar/@companyId">@match.PartyName</a>
+                                    }
+                                    else
+                                    {
+                                        <strong>@match.PartyName</strong>
+                                    }
+                                </td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.kind")">@SanctionsText.PartyKindName(match.PartyKind)</td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.list")"><span class="badge tag">@SanctionsText.SourceName(match.Source)</span></td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.entry")">@match.EntryName</td>
+                                <td data-label="@Texts.Get("sanctions.ui.col.match")">@SanctionsText.MatchText(match.MatchKind, match.Score)</td>
+                                <td data-label="@Texts.Get("common.field.status")"><span class="badge @SanctionsText.StatusBadge(match.Status)">@SanctionsText.StatusName(match.Status)</span></td>
+                                <td class="text-nowrap" data-label="@Texts.Get("sanctions.ui.col.detectedAt")">@CrmLabels.Time(match.DetectedAt)</td>
+                                <td class="row-menu-cell">
+                                    <RowMenu RowOpen="() => reviewId = match.Id" Label="@Texts.Get("common.rowActionsOf", match.PartyName)">
+                                        <button type="button" class="view-menu-item" role="menuitem" @onclick="() => reviewId = match.Id"><AppIcon Name="eye" Size="16" /> <span>@Texts.Get("sanctions.ui.review")</span></button>
+                                    </RowMenu>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <Pager PageSizeChoice="true" Page="matches.Page" PageSize="matches.PageSize" TotalCount="matches.TotalCount" PageChanged="LoadMatchesAsync" />
+        }
+    }
+
+    <SanctionsReviewDialog MatchId="reviewId" OnClose="() => reviewId = null" Changed="ReloadAsync" />
+    <SanctionsScreenDialog Open="screenOpen" OnClose="() => screenOpen = false" />
+</AuthGate>
+
+@code {
+    private string tab = SanctionsText.TabPending;
+    private SanctionsMatchPageDto? matches;
+    private string? matchesError;
+    private int matchesRequest;
+    private int? pendingCount;
+    private int? decidedCount;
+    private List<SanctionsListStatusDto>? lists;
+    private string? listsError;
+    private string search = "";
+    private string source = "";
+    private bool filtersOpen;
+    private Guid? partyId;
+    private string? partyName;
+    private Guid? reviewId;
+    private bool screenOpen;
+    private string? message;
+
+    /// <summary>Taraf kimliği → CRM firma kartı kimliği; firması olmayan taraf için <c>null</c>.</summary>
+    private readonly Dictionary<Guid, Guid?> companies = [];
+
+    /// <summary>Firma kartındaki rozetten gelinen süzgeç.</summary>
+    [SupplyParameterFromQuery(Name = "partyId")] public Guid? PartyQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "gorunum")] public string? ViewQuery { get; set; }
+
+    private IReadOnlyList<ViewOption> Tabs =>
+    [
+        new(SanctionsText.TabPending, Texts.Get("sanctions.ui.tab.pending"), Icon: "hourglass", Count: pendingCount),
+        new(SanctionsText.TabDecided, Texts.Get("sanctions.ui.tab.decided"), Icon: "check-circle", Count: decidedCount),
+        new(SanctionsText.TabLists, Texts.Get("sanctions.ui.tab.lists"), Icon: "layers"),
+    ];
+
+    // Liste hiç yüklenmemişse boş kuyruk "temiz" diye okunmamalı.
+    private bool NoLists => lists is not null && lists.All(l => l.VersionId is null);
+
+    private string PartyChip => partyName is null ? Texts.Get("sanctions.ui.party.selected") : Texts.Get("sanctions.ui.party.only", partyName);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (!Session.Can(CoreAccess.ReadSanctions))
+        {
+            return;
+        }
+
+        partyId = PartyQuery;
+        tab = ViewQuery is SanctionsText.TabDecided or SanctionsText.TabLists ? ViewQuery : SanctionsText.TabPending;
+        await Task.WhenAll(LoadListsAsync(), ReloadAsync());
+    }
+
+    private async Task LoadListsAsync()
+    {
+        ApiResult<List<SanctionsListStatusDto>> result = await Api.GetAsync<List<SanctionsListStatusDto>>("/api/sanctions/lists");
+        lists = result.Value;
+        listsError = result.Error;
+    }
+
+    private async Task ReloadAsync()
+    {
+        await Task.WhenAll(LoadCountsAsync(), LoadMatchesAsync(matches?.Page ?? 1));
+    }
+
+    private async Task LoadCountsAsync()
+    {
+        pendingCount = await CountAsync(SanctionsMatchStatuses.Pending);
+        decidedCount = await CountAsync(SanctionsMatchStatuses.Decided);
+    }
+
+    private async Task<int?> CountAsync(string status) =>
+        (await Api.GetAsync<SanctionsMatchPageDto>(SanctionsText.MatchesUrl(status, "", "", partyId, 1, 1))).Value?.TotalCount;
+
+    private async Task SelectTabAsync(string key)
+    {
+        tab = key;
+        matches = null;
+        message = null;
+        await (key == SanctionsText.TabLists ? LoadListsAsync() : LoadMatchesAsync(1));
+    }
+
+    private async Task LoadMatchesAsync(int pageNumber)
+    {
+        if (tab == SanctionsText.TabLists)
+        {
+            return;
+        }
+
+        int request = ++matchesRequest;
+        string status = tab == SanctionsText.TabDecided ? SanctionsMatchStatuses.Decided : SanctionsMatchStatuses.Pending;
+        ApiResult<SanctionsMatchPageDto> result = await Api.GetAsync<SanctionsMatchPageDto>(
+            SanctionsText.MatchesUrl(status, search, source, partyId, pageNumber, ListPaging.Size));
+        if (request != matchesRequest)
+        {
+            // Arama her tuşta sorgular: geç gelen eski yanıt yeni sonucu ezmesin.
+            return;
+        }
+
+        // Karar son sayfadaki tek satırı kaldırdıysa bir önceki sayfa gösterilir.
+        if (result.Value is { Items.Count: 0, Page: > 1 })
+        {
+            await LoadMatchesAsync(result.Value.Page - 1);
+            return;
+        }
+
+        matches = result.Value;
+        matchesError = result.Error;
+        if (partyId is not null)
+        {
+            partyName = matches?.Items.FirstOrDefault()?.PartyName ?? partyName;
+        }
+
+        await LoadCompaniesAsync();
+    }
+
+    // Kayıt adı bağlantısı yalnız CRM firması olan tarafta çizilir; CRM okuma izni yoksa ad düz metin kalır.
+    private async Task LoadCompaniesAsync()
+    {
+        if (matches is null || !Session.IsModuleEnabled(CrmAccess.ModuleKey) || !Session.Can(CrmAccess.CompaniesRead))
+        {
+            return;
+        }
+
+        Guid[] unknown = [.. matches.Items.Select(m => m.PartyId).Distinct().Where(id => !companies.ContainsKey(id))];
+        if (unknown.Length == 0)
+        {
+            return;
+        }
+
+        StateHasChanged();
+        await Task.WhenAll(unknown.Select(async id =>
+        {
+            ApiResult<RecordPageResponse> result = await Api.GetAsync<RecordPageResponse>(
+                $"/api/records/{CrmEntityKeys.Company}?partyId={id}&page=1&pageSize=1");
+            if (result.IsSuccess)
+            {
+                companies[id] = result.Value?.Items.FirstOrDefault()?.Id;
+            }
+        }));
+    }
+
+    private async Task ClearPartyAsync()
+    {
+        partyId = null;
+        partyName = null;
+        Navigation.NavigateTo(SanctionsText.PageRoute, replace: true);
+        await ReloadAsync();
+    }
+}

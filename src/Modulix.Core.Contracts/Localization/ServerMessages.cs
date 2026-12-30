@@ -655,6 +655,44 @@ public static class ServerMessages
             ServerMessage.Of("server.credential.has-files", "Belgenin ekli dosyaları var; önce dosyaları silin ya da belgenin durumunu \"İptal edildi\" yapın.");
     }
 
+    /// <summary>Yaptırım taramasının iletileri (ADR-0085).</summary>
+    public static class Sanctions
+    {
+        public static ServerMessage MatchNotFound => ServerMessage.Of("server.sanctions.match-not-found", "Eşleşme bulunamadı.");
+
+        public static ServerMessage PartyNotFound => ServerMessage.Of("server.sanctions.party-not-found", "Firma bulunamadı.");
+
+        public static ServerMessage InvalidDecision => ServerMessage.Of("server.sanctions.invalid-decision", "Geçersiz karar.");
+
+        public static ServerMessage ReasonRequired => ServerMessage.Of("server.sanctions.reason-required", "Karar gerekçesi zorunludur.");
+
+        public static ServerMessage ReasonTooLong(int max) =>
+            ServerMessage.Of("server.sanctions.reason-too-long", "Gerekçe en çok {0} karakter olabilir.", max);
+
+        public static ServerMessage VersionConflict =>
+            ServerMessage.Of("server.sanctions.version-conflict", "Eşleşme siz incelerken değişti. Güncel halini alıp tekrar deneyin.");
+
+        public static ServerMessage MatchClosed =>
+            ServerMessage.Of("server.sanctions.match-closed", "Kapanmış eşleşmeye karar verilemez.");
+
+        public static ServerMessage Concurrent =>
+            ServerMessage.Of("server.sanctions.concurrent", "Firma aynı anda tarandı; yeniden deneyin.");
+
+        public static ServerMessage InvalidStatus => ServerMessage.Of("server.sanctions.invalid-status", "Geçersiz durum süzgeci.");
+
+        public static ServerMessage InvalidSource => ServerMessage.Of("server.sanctions.invalid-source", "Geçersiz liste süzgeci.");
+
+        public static ServerMessage NameRequired => ServerMessage.Of("server.sanctions.name-required", "Aranacak ad zorunludur.");
+
+        public static ServerMessage NameTooLong(int max) =>
+            ServerMessage.Of("server.sanctions.name-too-long", "Ad en çok {0} karakter olabilir.", max);
+
+        public static ServerMessage IdentifierTooLong(int max) =>
+            ServerMessage.Of("server.sanctions.identifier-too-long", "Kimlik numarası en çok {0} karakter olabilir.", max);
+
+        public static ServerMessage InvalidKind => ServerMessage.Of("server.sanctions.invalid-kind", "Geçersiz kayıt türü.");
+    }
+
     public static class Shared
     {
         public static ServerMessage ActivityUnknown(string codes) =>

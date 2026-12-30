@@ -991,6 +991,35 @@ dotnet run --project src/Modulix.Api -- test-email ayse@acme.demo
 
 `FromAddress` veya `Smtp:Host` boşsa işleyici başlamaz ve uyarı yazar; e-postalar kuyrukta bekler, ayarlar tamamlanıp uygulama yeniden başlatılınca gönderilir.
 
+## Yaptırım listesi taraması ([ADR-0085](docs/adr/0085-yaptirim-taramasi.md))
+
+OFAC (SDN), AB, BM ve MASAK listeleri sunucuya alınır; firma kayıtları (`core.party`) arka planda taranır, olası eşleşme inceleme kuyruğuna düşer. Sonuç yalnız uyarıdır, hiçbir işlemi engellemez.
+
+**Ekranlar:** Yönetim > Yaptırım taraması (`/yonetim/yaptirim-taramasi`; bekleyenler, karar verilenler, listeler; inceleme ve "Ad tara" pencereleri). CRM firma kartında bekleyen ya da gerçek eşleşme rozeti ve "İşlemler" menüsünde "Yaptırım listesinde tara" vardır.
+
+**Yapılandırma** (varsayılan kapalıdır, kapalıyken dış ağa çıkılmaz):
+
+| Ayar | Not |
+| --- | --- |
+| `Sanctions:Enabled` | Listeleri alan sunucu işçisini açar (varsayılan `false`) |
+| `Sanctions:IntervalHours` | Alım aralığı (24) |
+| `Sanctions:Sources:ofac:Url`, `eu:Url`, `un:Url` | Boşsa koddaki varsayılan adres. AB erişim belirteçli adres ister; verilmezse her turda `download-failed` yazar. Belirteç gizli bilgidir, depoya yazılmaz |
+| `Sanctions:Sources:masak:Files:<program>` | MASAK XLSX adresleri (ör. `6415-md6`, `6415-md7`, `7262-md3`); verilmezse MASAK atlanır |
+| `Jobs:core.sanctions-screening:BatchSize` | Tarama işinin tur başına taraf sayısı (200) |
+
+**Uçlar** (`/api/sanctions`):
+
+| Uç | İzin |
+| --- | --- |
+| `GET /lists` (kaynak başına sürüm, kayıt sayısı, son hata) | `core.sanctions.read` |
+| `GET /matches?status=&source=&partyId=&search=&page=&pageSize=` (`status=decided`: bekleyen dışındakiler; `search`: taraf ya da listedeki ad), `GET /matches/{id}` | `core.sanctions.read` |
+| `POST /parties/{partyId}/screen`, `POST /screen` `{ name, kind?, taxNumber?, imo? }` | `core.sanctions.screen` |
+| `POST /matches/{id}/decision` `{ decision, reason, version }` (`pending`, `confirmed`, `falsePositive`; eski sürüm 409) | `core.sanctions.review` |
+
+Eşleşmeler ve karar, ayrıca tarafın okuma iznine ve kayıt kapsamına bağlıdır. Modüller serbest ad taraması için `Modulix.Core.Contracts.Sanctions.ISanctionsScreening` sözleşmesini kullanır. Liste yüklü değilse sonuç `unavailable` olur, "temiz" sayılmaz.
+
+**Sınırlar:** kaynak dosya biçimleri ve adresleri gerçek dosyayla doğrulanmadı, açmadan önce doğrulanmalıdır. Latin dışı yazım desteklenmez, kişi kayıtları (`core.person`) taranmaz, bildirim gönderilmez.
+
 ## Olaylar (Ç1)
 
 Modüller birbirinin değişikliğine ve bildirimlere olaylarla tepki verir ([ADR-0007](docs/adr/0007-olay-altyapisi.md)). Bir modül başka modülün tablosuna yazmaz; olaya abone olur ve tepkisini kendi kayıtlarında, kayıt boru hattından gösterir.

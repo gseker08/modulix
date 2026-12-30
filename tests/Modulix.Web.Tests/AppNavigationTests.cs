@@ -82,10 +82,10 @@ public class AppNavigationTests
         Assert.Single(AppCatalog.All, a => a.Route == "yonetim/eposta");
     }
 
-    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.SystemJobs, AppCatalog.DataManagement];
+    private static readonly string[] AdminHosted = [AppCatalog.Templates, AppCatalog.Email, AppCatalog.SystemJobs, AppCatalog.DataManagement, AppCatalog.Sanctions];
 
     private static string[] AdminHostedPermissions =>
-        [CoreAccess.ManageUsers, CoreAccess.ReadTemplates, CoreAccess.ReadEmail, CrmAccess.DuplicateRulesRead, CoreAccess.ReadJobs];
+        [CoreAccess.ManageUsers, CoreAccess.ReadTemplates, CoreAccess.ReadEmail, CrmAccess.DuplicateRulesRead, CoreAccess.ReadJobs, CoreAccess.ReadSanctions];
 
     [Theory]
     [InlineData("yonetim/sablonlar", AppCatalog.Templates)]
@@ -93,6 +93,7 @@ public class AppNavigationTests
     [InlineData("yonetim/eposta", AppCatalog.Email)]
     [InlineData("yonetim/veri", AppCatalog.DataManagement)]
     [InlineData("yonetim/sistem-isleri", AppCatalog.SystemJobs)]
+    [InlineData("yonetim/yaptirim-taramasi", AppCatalog.Sanctions)]
     public void Yonetimi_goren_kullanicida_tek_ekranli_uygulama_Yonetim_menusunde_acilir(string route, string appId)
     {
         var nav = Nav([CrmAccess.ModuleKey], AdminHostedPermissions);

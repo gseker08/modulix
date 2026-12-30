@@ -186,6 +186,15 @@ public static class PersistenceSetup
             sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Modulix.Infrastructure.Currency.TcmbRateFeed>>()));
+        // Yaptırım listesi taraması (ADR-0085). İndirici fabrikasız istemci kullanır: adres (AB belirteci) günlüğe yazılmasın.
+        services.TryAddSingleton<Modulix.Core.Sanctions.ISanctionsListDownloader>(_ => new Modulix.Infrastructure.Sanctions.SanctionsListDownloader(
+            new HttpClient { Timeout = TimeSpan.FromMinutes(5) }));
+        services.AddSingleton<Modulix.Core.Sanctions.ISanctionsIndexProvider, Modulix.Infrastructure.Sanctions.SanctionsIndexCache>();
+        services.AddScoped<Modulix.Core.Sanctions.ISanctionsScreeningStore, Modulix.Infrastructure.Sanctions.SanctionsScreeningStore>();
+        services.AddScoped<Modulix.Infrastructure.Sanctions.SanctionsListRefresh>();
+        services.AddScoped<Modulix.Infrastructure.Sanctions.SanctionsReviewService>();
+        services.AddScoped<Modulix.Core.Contracts.Sanctions.ISanctionsScreening>(
+            sp => sp.GetRequiredService<Modulix.Infrastructure.Sanctions.SanctionsReviewService>());
         services.AddScoped<ISectorProfileService, SectorProfileService>();
         services.AddScoped<Modulix.Core.Contracts.Customization.ISectorCatalogSuggestions, SectorCatalogSuggestions>();
         services.AddScoped<ISubProfileService, SubProfileService>();
