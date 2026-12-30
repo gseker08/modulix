@@ -1,5 +1,9 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Modulix.Core.Sanctions;
+using Modulix.Infrastructure.Persistence;
+using Modulix.Infrastructure.Sanctions;
 using Modulix.Infrastructure.Tenancy;
 
 namespace Modulix.IntegrationTests;
@@ -76,6 +80,73 @@ public class TenantDataTransferTests(ModulixApiFactory factory) : IClassFixture<
         Assert.Equal(0, await factory.ScalarAsync<int>(null, "SELECT COUNT(*) FROM [platform].[Memberships] WHERE [TenantId] = @t", ("@t", a.Id)));
         Assert.Equal(1, await factory.ScalarAsync<int>(null, "SELECT COUNT(*) FROM [platform].[Memberships] WHERE [TenantId] = @t", ("@t", b.Id)));
         Assert.Equal(1, await factory.ScalarAsync<int>(null, "SELECT COUNT(*) FROM [platform].[Users] WHERE [Id] = @u", ("@u", user.Id)));
+    }
+
+    [Fact]
+    public async Task Sanctions_screening_rows_are_exported_and_deleted_with_the_tenant()
+    {
+        var a = await factory.CreateTenantAsync();
+        var b = await factory.CreateTenantAsync();
+        await SeedSanctionsAsync(a.Id, "Zorvan A Kaydı");
+        await SeedSanctionsAsync(b.Id, "Zorvan B Kaydı");
+        string[] tables = ["SanctionsScreeningStates", "SanctionsMatches", "SanctionsDecisions"];
+        var directory = Path.Combine(Path.GetTempPath(), "modulix-export-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            using var scope = factory.Services.CreateScope();
+            var transfer = scope.ServiceProvider.GetRequiredService<ITenantDataTransfer>();
+            var exported = await transfer.ExportAsync(a.Id, directory, CancellationToken.None);
+            foreach (var table in tables)
+            {
+                Assert.Contains(exported.Tables, t => t.Schema == "core" && t.Table == table && t.Rows == 1);
+            }
+
+            var matches = await File.ReadAllTextAsync(Path.Combine(directory, "core.SanctionsMatches.json"));
+            Assert.Contains("ofac", matches);
+            Assert.DoesNotContain(b.Id.ToString(), matches, StringComparison.OrdinalIgnoreCase);
+
+            await transfer.DeleteAsync(a.Id, CancellationToken.None);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        foreach (var table in tables)
+        {
+            var count = $"SELECT COUNT(*) FROM [core].[{table}] WHERE [TenantId] = @t";
+            Assert.Equal(0, await factory.ScalarAsync<int>(a.Id, count, ("@t", a.Id)));
+            Assert.Equal(1, await factory.ScalarAsync<int>(b.Id, count, ("@t", b.Id)));
+        }
+    }
+
+    private async Task SeedSanctionsAsync(Guid tenantId, string name)
+    {
+        using var scope = factory.OpenScope(tenantId);
+        var db = scope.ServiceProvider.GetRequiredService<ModulixDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var partyId = Guid.NewGuid();
+        var matchId = Guid.NewGuid();
+        db.Set<SanctionsScreeningState>().Add(new SanctionsScreeningState
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, PartyId = partyId, ScreenedName = name, ListStamp = "v1:test", ScreenedAt = now,
+        });
+        db.Set<SanctionsMatch>().Add(new SanctionsMatch
+        {
+            Id = matchId, TenantId = tenantId, PartyId = partyId, Source = "ofac", EntryKey = "1", EntryName = name, SubjectName = name,
+            SubjectFingerprint = new string('0', 64), EntryFingerprint = new string('0', 64), EntrySnapshotJson = "{}",
+            Status = SanctionsMatchState.Confirmed, ListVersionId = Guid.NewGuid(), DetectedAt = now, UpdatedAt = now, Version = 1,
+        });
+        db.Set<SanctionsDecision>().Add(new SanctionsDecision
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, MatchId = matchId, Decision = SanctionsMatchState.Confirmed, Reason = "Test",
+            DecidedByUserId = Guid.NewGuid(), DecidedAt = now, ListVersionId = Guid.NewGuid(), EntrySnapshotJson = "{}",
+        });
+        await db.SaveChangesAsync();
     }
 
     [Fact]
