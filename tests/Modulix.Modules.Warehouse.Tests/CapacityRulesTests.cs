@@ -76,6 +76,10 @@ public class CapacityRulesTests
 
         var equal = new CapacityLine(100, 1, null, null);
         Assert.Equal((true, false, false, false), CapacityRules.Check(limits, equal, [equal]));
+        var bulky = new CapacityLine(2, null, 0.5m, null);
+        Assert.Equal((true, false, false, false), CapacityRules.Check(limits, bulky, [bulky]));
+        var tooBulky = bulky with { Quantity = 3 };
+        Assert.Equal((true, false, false, true), CapacityRules.Check(limits, tooBulky, [tooBulky]));
         var unmeasured = new CapacityLine(1000, null, null, null);
         Assert.False(CapacityRules.Check(limits, unmeasured, [existing, unmeasured]).Applies);
     }

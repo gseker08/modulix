@@ -154,6 +154,106 @@ public class WarehouseCapacityTests(ModulixApiFactory factory) : IClassFixture<M
     }
 
     [Fact]
+    public async Task Volume_limit_counts_all_lots_and_a_transfer_follows_the_target_facility()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var source = await WorldAsync(admin);
+        var target = await WorldAsync(admin);
+        var bulky = await PostAsync(admin, Items, new JsonObject { ["code"] = $"HCM-{source.Suffix}", ["name"] = "Hacimli", ["unitVolumeM3"] = 0.5m });
+        var owner = await PostAsync(admin, "/api/records/core.party", new JsonObject
+        {
+            ["name"] = $"Hacim maliki {source.Suffix}", ["taxNumber"] = Guid.NewGuid().ToString("N")[..10],
+        });
+        async Task<Guid> Lot(string no) => (await PostAsync(admin, "/api/records/warehouse.lot", new JsonObject
+        {
+            ["lotNo"] = $"{no}-{source.Suffix}", ["stockItemId"] = bulky.Id.ToString(), ["ownerPartyId"] = owner.Id.ToString(),
+        })).Id;
+        var first = await Lot("H1");
+        var second = await Lot("H2");
+        await PutAsync(admin, Locations, await GetRecordAsync(admin, target.A), new JsonObject { ["volumeCapacityM3"] = 5 });
+
+        // Hedefteki bütün partiler toplanır: 3 m³ + 2,5 m³ sınırı aşar, 3 m³ + 2 m³ sınıra eşittir.
+        await PostAsync(admin, Movements, Move("Receipt", first, to: target.A, quantity: 6));
+        await RejectAsync(admin, Move("Receipt", second, to: target.A, quantity: 5), "hacim");
+        await PostAsync(admin, Movements, Move("Receipt", second, to: target.A, quantity: 4));
+
+        // Tesisler arası transferde kaynağın değil hedef tesisin ayarı geçerlidir.
+        await PostAsync(admin, Movements, Move("Receipt", first, to: source.A, quantity: 2));
+        var from = (await admin.GetFromJsonAsync<RecordResponse>($"{Facilities}/{source.Facility}"))!;
+        await PutAsync(admin, Facilities, from, new JsonObject { ["enforceCapacity"] = false });
+        await RejectAsync(admin, Move("Transfer", first, from: source.A, to: target.A, quantity: 1), "hacim");
+        var to = (await admin.GetFromJsonAsync<RecordResponse>($"{Facilities}/{target.Facility}"))!;
+        await PutAsync(admin, Facilities, to, new JsonObject { ["enforceCapacity"] = false });
+        await PostAsync(admin, Movements, Move("Transfer", first, from: source.A, to: target.A, quantity: 1));
+
+        // Kapasitesi tanımsız lokasyon: yüzde yok, stok varsa dolu.
+        var plain = (await UsageAsync(admin, source.A)).Single();
+        Assert.Equal(((decimal?)null, true), (plain.UsagePercent, plain.Occupied));
+    }
+
+    [Fact]
+    public async Task Subtree_apply_leaves_other_facilities_alone_and_rejects_more_than_500_nodes()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var w = await WorldAsync(admin);
+        var other = await WorldAsync(admin);
+        await PostAsync(admin, "/api/records/warehouse.location-level", Level(w.Facility, 2, "kat"));
+        var child = await PostAsync(admin, Locations, new JsonObject { ["facilityId"] = w.Facility.ToString(), ["parentId"] = w.A.ToString(), ["value"] = "1" });
+        var url = $"/api/warehouse/locations/{w.A}/capacity";
+
+        var root = await GetRecordAsync(admin, w.A);
+        var applied = await admin.PutAsJsonAsync(url, new WarehouseCapacityApplyRequest(null, 100, null, root.Version));
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.Null((await GetRecordAsync(admin, other.A)).Values["weightCapacityKg"]);
+
+        // Geçersiz tek değer üçünü birden reddeder.
+        root = await GetRecordAsync(admin, w.A);
+        var invalid = await admin.PutAsJsonAsync(url, new WarehouseCapacityApplyRequest(2, -1, null, root.Version));
+        Assert.Contains("weightCapacityKg", (await ProblemAsync(invalid)).Errors.Keys);
+        Assert.Null((await GetRecordAsync(admin, child.Id)).Values["palletCapacity"]);
+
+        // Kök + var olan alt düğüm + 499 kopya = 501 düğüm.
+        var count = await factory.ScalarAsync<int>(s.TenantId,
+            """
+            SELECT TOP 0 * INTO #n FROM [warehouse].[Locations];
+            INSERT INTO #n SELECT l.* FROM [warehouse].[Locations] l
+                CROSS JOIN (SELECT TOP (499) 1 AS [x] FROM sys.all_objects) AS copies WHERE l.[Id] = @child;
+            UPDATE #n SET [Id] = NEWID();
+            UPDATE #n SET [Value] = LEFT(CONVERT(nvarchar(36), [Id]), 8), [Code] = CONVERT(nvarchar(36), [Id]),
+                [Path] = CONCAT(@rootPath, LOWER(CONVERT(nvarchar(36), [Id])), '/');
+            INSERT INTO [warehouse].[Locations] SELECT * FROM #n;
+            SELECT COUNT(*) FROM [warehouse].[Locations] WHERE [Path] LIKE CONCAT(@rootPath, '%');
+            """,
+            ("@child", child.Id), ("@rootPath", $"/{w.A}/"));
+        Assert.Equal(501, count);
+        var tooLarge = await admin.PutAsJsonAsync(url, new WarehouseCapacityApplyRequest(null, 50, null, root.Version));
+        Assert.Contains("id", (await ProblemAsync(tooLarge)).Errors.Keys);
+        Assert.Equal(100m, (await GetRecordAsync(admin, w.A)).Values["weightCapacityKg"]!.GetValue<decimal>());
+    }
+
+    [Fact]
+    public async Task Parent_node_capacity_covers_only_its_own_stock_and_facility_percent_uses_leaves()
+    {
+        var s = await SetUpAsync();
+        using var admin = await LoginAsync(s.Admin);
+        var w = await WorldAsync(admin);
+        await PostAsync(admin, Movements, Move("Receipt", w.Lot, to: w.A, quantity: 40));
+        await PostAsync(admin, "/api/records/warehouse.location-level", Level(w.Facility, 2, "kat"));
+        var child = await PostAsync(admin, Locations, new JsonObject { ["facilityId"] = w.Facility.ToString(), ["parentId"] = w.A.ToString(), ["value"] = "1" });
+        await PutAsync(admin, Locations, await GetRecordAsync(admin, w.A), new JsonObject { ["weightCapacityKg"] = 100 });
+        await PutAsync(admin, Locations, await GetRecordAsync(admin, child.Id), new JsonObject { ["weightCapacityKg"] = 100 });
+        await PostAsync(admin, Movements, Move("Receipt", w.Lot, to: child.Id, quantity: 10));
+
+        var usage = await UsageAsync(admin, w.A, child.Id);
+        Assert.Equal(80m, usage.Single(u => u.LocationId == w.A).UsagePercent);
+        Assert.Equal(20m, usage.Single(u => u.LocationId == child.Id).UsagePercent);
+        var dash = (await admin.GetFromJsonAsync<WarehouseDashboardDto>("/api/warehouse/dashboard"))!;
+        Assert.Equal(20m, Assert.Single(dash.Occupancy!.ByFacility).UsagePercent);
+    }
+
+    [Fact]
     public async Task Another_tenants_locations_are_invisible_to_usage_apply_and_dashboard()
     {
         var a = await SetUpAsync();
@@ -184,11 +284,24 @@ public class WarehouseCapacityTests(ModulixApiFactory factory) : IClassFixture<M
         using var reader = await LoginAsync(s.LocationsReader);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync($"{Usage}?ids={w.A}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(url, request)).StatusCode);
+        var location = await GetRecordAsync(admin, w.A);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync($"{Locations}/{w.A}",
+            new RecordWriteRequest(new JsonObject { ["palletCapacity"] = 1 }, location.Version))).StatusCode);
+        var facility = (await admin.GetFromJsonAsync<RecordResponse>($"{Facilities}/{w.Facility}"))!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync($"{Facilities}/{w.Facility}",
+            new RecordWriteRequest(new JsonObject { ["enforceCapacity"] = false }, facility.Version))).StatusCode);
+
+        // Lokasyon okuma izni olmadan hareket okuma izni de yetmez.
+        await factory.CreateRoleAsync(s.TenantId, [MovementsRead], Scope.All, s.LocationsReader);
+        using var movementsOnly = await LoginAsync(s.LocationsReader);
+        Assert.Equal(HttpStatusCode.Forbidden, (await movementsOnly.GetAsync($"{Usage}?ids={w.A}")).StatusCode);
         using var anonymous = factory.CreateBrowserClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"{Usage}?ids={w.A}")).StatusCode);
 
         await factory.SetEntitlementEndAsync(s.TenantId, "warehouse", DateTimeOffset.UtcNow.AddDays(-400));
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync(url, request)).StatusCode);
+        // Salt okunur: okuma sürer, yalnız yazma reddedilir.
+        Assert.Single(await UsageAsync(admin, w.A));
     }
 
     [Fact]
