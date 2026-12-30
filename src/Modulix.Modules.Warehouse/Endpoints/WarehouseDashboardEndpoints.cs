@@ -42,7 +42,7 @@ internal static class WarehouseDashboardEndpoints
         v.Facilities is { } f ? new WarehouseFacilityCountsDto(f.Active, f.CustomsEnabled) : null,
         v.Occupancy is { } o
             ? new WarehouseOccupancyDto(o.Locations, o.Occupied, o.PassiveWithStock,
-                [.. o.ByFacility.Select(x => new WarehouseFacilityOccupancyDto(x.FacilityId, x.Code, x.Name, x.CustomsEnabled, x.Locations, x.Occupied))])
+                [.. o.ByFacility.Select(x => new WarehouseFacilityOccupancyDto(x.FacilityId, x.Code, x.Name, x.CustomsEnabled, x.Locations, x.Occupied, x.UsagePercent))])
             : null,
         v.StockItems is { } s ? new WarehouseStockItemCountsDto(s.Active, s.NewInPeriod) : null,
         v.Declarations is { } d

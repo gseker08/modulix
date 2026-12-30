@@ -16,7 +16,25 @@ public static class WarehouseLabels
     /// <summary>Bu yüzde ve üzeri doluluk uyarı tonuyla çizilir (depo panosu ve ana sayfa).</summary>
     public const decimal HighOccupancy = 85m;
 
+    /// <summary>Bu yüzdenin üzeri kapasite aşımıdır (tehlike tonu).</summary>
+    public const decimal OverOccupancy = 100m;
+
     public static bool IsHighOccupancy(int occupied, int locations) => Share(occupied, locations) >= HighOccupancy;
+
+    /// <summary>Tesisin gösterilecek doluluk yüzdesi: kapasite tanımlıysa kullanım/kapasite, yoksa dolu lokasyon oranı.</summary>
+    public static decimal OccupancyOf(WarehouseFacilityOccupancyDto facility) =>
+        facility.UsagePercent ?? Share(facility.Occupied, facility.Locations);
+
+    /// <summary>"%92" biçiminde yüzde.</summary>
+    public static string Percent(decimal percent) => $"%{Math.Round(percent).ToString("0", Regional.Numbers)}";
+
+    /// <summary>Doluluk ölçerinin dolgu sınıfı: normal, uyarı (eşik ve üzeri), tehlike (%100 üzeri).</summary>
+    public static string MeterFill(decimal percent) =>
+        percent > OverOccupancy ? "chart-fill-4" : percent >= HighOccupancy ? "chart-fill-2" : "chart-fill-0";
+
+    /// <summary>Kayıttaki isteğe bağlı ondalık alan; gereksiz sondaki sıfırlar atılır (giriş kutusunda "24.000" görünmesin).</summary>
+    public static decimal? Optional(RecordResponse record, string field) =>
+        record.Values[field]?.GetValue<decimal>() / 1.000000000000000000000000000000000m;
 
     /// <summary>"%69" biçiminde doluluk; lokasyon yoksa "—".</summary>
     public static string Percent(int occupied, int locations) =>
@@ -24,6 +42,9 @@ public static class WarehouseLabels
 
     /// <summary>Doluluk oranında dolgu yüksekliği.</summary>
     public static decimal FillHeight(int occupied, int locations, decimal full) => full * Share(occupied, locations) / 100m;
+
+    /// <summary>Yüzdeye göre dolgu yüksekliği; %100 ile sınırlanır.</summary>
+    public static decimal FillHeight(decimal percent, decimal full) => full * Math.Min(percent, 100m) / 100m;
 
     private static decimal Share(int occupied, int locations) => locations == 0 ? 0m : occupied / (decimal)locations * 100m;
 

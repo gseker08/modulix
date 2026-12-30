@@ -29,21 +29,23 @@
     {
         <div class="wh-grid">
             @* Sunucu doluluğa göre azalan sıralar; fazlası depo panosundadır. *@
-            @foreach (var facility in occupancy.ByFacility.Take(Shown))
+            @foreach (var facility in occupancy.ByFacility.OrderByDescending(WarehouseLabels.OccupancyOf).Take(Shown))
             {
-                var height = WarehouseLabels.FillHeight(facility.Occupied, facility.Locations, RackHeight);
+                var share = WarehouseLabels.OccupancyOf(facility);
+                var height = WarehouseLabels.FillHeight(share, RackHeight);
+                var percent = facility.Locations == 0 && facility.UsagePercent is null ? "—" : WarehouseLabels.Percent(share);
                 <a class="wh-item" href="depo/pano?tesis=@facility.FacilityId">
                     <svg viewBox="0 0 200 150" aria-hidden="true" focusable="false">
                         <path class="wh-shell" d="M14 140V62L100 18l86 44v78z" />
-                        <rect class="wh-fill @(WarehouseLabels.IsHighOccupancy(facility.Occupied, facility.Locations) ? "high" : null)"
+                        <rect class="wh-fill @(share > WarehouseLabels.OverOccupancy ? "over" : share >= WarehouseLabels.HighOccupancy ? "high" : null)"
                               x="20" width="160" y="@Number(140 - height)" height="@Number(height)" />
                         <path class="wh-line" d="M20 68h160M20 92h160M20 116h160M60 68v72M100 68v72M140 68v72" />
                         <path class="wh-line" d="M14 62 100 18l86 44" />
                         <circle class="wh-door" cx="100" cy="46" r="7" />
                     </svg>
-                    <span class="wh-pct">@WarehouseLabels.Percent(facility.Occupied, facility.Locations)</span>
+                    <span class="wh-pct">@percent</span>
                     <span class="wh-name">@facility.Name</span>
-                    <span class="wh-sub">@facility.Code · @Texts.Get("warehouse.dashboard.kpi.occupied", Count(facility.Occupied), Count(facility.Locations))</span>
+                    <span class="wh-sub">@facility.Code · @(facility.UsagePercent is null ? Texts.Get("warehouse.dashboard.kpi.occupied", Count(facility.Occupied), Count(facility.Locations)) : Texts.Get("warehouse.dashboard.byCapacity"))</span>
                 </a>
             }
         </div>

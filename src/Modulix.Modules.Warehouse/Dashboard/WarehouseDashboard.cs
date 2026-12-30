@@ -5,10 +5,12 @@ namespace Modulix.Modules.Warehouse.Dashboard;
 public sealed record FacilityCounts(int Active, int CustomsEnabled);
 
 /// <summary>Bir tesisin lokasyon doluluğu (stok tutulabilen etkin uç lokasyonlar; en az bir partinin sıfırdan büyük bakiyesi olan dolu sayılır).</summary>
-public sealed record FacilityOccupancy(Guid FacilityId, string Code, string Name, bool CustomsEnabled, int Locations, int Occupied);
+public sealed record FacilityOccupancy(
+    Guid FacilityId, string Code, string Name, bool CustomsEnabled, int Locations, int Occupied, decimal? UsagePercent = null);
 
 /// <summary>
-/// Lokasyon doluluğu. Kapasite (m³, palet) tanımı olmadığı için doluluk lokasyon sayısıyla ölçülür: stok tutulabilen yer, alt düğümü olmayan etkin lokasyondur.
+/// Lokasyon doluluğu. Sayılar lokasyon adedidir: stok tutulabilen yer, alt düğümü olmayan etkin lokasyondur. Kapasite tanımlı lokasyonlarda ayrıca
+/// kullanım/kapasite yüzdesi (<see cref="FacilityOccupancy.UsagePercent"/>) verilir.
 /// <see cref="PassiveWithStock"/> pasife alınmış ama hâlâ bakiyesi olan lokasyonlardır (boşaltılması gerekir).
 /// </summary>
 public sealed record OccupancyView(int Locations, int Occupied, int PassiveWithStock, IReadOnlyList<FacilityOccupancy> ByFacility);

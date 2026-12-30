@@ -49,8 +49,10 @@
             }
             @if (d.Occupancy is { } o)
             {
-                <DashKpi Label="@Texts.Get("warehouse.dashboard.kpi.occupancy")" Icon="map-pin" Tone="teal" Value="@(o.Locations == 0 ? "—" : WarehouseLabels.Percent(o.Occupied, o.Locations))"
-                         Detail="@(o.Locations == 0 ? Texts.Get("warehouse.dashboard.kpi.noLocations") : Texts.Get("warehouse.dashboard.kpi.occupied", Count(o.Occupied), Count(o.Locations)))" />
+                @* Tesis süzülmüşse ve kapasitesi tanımlıysa kart kullanım/kapasite yüzdesini gösterir. *@
+                var byCapacity = d.FacilityId is null ? null : o.ByFacility.FirstOrDefault(x => x.FacilityId == d.FacilityId)?.UsagePercent;
+                <DashKpi Label="@Texts.Get("warehouse.dashboard.kpi.occupancy")" Icon="map-pin" Tone="teal" Value="@(byCapacity is { } used ? WarehouseLabels.Percent(used) : o.Locations == 0 ? "—" : WarehouseLabels.Percent(o.Occupied, o.Locations))"
+                         Detail="@(byCapacity is not null ? Texts.Get("warehouse.dashboard.byCapacity") : o.Locations == 0 ? Texts.Get("warehouse.dashboard.kpi.noLocations") : Texts.Get("warehouse.dashboard.kpi.occupied", Count(o.Occupied), Count(o.Locations)))" />
             }
             @if (d.StockItems is { } s)
             {
@@ -158,18 +160,18 @@
                     else
                     {
                         <ul class="dash-list">
-                            @foreach (var row in occ.ByFacility)
+                            @foreach (var row in occ.ByFacility.OrderByDescending(WarehouseLabels.OccupancyOf))
                             {
-                                var share = row.Locations == 0 ? 0m : row.Occupied / (decimal)row.Locations * 100m;
+                                var share = WarehouseLabels.OccupancyOf(row);
                                 <li>
                                     <div class="dash-list-main">
                                         <a href="depo/lokasyonlar" title="@row.Name">@row.Name</a>
-                                        <small>@row.Code@(row.CustomsEnabled ? $" · {Texts.Get("warehouse.dashboard.occupancy.customs")}" : null) · @Texts.Get("warehouse.dashboard.occupancy.locations", Count(row.Occupied), Count(row.Locations))</small>
+                                        <small>@row.Code@(row.CustomsEnabled ? $" · {Texts.Get("warehouse.dashboard.occupancy.customs")}" : null) · @(row.UsagePercent is null ? Texts.Get("warehouse.dashboard.occupancy.locations", Count(row.Occupied), Count(row.Locations)) : Texts.Get("warehouse.dashboard.byCapacity"))</small>
                                     </div>
                                     <div class="dash-meter" aria-hidden="true">
-                                        <i class="@(share >= WarehouseLabels.HighOccupancy ? "chart-fill-2" : "chart-fill-0")" style="width:@share.ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+                                        <i class="@WarehouseLabels.MeterFill(share)" style="width:@Math.Min(share, 100m).ToString("0.#", CultureInfo.InvariantCulture)%"></i>
                                     </div>
-                                    <span class="dash-num">@WarehouseLabels.Percent(row.Occupied, row.Locations)</span>
+                                    <span class="dash-num">@(row.Locations == 0 && row.UsagePercent is null ? "—" : WarehouseLabels.Percent(share))</span>
                                 </li>
                             }
                         </ul>

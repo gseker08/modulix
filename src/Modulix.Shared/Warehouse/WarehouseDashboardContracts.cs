@@ -17,9 +17,13 @@ public sealed record WarehouseDashboardDto(
 
 public sealed record WarehouseFacilityCountsDto(int Active, int CustomsEnabled);
 
-public sealed record WarehouseFacilityOccupancyDto(Guid FacilityId, string Code, string Name, bool CustomsEnabled, int Locations, int Occupied);
+public sealed record WarehouseFacilityOccupancyDto(
+    Guid FacilityId, string Code, string Name, bool CustomsEnabled, int Locations, int Occupied, decimal? UsagePercent = null);
 
-/// <summary>Doluluk lokasyon sayısıyla ölçülür: stok tutulabilen yer alt düğümü olmayan etkin lokasyondur; bakiyesi olan dolu sayılır.</summary>
+/// <summary>
+/// Doluluk lokasyon sayısıyla ölçülür: stok tutulabilen yer alt düğümü olmayan etkin lokasyondur; bakiyesi olan dolu sayılır. Kapasite tanımlı
+/// lokasyonu olan tesiste <see cref="WarehouseFacilityOccupancyDto.UsagePercent"/> ayrıca kullanım/kapasite yüzdesini verir (yoksa <c>null</c>).
+/// </summary>
 public sealed record WarehouseOccupancyDto(int Locations, int Occupied, int PassiveWithStock, IReadOnlyList<WarehouseFacilityOccupancyDto> ByFacility);
 
 public sealed record WarehouseStockItemCountsDto(int Active, int NewInPeriod);

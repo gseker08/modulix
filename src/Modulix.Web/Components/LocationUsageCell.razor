@@ -1,0 +1,44 @@
+@* Lokasyon listesindeki doluluk hücresi: ölçer + yüzde + en dolu ölçü. Yüzde hesaplanamıyorsa nedeni yazılır; ton WarehouseLabels eşiklerindendir. *@
+@using System.Globalization
+
+@if (Usage is null)
+{
+    <span class="text-muted">—</span>
+}
+else if (Usage.UsagePercent is { } percent)
+{
+    <span class="occupancy-cell">
+        <span class="dash-meter" aria-hidden="true">
+            <i class="@WarehouseLabels.MeterFill(percent)" style="width:@Math.Min(percent, 100m).ToString("0.#", CultureInfo.InvariantCulture)%"></i>
+        </span>
+        <strong>@WarehouseLabels.Percent(percent)</strong>
+        <small class="text-muted">@LocationCapacityText.Fullest(Usage)</small>
+    </span>
+}
+else
+{
+    <span class="occupancy-cell text-muted">@Reason(Usage)</span>
+}
+
+@code {
+    [Parameter] public WarehouseLocationUsageDto? Usage { get; set; }
+
+    /// <summary>Kapasite alanları kullanıcıya açık mı; gizliyse "kapasite yok" denmez.</summary>
+    [Parameter] public bool CapacityKnown { get; set; }
+
+    private string Reason(WarehouseLocationUsageDto usage)
+    {
+        if (!usage.Occupied)
+        {
+            return "—";
+        }
+
+        if (!CapacityKnown)
+        {
+            return Texts.Get("warehouse.capacity.occupied");
+        }
+
+        var limited = usage.PalletCapacity is not null || usage.WeightCapacityKg is not null || usage.VolumeCapacityM3 is not null;
+        return Texts.Get(limited ? "warehouse.capacity.stockNoMeasure" : "warehouse.capacity.stockNoCapacity");
+    }
+}

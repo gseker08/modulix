@@ -41,6 +41,7 @@ internal sealed class FacilityConfiguration : IEntityTypeConfiguration<Facility>
         builder.Property(f => f.CountryCode).HasMaxLength(Facility.CountryCodeLength).IsFixedLength().IsUnicode(false);
         builder.Property(f => f.CustomsEnabled).HasDefaultValue(false);
         builder.Property(f => f.AllowMixedZones).HasDefaultValue(false);
+        builder.Property(f => f.EnforceCapacity).HasDefaultValue(true);
         builder.Property(f => f.IsActive).HasDefaultValue(true);
 
         builder.HasIndex(f => new { f.TenantId, f.Code }).IsUnique().HasDatabaseName("UX_Facilities_Code");
@@ -75,6 +76,9 @@ internal sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
         builder.Property(l => l.Code).HasMaxLength(Location.CodeMaxLength).IsRequired();
         builder.Property(l => l.Path).HasMaxLength(Location.PathMaxLength).IsRequired();
         builder.Property(l => l.Name).HasMaxLength(Location.NameMaxLength);
+        builder.Property(l => l.PalletCapacity).HasPrecision(18, 3);
+        builder.Property(l => l.WeightCapacityKg).HasPrecision(18, 3);
+        builder.Property(l => l.VolumeCapacityM3).HasPrecision(18, 3);
         builder.Property(l => l.IsActive).HasDefaultValue(true);
 
         // Kod tesis içinde benzersizdir (kardeşler arası benzersizlik de buradan gelir).
@@ -122,6 +126,9 @@ internal sealed class StockItemConfiguration : IEntityTypeConfiguration<StockIte
         builder.Property(s => s.Description).HasMaxLength(StockItem.DescriptionMaxLength);
         // GTİP metin: baştaki sıfırlar kaybolmasın (K9). Unicode değil, rakamlardan oluşur.
         builder.Property(s => s.Gtip).HasMaxLength(GtipRules.MaxLength).IsUnicode(false);
+        builder.Property(s => s.UnitWeightKg).HasPrecision(18, 6);
+        builder.Property(s => s.UnitVolumeM3).HasPrecision(18, 6);
+        builder.Property(s => s.UnitsPerPallet).HasPrecision(18, 3);
         builder.Property(s => s.IsActive).HasDefaultValue(true);
 
         builder.HasIndex(s => new { s.TenantId, s.Code }).IsUnique().HasDatabaseName("UX_StockItems_Code");

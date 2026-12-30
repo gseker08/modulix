@@ -86,6 +86,22 @@
                             <SegmentedChoice Id="stock-active" Label="@f.Label" LabelClass="@f.LabelClass()" Options="SegmentOptions.Active" @bind-Value="form.IsActive" />
                             <FieldError Field="isActive" Errors="errors" />
                             break;
+                        case "unitWeightKg":
+                            <label class="@f.LabelClass()" for="stock-weight">@f.Label</label>
+                            <input id="stock-weight" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.UnitWeightKg" />
+                            <FieldError Field="unitWeightKg" Errors="errors" />
+                            break;
+                        case "unitVolumeM3":
+                            <label class="@f.LabelClass()" for="stock-volume">@f.Label</label>
+                            <input id="stock-volume" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.UnitVolumeM3" />
+                            <FieldError Field="unitVolumeM3" Errors="errors" />
+                            break;
+                        case "unitsPerPallet":
+                            <label class="@f.LabelClass()" for="stock-pallet">@f.Label</label>
+                            <input id="stock-pallet" class="form-control" type="number" step="any" min="0" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.UnitsPerPallet" />
+                            <FieldError Field="unitsPerPallet" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.stockItemEditor.measuresHelp")</small>
+                            break;
                         case "gtip":
                             <label class="@f.LabelClass()" for="stock-gtip">@f.Label</label>
                             <input id="stock-gtip" class="form-control" inputmode="numeric" maxlength="40" required="@f.Required" aria-required="@f.AriaRequired()" @bind="form.Gtip" @bind:event="onchange" />
@@ -175,6 +191,8 @@
                 Id = r.Id, Version = r.Version, Code = WarehouseLabels.Text(r, "code"), Name = WarehouseLabels.Text(r, "name"),
                 UnitKey = WarehouseLabels.Text(r, "unitKey"), Gtip = WarehouseLabels.Text(r, "gtip"), Description = WarehouseLabels.Text(r, "description"),
                 ProductId = WarehouseLabels.Id(r, "productId"),
+                UnitWeightKg = WarehouseLabels.Optional(r, "unitWeightKg"), UnitVolumeM3 = WarehouseLabels.Optional(r, "unitVolumeM3"),
+                UnitsPerPallet = WarehouseLabels.Optional(r, "unitsPerPallet"),
                 IsActive = WarehouseLabels.Flag(r, "isActive", true), Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new ItemForm { UnitKey = Lookups.DefaultOf(WarehouseAccess.StockUnitList) ?? string.Empty };
@@ -195,6 +213,15 @@
             ["isActive"] = form.IsActive,
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
+
+        // Kayıtta gelmeyen (alan izni olmayan) ölçü boşsa gönderilmez; gelen ölçü boşaltılırsa temizlenir.
+        foreach (var (key, value) in new[] { ("unitWeightKg", form.UnitWeightKg), ("unitVolumeM3", form.UnitVolumeM3), ("unitsPerPallet", form.UnitsPerPallet) })
+        {
+            if (value is not null || Item?.Values.ContainsKey(key) == true)
+            {
+                values[key] = value;
+            }
+        }
 
         if (ShowsProduct)
         {
@@ -253,6 +280,12 @@
         public string? Gtip { get; set; }
 
         public Guid? ProductId { get; set; }
+
+        public decimal? UnitWeightKg { get; set; }
+
+        public decimal? UnitVolumeM3 { get; set; }
+
+        public decimal? UnitsPerPallet { get; set; }
 
         public string? Description { get; set; }
 

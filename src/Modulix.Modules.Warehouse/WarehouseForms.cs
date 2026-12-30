@@ -30,6 +30,7 @@ public static partial class WarehouseForms
             new("description", "Açıklama", "aciklama", 12),
             new("customsEnabled", "Gümrük uzantısı açık", "gumruk", 6, Fixed: true),
             new("allowMixedZones", "Serbest ve gümrük denetimli alanlar bir arada olabilir", "gumruk", 6, Fixed: true),
+            new("enforceCapacity", "Kapasite aşımını engelle", "temel", 4, Fixed: true),
         ]),
 
         new(WarehouseModule.Entities.Zone, "Alan",
@@ -49,10 +50,11 @@ public static partial class WarehouseForms
         ]),
 
         new(WarehouseModule.Entities.Location, "Lokasyon",
-        [new(General, "Genel bilgiler"), new("ayrintilar", "Ek bilgiler")],
+        [new(General, "Genel bilgiler"), new("kapasite", "Kapasite"), new("ayrintilar", "Ek bilgiler")],
         [
             new("temel", "Yerleşim", "map-pin"),
             new("tanim", "Tanım", "message-square"),
+            new("kapasite", "Kapasite sınırları", "package", Tab: "kapasite"),
             new(Extras, "Ek bilgiler", "square-pen", Tab: "ayrintilar"),
         ],
         [
@@ -62,14 +64,18 @@ public static partial class WarehouseForms
             new("zoneId", "Alan", "temel", 8),
             new("name", "Ad", "tanim", 8),
             new("isActive", "Etkin", "tanim", 4, Fixed: true),
+            new("palletCapacity", "Palet kapasitesi", "kapasite", 4),
+            new("weightCapacityKg", "Ağırlık sınırı (kg)", "kapasite", 4),
+            new("volumeCapacityM3", "Hacim sınırı (m³)", "kapasite", 4),
         ]),
 
         AttorneyForm,
 
         new(WarehouseModule.Entities.StockItem, "Stok kartı",
-        [new(General, "Genel bilgiler"), new("gumruk", "Gümrük ve ayrıntılar")],
+        [new(General, "Genel bilgiler"), new("olculer", "Ölçüler"), new("gumruk", "Gümrük ve ayrıntılar")],
         [
             new("temel", "Temel bilgiler", "package"),
+            new("olculer", "Birim ölçüleri", "package", Tab: "olculer"),
             new("gtip", "Gümrük tarife", "shield", Tab: "gumruk"),
             new("aciklama", "Açıklama", "message-square", Tab: "gumruk"),
             new(Extras, "Ek bilgiler", "square-pen", Tab: "gumruk"),
@@ -80,6 +86,9 @@ public static partial class WarehouseForms
             new("unitKey", "Birim", "temel", 4, Required: true, Fixed: true),
             new("isActive", "Etkin", "temel", 4, Fixed: true),
             new("productId", "CRM ürünü", "temel", 4),
+            new("unitWeightKg", "Birim ağırlık (kg)", "olculer", 4),
+            new("unitVolumeM3", "Birim hacim (m³)", "olculer", 4),
+            new("unitsPerPallet", "Paletteki birim sayısı", "olculer", 4),
             new("gtip", "GTİP (varsayılan)", "gtip", 6),
             new("description", "Açıklama", "aciklama", 12),
         ]),

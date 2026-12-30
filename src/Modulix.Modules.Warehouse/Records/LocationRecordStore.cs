@@ -29,6 +29,9 @@ internal sealed class LocationRecordStore(WarehouseStoreContext context) : Wareh
         Field.Integer<Location>("depth", l => l.Depth, (l, v) => l.Depth = v ?? l.Depth, 1, LocationLevel.MaxPosition).AsSystem(),
         Field.Text<Location>("code", Location.CodeMaxLength, l => l.Code, (l, v) => l.Code = v!).AsSystem(),
         Field.Text<Location>("name", Location.NameMaxLength, l => l.Name, (l, v) => l.Name = v),
+        Field.Decimal<Location>("palletCapacity", l => l.PalletCapacity, (l, v) => l.PalletCapacity = v, scale: 3, min: 0.001m, max: 999_999_999_999m),
+        Field.Decimal<Location>("weightCapacityKg", l => l.WeightCapacityKg, (l, v) => l.WeightCapacityKg = v, scale: 3, min: 0.001m, max: 999_999_999_999m),
+        Field.Decimal<Location>("volumeCapacityM3", l => l.VolumeCapacityM3, (l, v) => l.VolumeCapacityM3 = v, scale: 3, min: 0.001m, max: 999_999_999_999m),
         Field.Flag<Location>("isActive", l => l.IsActive, (l, v) => l.IsActive = v),
     ];
 

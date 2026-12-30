@@ -31,6 +31,9 @@ internal sealed partial class StockItemRecordStore(WarehouseStoreContext context
         // Biçim ve uzunluk denetimi AppliedAsync'te (normalleştirme ve ileti tek yerde); burada yalnızca metin sınırı.
         Field.Text<StockItem>("gtip", 40, s => s.Gtip, (s, v) => s.Gtip = v),
         Field.Text<StockItem>("description", StockItem.DescriptionMaxLength, s => s.Description, (s, v) => s.Description = v),
+        Field.Decimal<StockItem>("unitWeightKg", s => s.UnitWeightKg, (s, v) => s.UnitWeightKg = v, scale: 6, min: 0.000001m, max: 999_999_999m),
+        Field.Decimal<StockItem>("unitVolumeM3", s => s.UnitVolumeM3, (s, v) => s.UnitVolumeM3 = v, scale: 6, min: 0.000001m, max: 999_999_999m),
+        Field.Decimal<StockItem>("unitsPerPallet", s => s.UnitsPerPallet, (s, v) => s.UnitsPerPallet = v, scale: 3, min: 0.001m, max: 999_999_999_999m),
         Field.Flag<StockItem>("isActive", s => s.IsActive, (s, v) => s.IsActive = v),
         Field.ExternalRef<StockItem>("productId", s => s.ProductId, (s, v) => s.ProductId = v),
     ];

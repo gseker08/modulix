@@ -92,6 +92,14 @@
                             <FieldError Field="customsEnabled" Errors="errors" />
                             <small class="text-muted">@Texts.Get("warehouse.facilityEditor.customsHelp")</small>
                             break;
+                        case "enforceCapacity":
+                            <div class="form-check form-switch">
+                                <input id="facility-capacity" class="form-check-input" type="checkbox" role="switch" @bind="form.EnforceCapacity" />
+                                <label class="form-check-label" for="facility-capacity">@f.Label</label>
+                            </div>
+                            <FieldError Field="enforceCapacity" Errors="errors" />
+                            <small class="text-muted">@Texts.Get("warehouse.facilityEditor.enforceHelp")</small>
+                            break;
                         case "allowMixedZones":
                             <div class="form-check form-switch">
                                 <input id="facility-mixed" class="form-check-input" type="checkbox" role="switch" @bind="form.AllowMixedZones" />
@@ -165,6 +173,7 @@
             {
                 Id = r.Id, Version = r.Version, Code = Text(r, "code"), Name = Text(r, "name"), Description = Text(r, "description"),
                 CountryCode = Text(r, "countryCode"), CustomsEnabled = Flag(r, "customsEnabled", false), AllowMixedZones = Flag(r, "allowMixedZones", false),
+                EnforceCapacity = Flag(r, "enforceCapacity", true),
                 IsActive = Flag(r, "isActive", true), Custom = r.Values["custom"]?.DeepClone().AsObject() ?? [],
             }
             : new FacilityForm();
@@ -187,6 +196,7 @@
             ["countryCode"] = form.CountryCode,
             ["customsEnabled"] = form.CustomsEnabled,
             ["allowMixedZones"] = form.AllowMixedZones,
+            ["enforceCapacity"] = form.EnforceCapacity,
             ["isActive"] = form.IsActive,
             ["custom"] = CustomFieldText.ForSave(CustomFields, form.Custom),
         };
@@ -244,6 +254,8 @@
         public bool CustomsEnabled { get; set; }
 
         public bool AllowMixedZones { get; set; }
+
+        public bool EnforceCapacity { get; set; } = true;
 
         public bool IsActive { get; set; } = true;
     }

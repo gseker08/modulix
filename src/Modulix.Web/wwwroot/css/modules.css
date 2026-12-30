@@ -1585,6 +1585,19 @@ button.hero-stat {
         border-radius: inherit;
     }
 
+/* Liste hücresinde doluluk: sabit genişlikli ölçer, yüzde ve ölçü metni tek satırda (lokasyon listesi). */
+.occupancy-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+}
+
+    .occupancy-cell .dash-meter {
+        display: inline-block;
+        flex: 0 0 4rem;
+    }
+
 @media (max-width: 640px) {
     .dash-meter {
         flex-basis: 28%;
