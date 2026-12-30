@@ -453,6 +453,13 @@
             </div>
         }
 
+        @if (tabState.Rendered("urunler"))
+        {
+            <div id="tabpanel-urunler" role="tabpanel" aria-labelledby="tab-urunler" hidden="@tabState.Hidden("urunler")">
+                <CampaignProductsTab Campaign="campaign" Archived="IsArchived" OnCampaignSaved="PriceListSaved" OnCountChanged="c => productCount = c" />
+            </div>
+        }
+
         @if (tabState.Rendered("bagli"))
         {
             <div id="tabpanel-bagli" role="tabpanel" aria-labelledby="tab-bagli" hidden="@tabState.Hidden("bagli")">
@@ -603,6 +610,7 @@
 
     private int? taskCount;
     private int? activityCount;
+    private int? productCount;
     private int? responseCount;
 
     private bool IsArchived => campaign?.Status == "Archived";
@@ -643,6 +651,7 @@
         .. (Session.Can(MarketingAccess.ResponsesRead) ? new[] { new TabItem("yanitlar", Texts.Get("marketing.campaignDetail.tab.responses"), responseCount) } : []),
         .. (Session.Can(MarketingAccess.CampaignTasksRead) ? new[] { new TabItem("planlama", Texts.GetOr("marketing.campaignDetail.tab.planning", "Planlama"), taskCount) } : []),
         .. (Session.Can(MarketingAccess.CampaignActivitiesRead) ? new[] { new TabItem("etkinlikler", Texts.GetOr("marketing.campaignDetail.tab.activities", "Etkinlikler"), activityCount) } : []),
+        new("urunler", Texts.Get("marketing.campaignProducts.tab"), productCount),
         .. (CampaignLinkedRecordsPanel.Visible(Session) ? new[] { new TabItem("bagli", Texts.Get("marketing.campaignDetail.tab.linked")) } : []),
         new("notlar", Texts.Get("notes.panel.title")),
     ];
@@ -670,6 +679,10 @@
         {
             activityCount = (await Api.GetAsync<PagedResult<CampaignActivityDto>>($"/api/marketing/campaign-activities?campaignId={Id}&pageSize=1")).Value?.TotalCount;
         }
+
+        var products = await Api.GetAsync<PagedResult<CampaignProductDto>>($"/api/marketing/campaign-products?campaignId={Id}&pageSize=1");
+        var documents = await Api.GetAsync<PagedResult<CampaignDocumentDto>>($"/api/marketing/campaign-documents?campaignId={Id}&pageSize=1");
+        productCount = products.Value?.TotalCount + documents.Value?.TotalCount;
 
         // Konu listesi çekirdeğin iletişim okuma iznini ister; izin yoksa yalnızca kampanyanın mevcut konusu gösterilir.
         if (Session.Can(CoreAccess.ReadCommunication))
@@ -763,7 +776,9 @@
             Blank(utmSource), Blank(utmMedium), Blank(utmCampaign), CanFinancials ? budget : null, Blank(costCurrency), Blank(topic),
             type, Blank(offer), Blank(offerMessage), Blank(promotionCode), Day(actualStartsOn), Day(actualEndsOn), expectedResponsePercent,
             // İzin yoksa tutarlar boş gider; sunucu kayıtlı değeri korur.
-            CanFinancials ? miscCost : null, CanFinancials ? expectedRevenue : null));
+            CanFinancials ? miscCost : null, CanFinancials ? expectedRevenue : null,
+            // Fiyat listesi "Ürünler ve belgeler" sekmesinde kaydedilir; kayıtlı değer korunur.
+            campaign.PriceListId));
         busy = false;
         if (result.IsSuccess) { Apply(result.Value!); preview = null; Report(Texts.Get("marketing.campaignDetail.saved"), false); }
         else
@@ -774,6 +789,12 @@
             sectionState.RevealFirstFailing([.. Sections.Select(x => new TabItem(x.Key, x.Label, Errors: x.Errors))]);
             Report(result.Error, true);
         }
+    }
+
+    // Kaydedilmemiş girdi korunur: yalnız kaydın sürümü ve fiyat listesi yenilenir.
+    private void PriceListSaved(CampaignDto value)
+    {
+        if (generalDirty) { campaign = value; } else { Apply(value); }
     }
 
     private static DateOnly? Day(DateTime? value) => value is { } day ? DateOnly.FromDateTime(day) : null;

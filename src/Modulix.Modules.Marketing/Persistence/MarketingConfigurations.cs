@@ -124,6 +124,32 @@ internal sealed class CampaignAudienceEntryConfiguration : IEntityTypeConfigurat
     }
 }
 
+internal sealed class CampaignProductConfiguration : IEntityTypeConfiguration<CampaignProduct>
+{
+    public void Configure(EntityTypeBuilder<CampaignProduct> builder)
+    {
+        MarketingTables.ConfigureCommon(builder, "CampaignProducts");
+
+        // Aynı ürün bir kampanyaya bir kez bağlanır.
+        builder.HasIndex(p => new { p.TenantId, p.CampaignId, p.ProductId }).IsUnique().HasDatabaseName("UX_CampaignProducts_Product");
+        builder.HasOne<Campaign>().WithMany().HasForeignKey(p => new { p.TenantId, p.CampaignId })
+            .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class CampaignDocumentConfiguration : IEntityTypeConfiguration<CampaignDocument>
+{
+    public void Configure(EntityTypeBuilder<CampaignDocument> builder)
+    {
+        MarketingTables.ConfigureCommon(builder, "CampaignDocuments");
+
+        // Aynı belge bir kampanyaya bir kez bağlanır.
+        builder.HasIndex(d => new { d.TenantId, d.CampaignId, d.SalesDocumentId }).IsUnique().HasDatabaseName("UX_CampaignDocuments_Document");
+        builder.HasOne<Campaign>().WithMany().HasForeignKey(d => new { d.TenantId, d.CampaignId })
+            .HasPrincipalKey(c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class CampaignTaskConfiguration : IEntityTypeConfiguration<CampaignTask>
 {
     public void Configure(EntityTypeBuilder<CampaignTask> builder)

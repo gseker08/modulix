@@ -651,6 +651,7 @@ internal sealed class ProductRecordStore(CrmStoreContext context) : CrmRecordSto
             ["kind"] = (q, v, _) => CatalogRules.Kinds.Contains(v) ? q.Where(p => p.Kind == v) : null,
             ["categoryId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(p => p.CategoryId == id) : null,
             ["code"] = (q, v, _) => q.Where(p => p.Code == v),
+            ["ids"] = (q, v, _) => FilterValue.Ids(v) is { } ids ? q.Where(p => ids.Contains(p.Id)) : null,
             ["sellableOn"] = (q, v, _) => FilterValue.Date(v) is { } day
                 ? q.Where(p => p.Status == CatalogRules.StatusActive && (p.SaleStart == null || p.SaleStart <= day) && (p.SaleEnd == null || p.SaleEnd >= day))
                 : null,

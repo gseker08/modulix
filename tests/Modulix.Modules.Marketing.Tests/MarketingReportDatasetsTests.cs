@@ -39,7 +39,7 @@ public class MarketingReportDatasetsTests
     [Fact]
     public void Every_store_filter_exists_in_the_campaign_record_stores_filters_and_every_column_is_a_store_field_or_derived()
     {
-        var store = new CampaignRecordStore(null!);
+        var store = new CampaignRecordStore(null!, null!);
         var filters = (System.Collections.IDictionary)store.GetType().GetProperty("Filters", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!.GetValue(store)!;
         var fields = ((System.Collections.IEnumerable)store.GetType().GetProperty("Fields", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!.GetValue(store)!)
             .Cast<object>().Select(f => (string)f.GetType().GetProperty("Name")!.GetValue(f)!).ToHashSet();

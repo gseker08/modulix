@@ -36,6 +36,7 @@ internal sealed class SalesDocumentRecordStore(CrmStoreContext context) : CrmRec
     protected override IReadOnlyDictionary<string, RecordFilter<SalesDocument>> Filters { get; } =
         new Dictionary<string, RecordFilter<SalesDocument>>
         {
+            ["ids"] = (q, v, _) => FilterValue.Ids(v) is { } ids ? q.Where(d => ids.Contains(d.Id)) : null,
             ["type"] = (q, v, _) => SalesDocumentType.All.Contains(v) ? q.Where(d => d.DocumentType == v) : null,
             // status=active|archived|all; verilmezse hepsi.
             ["status"] = (q, v, _) => v switch

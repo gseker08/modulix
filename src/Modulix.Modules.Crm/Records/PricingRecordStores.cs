@@ -113,6 +113,7 @@ internal sealed class PriceListRecordStore(CrmStoreContext context) : CrmRecordS
     protected override IReadOnlyDictionary<string, RecordFilter<PriceList>> Filters { get; } =
         new Dictionary<string, RecordFilter<PriceList>>
         {
+            ["ids"] = (q, v, _) => FilterValue.Ids(v) is { } ids ? q.Where(l => ids.Contains(l.Id)) : null,
             ["status"] = (q, v, _) => PricingRules.ListStatuses.Contains(v) ? q.Where(l => l.Status == v) : null,
             ["scope"] = (q, v, _) => PricingRules.Scopes.Contains(v) ? q.Where(l => l.Scope == v) : null,
             ["companyId"] = (q, v, _) => FilterValue.Id(v) is { } id ? q.Where(l => l.CompanyId == id) : null,

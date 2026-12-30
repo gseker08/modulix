@@ -72,6 +72,17 @@
                         <textarea id="k-offer" class="form-control" rows="3" maxlength="2000" @bind="offer"></textarea>
                         <FieldError Field="offer" Errors="errors" />
                     </div>
+                    @if (Session.Can(CrmAccess.PricesRead))
+                    {
+                        <div class="span-6">
+                            <label class="form-label" for="k-price-list">@Texts.Get("marketing.campaignProducts.priceList")</label>
+                            <select id="k-price-list" class="form-select" @bind="priceListId">
+                                <option value="">@Texts.Get("common.none")</option>
+                                @foreach (var list in priceLists) { <option value="@list.Id">@list.Name (@list.Currency)</option> }
+                            </select>
+                            <FieldError Field="priceListId" Errors="errors" />
+                        </div>
+                    }
                 </div>
             </TabPanel>
             <TabPanel State="tabs" Key="form-hedef">
@@ -149,11 +160,22 @@
     [
         new("form-genel", Texts.Get("marketing.campaign.section.campaign"), Errors: ErrorCount("name", "code", "type", "description")),
         new("form-zaman", Texts.Get("marketing.campaignNew.tab.schedule"), Errors: ErrorCount("startsOn", "endsOn")),
-        new("form-teklif", Texts.Get("marketing.campaign.section.offer"), Errors: ErrorCount("offer")),
+        new("form-teklif", Texts.Get("marketing.campaign.section.offer"), Errors: ErrorCount("offer", "priceListId")),
         new("form-hedef", Texts.Get("marketing.campaign.section.targeting"), Errors: ErrorCount("target", "channel", "recipientRule", "recipientRole", "maxPerTarget")),
     ];
 
-    protected override Task OnInitializedAsync() => Session.EnsureLoadedAsync();
+    private List<PriceListDto> priceLists = [];
+    private string priceListId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Session.EnsureLoadedAsync();
+        if (Session.Can(CrmAccess.PricesRead))
+        {
+            var lists = (await Api.GetAllAsync<PriceListDto>("/api/crm/price-lists?status=Published")).Items;
+            priceLists = [.. lists.Where(l => l.ValidTo is null || l.ValidTo >= DateTimeOffset.UtcNow)];
+        }
+    }
 
     private async Task SaveAsync()
     {
@@ -172,7 +194,8 @@
             StartsOn: startsOn is { } s ? DateOnly.FromDateTime(s) : null,
             EndsOn: endsOn is { } e ? DateOnly.FromDateTime(e) : null,
             Type: type,
-            Offer: Blank(offer)));
+            Offer: Blank(offer),
+            PriceListId: Guid.TryParse(priceListId, out var listId) ? listId : null));
         busy = false;
         if (result.IsSuccess)
         {
