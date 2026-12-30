@@ -1595,7 +1595,7 @@ button.hero-stat {
 
     .occupancy-cell .dash-meter {
         display: inline-block;
-        flex: 0 0 6rem;
+        flex: 0 0 4rem;
     }
 
 @media (max-width: 640px) {
