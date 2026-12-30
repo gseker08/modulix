@@ -14,13 +14,10 @@ namespace Modulix.Modules.Warehouse.Records;
 /// (<see cref="ICompanyShared"/>); görünürlük bölüm başına okuma izniyle, beyanname bölümünde ayrıca sorumlu kapsamıyla (ADR-0083) belirlenir. Sayılar tutar toplamaz: farklı birimlerdeki
 /// miktarlar karıştırılmaz, hareketler adetle sayılır.
 /// </summary>
-internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access, IRecordAccess recordAccess, IChoiceLists choiceLists, TimeProvider time)
+internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access, IChoiceLists choiceLists, ICustomsDashboardSource customs, TimeProvider time)
     : IWarehouseDashboard
 {
-    private const int StaleDraftDays = WarehouseDashboardRules.StaleDraftDays;
-    private const int ExpiryWindowDays = WarehouseDashboardRules.ExpiryWindowDays;
     private const int RecentLimit = WarehouseDashboardRules.RecentLimit;
-    private const int StaleSampleLimit = WarehouseDashboardRules.StaleSampleLimit;
 
     public async Task<WarehouseDashboardView?> GetAsync(Guid? facilityId, int days, CancellationToken cancellationToken)
     {
@@ -40,11 +37,11 @@ internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access
             ? await OccupancyAsync(facilityId, cancellationToken)
             : null;
         var stockItems = Can(Permissions.StockItemsRead) ? await StockItemsAsync(Start(from), cancellationToken) : null;
-        var declarations = Can(Permissions.DeclarationsRead) ? await DeclarationsAsync(now, cancellationToken) : null;
+        var declarations = Can(Permissions.DeclarationsRead) ? await customs.DeclarationsAsync(now, cancellationToken) : null;
         var movements = Can(Permissions.MovementsRead)
             ? await MovementsAsync(facilityId, from, today, Can(Permissions.StockItemsRead), Can(Permissions.LotsRead), Can(Permissions.LocationsRead), cancellationToken)
             : null;
-        var attorneys = Can(Permissions.AttorneysRead) ? await AttorneysAsync(today, cancellationToken) : null;
+        var attorneys = Can(Permissions.AttorneysRead) ? await customs.AttorneysAsync(today, cancellationToken) : null;
 
         return new WarehouseDashboardView(today, days, facilityId, facilities, occupancy, stockItems, declarations, movements, attorneys);
     }
@@ -110,43 +107,6 @@ internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access
         return new StockItemCounts(await items.CountAsync(s => s.IsActive, ct), await items.CountAsync(s => s.CreatedAt >= since, ct));
     }
 
-    private async Task<DeclarationView> DeclarationsAsync(DateTimeOffset now, CancellationToken ct)
-    {
-        var list = await choiceLists.GetAsync(Lists.DeclarationStatus, ct);
-        var declarations = data.Set<CustomsDeclaration>().AsNoTracking();
-        if (await WarehouseOwnerScope.OwnersAsync(recordAccess, RecordScopeOperation.Read, ct) is { } owners)
-        {
-            declarations = WarehouseOwnerScope.Restrict(declarations, owners);
-        }
-
-        var counts = await declarations.GroupBy(d => d.StatusKey).Select(g => new { Key = g.Key, Count = g.Count() }).ToListAsync(ct);
-
-        // Listedeki sırayla; listede olmayan (silinmiş) değerler sonda, anahtarıyla gösterilir.
-        var byStatus = new List<DeclarationStatusCount>();
-        foreach (var value in list.Values)
-        {
-            var count = counts.Where(c => string.Equals(c.Key, value.Key, StringComparison.OrdinalIgnoreCase)).Sum(c => c.Count);
-            if (count > 0 || value.Active)
-            {
-                byStatus.Add(new DeclarationStatusCount(value.Key, value.Label, value.Category, count));
-            }
-        }
-
-        foreach (var orphan in counts.Where(c => list.Find(c.Key) is null))
-        {
-            byStatus.Add(new DeclarationStatusCount(orphan.Key, orphan.Key, null, orphan.Count));
-        }
-
-        var draftKeys = list.KeysIn(DeclarationStatusCategories.Draft).ToList();
-        var staleBefore = now.AddDays(-StaleDraftDays);
-        var stale = declarations.Where(d => draftKeys.Contains(d.StatusKey) && d.CreatedAt < staleBefore);
-        var staleCount = await stale.CountAsync(ct);
-        var sample = await stale.OrderBy(d => d.CreatedAt).Take(StaleSampleLimit)
-            .Select(d => new StaleDeclaration(d.Id, d.RegistrationNo, d.CreatedAt)).ToListAsync(ct);
-
-        return new DeclarationView(byStatus, staleCount, sample);
-    }
-
     private async Task<MovementView> MovementsAsync(
         Guid? facilityId, DateOnly from, DateOnly today, bool showItem, bool showLot, bool showLocation, CancellationToken ct)
     {
@@ -203,13 +163,5 @@ internal sealed class WarehouseDashboard(IModuleData data, ICurrentAccess access
         }).ToList();
 
         return new MovementView(daily, daily.Sum(d => d.Inbound), daily.Sum(d => d.Outbound), daily.Sum(d => d.Transfer), recent);
-    }
-
-    private async Task<AttorneyAlert> AttorneysAsync(DateOnly today, CancellationToken ct)
-    {
-        var until = today.AddDays(ExpiryWindowDays);
-        var expiring = data.Set<PowerOfAttorney>().AsNoTracking()
-            .Where(p => p.IsActive && p.ValidTo != null && p.ValidTo >= today && p.ValidTo <= until);
-        return new AttorneyAlert(await expiring.CountAsync(ct), await expiring.MinAsync(p => p.ValidTo, ct));
     }
 }

@@ -75,7 +75,7 @@ internal readonly record struct ParsedValue(object? Value, ServerMessage? Error)
 }
 
 /// <summary>Alan türleri. Biçimler: metin, mantıksal true/false, liste değeri anahtarı, kimlik GUID.</summary>
-internal static class Field
+internal static partial class Field
 {
     /// <summary><paramref name="upperCase"/> açıksa değer kırpıldıktan sonra büyük harfe çevrilir (kayıtlı değerle karşılaştırma da büyük harfle yapılır).</summary>
     public static RecordField<T> Text<T>(
@@ -130,10 +130,17 @@ internal static class Field
         where TTarget : WarehouseEntity =>
         new(name, required, nullable: !required, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
         {
-            // Beyannameye bağ (satır) okuma kapsamına uyar (ADR-0083): kapsam dışı beyanname "bulunamadı" sayılır.
-            Exists = (context, id, ct) => typeof(TTarget) == typeof(CustomsDeclaration)
-                ? WarehouseOwnerScope.CanReadAsync(context, id, ct)
-                : context.Data.Set<TTarget>().AnyAsync(t => t.Id == id, ct),
+            Exists = (context, id, ct) => context.Data.Set<TTarget>().AnyAsync(t => t.Id == id, ct),
+            NotFoundMessage = notFoundMessage,
+            CreateOnly = createOnly,
+        };
+
+    /// <summary>Beyanname satırına isteğe bağlı bağ; satırın varlığı <see cref="ICustomsLineReference"/> üzerinden denetlenir.</summary>
+    public static RecordField<T> CustomsLineRef<T>(
+        string name, ServerMessage notFoundMessage, ICustomsLineReference lines, Func<T, Guid?> get, Action<T, Guid?> set, bool createOnly = false) =>
+        new(name, required: false, nullable: true, ParseId, e => get(e) is { } value ? value.ToString() : null, (e, v) => set(e, (Guid?)v))
+        {
+            Exists = (_, id, ct) => lines.ExistsAsync(id, ct),
             NotFoundMessage = notFoundMessage,
             CreateOnly = createOnly,
         };
