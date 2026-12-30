@@ -1,7 +1,7 @@
-using Modulix.Modules.Warehouse.Contracts.Customs;
-using Modulix.Modules.Warehouse.Customs;
+using Modulix.Modules.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Tests.Customs;
+namespace Modulix.Modules.Customs.Tests;
 
 /// <summary>GTİP katalog satırı ve sürümü için saf kurallar (ADR-0032 K9).</summary>
 public class GtipCatalogRulesTests

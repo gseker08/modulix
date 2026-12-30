@@ -1,8 +1,8 @@
 using Modulix.Core.Contracts.Customization;
-using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Core.Contracts.Persistence;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.Tenancy;
+using Modulix.Modules.Customs.Contracts;
 
 namespace Modulix.Modules.Warehouse.Records;
 

@@ -2,8 +2,8 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Customization;
-using Modulix.Modules.Warehouse.Contracts.Customs;
 using Modulix.Core.Contracts.Records;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Modules.Warehouse.Domain;
 
 namespace Modulix.Modules.Warehouse.Records;

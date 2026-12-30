@@ -1,8 +1,8 @@
 using System.Text;
 using Modulix.Core.Imports;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Tests.Customs;
+namespace Modulix.Modules.Customs.Tests;
 
 /// <summary>GTİP dosyası yorumlama kuralları (ADR-0032 K9): başlık eşleme, hücre normalleştirme, satır hataları, CSV çözümleme.</summary>
 public class GtipImportRulesTests

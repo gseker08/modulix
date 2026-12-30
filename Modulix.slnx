@@ -38,6 +38,7 @@
     <Project Path="tests/Modulix.Modules.Marketing.Tests/Modulix.Modules.Marketing.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Orders.Tests/Modulix.Modules.Orders.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Support.Tests/Modulix.Modules.Support.Tests.csproj" />
+    <Project Path="tests/Modulix.Modules.Customs.Tests/Modulix.Modules.Customs.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Warehouse.Tests/Modulix.Modules.Warehouse.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Fleet.Tests/Modulix.Modules.Fleet.Tests.csproj" />
     <Project Path="tests/Modulix.Modules.Hr.Tests/Modulix.Modules.Hr.Tests.csproj" />

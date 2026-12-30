@@ -1,7 +1,7 @@
 using Modulix.Core.Contracts.Persistence;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Customs;
+namespace Modulix.Modules.Customs;
 
 /// <summary>
 /// Rejim profili (ADR-0032 K16): ülke/rejim/antrepo tipine göre değişen kuralların sürümlü paketi. Platform geneli kayıttır (RLS dışı, <c>TenantId</c>

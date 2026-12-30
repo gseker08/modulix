@@ -1,4 +1,4 @@
-namespace Modulix.Modules.Warehouse.Contracts.Customs;
+namespace Modulix.Modules.Customs.Contracts;
 
 /// <summary>Profil sürümünün durumu: taslak → yayında → yerini yenisine bıraktı (geçmiş olarak kalır).</summary>
 public enum RegimeProfileVersionState

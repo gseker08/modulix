@@ -3,8 +3,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Modulix.Core.Contracts.Localization;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Modules.Warehouse;
-using Modulix.Modules.Warehouse.Contracts.Customs;
 
 
 namespace Modulix.Modules.Warehouse.Tests;

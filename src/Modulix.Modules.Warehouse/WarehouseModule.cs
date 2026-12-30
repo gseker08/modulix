@@ -5,8 +5,7 @@ using Modulix.Core.Contracts.Modules;
 using Modulix.Core.Contracts.Records;
 using Modulix.Core.Contracts.SharedRecords;
 using Modulix.Core.Hosting;
-using Modulix.Modules.Warehouse.Contracts.Customs;
-using Modulix.Modules.Warehouse.Customs;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Modules.Warehouse.Domain;
 using Modulix.Modules.Warehouse.Endpoints;
 using Modulix.Modules.Warehouse.Lifecycle;
@@ -105,6 +104,7 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
     [
         new ModuleDependency("crm", ModuleDependencyKind.Optional, "Müşteri kartındaki zaman çizelgesinde gümrük beyannameleri ve partiler; stok kartında isteğe bağlı CRM ürün bağı"),
         new ModuleDependency("orders", ModuleDependencyKind.Optional, "Sipariş teslimatından depodan çıkış ve sipariş ekranında çıkış bilgisi"),
+        new ModuleDependency("customs", ModuleDependencyKind.Optional, "Stok kartı ve beyanname satırında GTİP kuralları ve kataloğu; beyanname tescil numarasının rejim profiline göre denetimi"),
     ];
 
     /// <summary>Dış yapay zekâ asistanına okunabilir Antrepo kayıt türleri (ADR-0047 Ek A).</summary>
@@ -367,7 +367,5 @@ public sealed partial class WarehouseModule : IModule, IModuleEndpoints
         services.AddScoped<OrderIssueGate>();
         services.AddScoped<OrderIssueQueries>();
         services.AddScoped<Lifecycle.IOrderStockIssue, Lifecycle.OrderStockIssue>();
-
-        AddCustomsReferenceData(services);
     }
 }

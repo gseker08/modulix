@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Modulix.Core.Contracts.Persistence;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 
-namespace Modulix.Modules.Warehouse.Customs;
+namespace Modulix.Modules.Customs;
 
 /// <summary>
 /// GTİP kataloğu (ADR-0032 K9). Tablolar modülün başvuru tablolarıdır (ADR-0046 bölüm 6): <c>platform</c> şemasındadır, RLS dışıdır ve tenant verisi

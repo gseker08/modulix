@@ -3,7 +3,7 @@ using Modulix.Api.Imports;
 using Modulix.Api.Users;
 using Modulix.Core.Contracts.Localization;
 using Modulix.Core.Hosting;
-using Modulix.Modules.Warehouse.Contracts.Customs;
+using Modulix.Modules.Customs.Contracts;
 using Modulix.Shared.Customs;
 
 namespace Modulix.Api.Platform;
