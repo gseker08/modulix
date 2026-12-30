@@ -300,6 +300,11 @@ public static class CoreAccess
     /// <summary>Zamanlı işi duraklatma, sürdürme ve şimdi çalıştırma; okumayı da kapsar.</summary>
     public const string ManageJobs = "core.jobs.manage";
 
+    /// <summary>Yaptırım listesi taraması (ADR-0085): görme, elle tarama ve eşleşme kararı. Yönetim izni değildir.</summary>
+    public const string ReadSanctions = "core.sanctions.read";
+    public const string ScreenSanctions = "core.sanctions.screen";
+    public const string ReviewSanctions = "core.sanctions.review";
+
     public const string ReadAudit = "core.audit.read";
 
     /// <summary>Başkasının bir kayıttaki erişimini nedenleriyle sorgular ("Erişimi denetle", ADR-0069). Yönetim izni değildir.</summary>

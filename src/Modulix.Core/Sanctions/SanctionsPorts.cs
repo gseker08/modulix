@@ -61,14 +61,28 @@ public interface ISanctionsIndexProvider
 /// <summary>Taranacak taraf.</summary>
 public sealed record SanctionsSubject(Guid PartyId, string Name, string? TaxNumber);
 
+/// <summary>Eşleşmenin inceleme durumu. <see cref="Delisted"/> ve <see cref="Obsolete"/> yalnız bekleyen kayıtların sistemce kapatılmasıdır.</summary>
+public enum SanctionsMatchState
+{
+    Pending,
+    Confirmed,
+    FalsePositive,
+
+    /// <summary>Bekleyen kayıt listeden çıktı.</summary>
+    Delisted,
+
+    /// <summary>Taraf artık eşleşmiyor ya da silindi.</summary>
+    Obsolete,
+}
+
 /// <summary>Tarama işinin tenant verisi kapısı. Değişiklikleri yalnız bağlama ekler; kaydetmeyi iş zamanlayıcısı yapar.</summary>
 public interface ISanctionsScreeningStore
 {
     /// <summary>Hiç taranmamış, adı ya da vergi nosu son taramadan farklı ya da liste damgası eski taraflar.</summary>
     Task<IReadOnlyList<SanctionsSubject>> GetPendingAsync(string listStamp, int take, CancellationToken cancellationToken);
 
-    /// <summary>Tarafın eşleşmelerini ve tarama durumunu karar kurallarına göre günceller.</summary>
-    Task ApplyAsync(
+    /// <summary>Tarafın eşleşmelerini ve tarama durumunu karar kurallarına göre günceller; incelemeye (yeniden) düşen eşleşme sayısını döner.</summary>
+    Task<int> ApplyAsync(
         SanctionsSubject subject, IReadOnlyList<SanctionsCandidate> candidates, SanctionsIndexSnapshot snapshot, CancellationToken cancellationToken);
 
     /// <summary>Silinmiş tarafların bekleyen eşleşmelerini kapatır; işlenen taraf sayısını döner.</summary>

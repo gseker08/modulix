@@ -10,6 +10,7 @@ using Modulix.Api.Notifications;
 using Modulix.Api.Observability;
 using Modulix.Api.Automation;
 using Modulix.Api.Reports;
+using Modulix.Api.Sanctions;
 using Modulix.Api.Auth;
 using Modulix.Api.Communication;
 using Modulix.Api.Customization;
@@ -134,6 +135,7 @@ builder.Services.AddScoped<Modulix.Api.Jobs.SystemJobsService>();
 builder.Services.AddScoped<Modulix.Api.Jobs.ActiveModuleJob>();
 builder.Services.AddScoped<Modulix.Core.Contracts.Modules.IOwnerAuthorityScopes, Modulix.Api.Jobs.OwnerAuthorityScopes>();
 builder.Services.AddHostedService<Modulix.Api.Jobs.ModuleJobsWorker>();
+builder.Services.AddHostedService<Modulix.Api.Sanctions.SanctionsListWorker>(); // yaptırım listesi alımı (ADR-0085)
 
 // Kullanıcı yönetimi: davet sınırı "Users" bölümünde; e-postadaki bağlantıların kökü App:PublicUrl (üretimde zorunlu).
 builder.Services.Configure<UserAdministrationOptions>(builder.Configuration.GetSection(UserAdministrationOptions.SectionName));
@@ -322,6 +324,7 @@ app.MapWebhookEndpoints();
 app.MapTemplateEndpoints();
 app.MapEmailAdminEndpoints();
 app.MapSystemJobsEndpoints();
+app.MapSanctionsEndpoints();
 app.MapUsageEndpoints();
 app.MapTextEndpoints();
 

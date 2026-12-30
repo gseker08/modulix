@@ -46,6 +46,9 @@ public sealed record SanctionsMatchDto(
     DateTimeOffset UpdatedAt,
     long Version);
 
+/// <summary>Eşleşme listesi sayfası.</summary>
+public sealed record SanctionsMatchPageDto(IReadOnlyList<SanctionsMatchDto> Items, int Page, int PageSize, int TotalCount);
+
 /// <summary>Liste kaydındaki kimlik bilgisi.</summary>
 public sealed record SanctionsIdentifierDto(string Type, string Value);
 
